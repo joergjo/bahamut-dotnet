@@ -27,6 +27,8 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Agents` | Agent decision logic and prompt templates, e.g. `SafetyRiskAgent` (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation (no packages) |
 | `Bahamut.Agents.SafetyRisk` | Host for the Safety Risk agent: NATS, configuration, LLM rationales |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
+| `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
+| `Bahamut.Safety.Host` | Runs the safety layer on NATS |
 | `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
@@ -41,10 +43,13 @@ dotnet run --project src/Bahamut.Demo.Kernel                  # or: -- --jsonl
 docker compose up -d          # NATS with JetStream on :4222, monitoring on :8222
 ollama pull gemma4:26b        # optional; without a model: --no-llm
 
-# Terminal 1: agent
+# Terminal 1: deterministic safety layer
+dotnet run --project src/Bahamut.Safety.Host
+
+# Terminal 2: agent
 dotnet run --project src/Bahamut.Agents.SafetyRisk            # or: -- --no-llm
 
-# Terminal 2: scenario (press Enter at the pauses)
+# Terminal 3: scenario (press Enter at the pauses)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
@@ -103,18 +108,20 @@ Package versions live only in `Directory.Packages.props`; `dotnet outdated` shou
 
 ## Expected flow in the main scenario
 
-| Simulated time | Event | Safety Risk for `section-4` |
-| --- | --- | --- |
-| T−05:00 | crew-a (6 people) in section-4 | Score 0.20 · green |
-| T+00:00 | Blast in section-3 (adjacent zone) | Score 0.35 · **yellow** |
-| T+11:30 | Vibration on fan-4b rising | Score 0.55 · yellow |
-| T+12:00 | Seismic event M1.8 near section-4 | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
+| Simulated time | Event | Exclusion zone controller | Safety Risk for `section-4` |
+| --- | --- | --- | --- |
+| T−05:00 | crew-a (6 people) in section-4 | – | Score 0.20 · green |
+| T+00:00 | Blast in section-3 (adjacent zone) | **section-3 locked** (blast re-entry) until T+00:30 | Score 0.35 · **yellow** |
+| T+11:30 | Vibration on fan-4b rising | – | Score 0.55 · yellow |
+| T+12:00 | Seismic event M1.8 near section-4 | **Halt autonomous vehicles in section-4** (≥ M1.5) | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
 
-Weights and thresholds are demo values (`SafetyRiskAgent.Assess`), not real TARP values.
+At the same simulated time, the safety layer acts before any agent (kernel registration order). The section-3 lock is released with the first world event at or after T+00:30, which the main scenario does not reach.
+
+Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZoneRules`), not real TARP or mine-standard values.
 
 ## Next steps
 
-1. Exclusion Zone Controller and Safety Envelope (deterministic, restrict-only)
+1. Safety Envelope (deterministic, restrict-only; the exclusion zone controller is in place)
 2. Fleet Dispatch with fixed routes, including the rejected route via `section-5-ramp` (act 3)
 3. Maintenance (fan-4b) and Shift Planning (fatigue rule)
 4. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel

@@ -62,9 +62,9 @@ public class DemoKernelTests
         Assert.Equal(
             [
                 "sim-0001", "sim-0002",
-                "sim-0003", "safety-risk-0001",
+                "sim-0003", "exclusion-zone-0001", "safety-risk-0001",
                 "sim-0004",
-                "sim-0005", "safety-risk-0002", "safety-risk-0003",
+                "sim-0005", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
                 "sim-0006",
                 "sim-0007",
             ],
@@ -151,9 +151,11 @@ public class DemoKernelTests
     }
 
     [Fact]
-    public void Demo_registers_the_agents_in_a_fixed_order()
+    public void Demo_registers_the_safety_layer_before_the_agents()
     {
-        Assert.Equal([SafetyRiskAgent.AgentName], new DemoKernel(DemoComponents.Create()).ComponentNames);
+        Assert.Equal(
+            [Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName, SafetyRiskAgent.AgentName],
+            new DemoKernel(DemoComponents.Create()).ComponentNames);
     }
 
     // ---- Table -----------------------------------------------------------------------------------

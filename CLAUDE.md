@@ -55,6 +55,7 @@ The Claude cloud workspace cannot reach nuget.org. Locally with Claude Code, jus
 - `src/Bahamut.Agents.Core` agent contract, host, replay, rationale providers
 - `src/Bahamut.Agents` (from increment 1) decision logic and prompt templates of all agents, package-free
 - `src/Bahamut.Demo.Kernel` (from increment 1) deterministic kernel and golden-log run, package-free
+- `src/Bahamut.Safety.*` (from increment 2) deterministic safety layer components, package-free; `Bahamut.Safety.Host` runs them on NATS
 - `src/Bahamut.Llm` (from increment 0b) chat client factory and Agent Framework rationale provider
 - `src/Bahamut.Bus.Nats`, `src/Bahamut.Simulator`, `src/Bahamut.Agents.*` hosts
 - `scenarios/*.yaml` demo scripts; `tests/Bahamut.Tests` xUnit tests

@@ -58,6 +58,10 @@ public static class EventLog
         Subjects.BlastFired => $"blast in {evt.Read<BlastFired>().Zone}",
         Subjects.SensorSeismic when evt.Read<SeismicEvent>() is var s => Inv($"M{s.Magnitude:0.0} near {s.NearZone}"),
         Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => $"{v.Fan} vibration {v.Trend} ({v.Zone})",
+        Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => l.Locked
+            ? $"{l.Zone} LOCKED ({l.Reason}) until {(l.UntilSimTimeMs is { } until ? SimClock.Format(until) : "further notice")}"
+            : $"{l.Zone} released ({l.Reason})",
+        Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => $"HALT autonomous vehicles in {h.Zone} ({h.Reason})",
         Subjects.RiskZone when evt.Read<RiskZone>() is var r => Inv($"{r.Zone}: {Level(r.Level)}, score {r.Score:0.00}"),
         Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r =>
             $"{r.Zone}: {r.Tarp.Id} {Level(r.Tarp.Level)} -> {r.Recommendation} [{Kebab(r.DecisionType)}]",

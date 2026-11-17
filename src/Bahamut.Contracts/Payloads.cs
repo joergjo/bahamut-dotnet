@@ -32,7 +32,11 @@ public sealed record CrewPosition(string CrewId, string Zone, int Headcount);
 
 // Safety layer and agents -------------------------------------------------------------------
 
-public sealed record ZoneLock(string Zone, bool Locked, string Reason);
+/// <summary>Zone locked or released by the exclusion zone controller. <paramref name="UntilSimTimeMs"/>: earliest release while locked.</summary>
+public sealed record ZoneLock(string Zone, bool Locked, string Reason, long? UntilSimTimeMs = null);
+
+/// <summary>Stop all autonomous vehicles in <paramref name="Zone"/> now. Issued only by the deterministic safety layer.</summary>
+public sealed record FleetHalt(string Zone, string Reason);
 
 public sealed record RiskZone(string Zone, double Score, TarpLevel Level, IReadOnlyList<string> Evidence);
 

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Bahamut.Agents\Bahamut.Agents.csproj" />
+    <ProjectReference Include="..\Bahamut.Safety.ExclusionZone\Bahamut.Safety.ExclusionZone.csproj" />
     <ProjectReference Include="..\Bahamut.Scenario\Bahamut.Scenario.csproj" />
   </ItemGroup>
 </Project>
