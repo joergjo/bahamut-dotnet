@@ -72,13 +72,24 @@ The plan splits the demo into small increments. Each increment builds, has its o
     - A test proves the factory is the only place that references provider-specific types (for example via a reflection or project-reference check).
     - With Ollama running, the scenario produces a cached gemma4:26b rationale; without Ollama it still runs with template text.
 
-### 1 · Deterministic demo kernel
+### 1b · Rationale quality
+
+- **Goal:** Rationales explain *why* the signals add up to the TARP level, not just list them.
+- **Depends on:** 0b.
+- **Scope:**
+    - Move rationale prompts out of agent code into versioned templates (one per agent), with a prompt version.
+    - Include the prompt version in the rationale cache key, so a changed prompt never serves stale cached text.
+    - Rework the Safety Risk prompt: explain how the signals interact, at most three sentences, no new facts, numbers or actions.
+    - A small evaluation set (the main scenario's recommendation plus two variants) with a rubric: explains the combination, adds no facts, stays within length. Use the Agent Framework evaluation guidance from the installed skill where it fits.
+- **Acceptance:** Changing the prompt version invalidates cached rationales (test); gemma4:26b output for the main scenario meets the rubric; the template fallback still works without a model.
 
 - **Goal:** One process that runs the scenario and all components synchronously through a FIFO queue. It is the basis for all later tests, independent of NATS.
 - **Depends on:** 0 only; can run in parallel with 0b.
 - **Scope:** `Bahamut.Demo.Kernel` (package-free): registers components (`IAgent<T>` and the safety layer), processes events strictly in order, writes the log. Rationales via `TemplateRationaleProvider`.
 - **Acceptance:** Golden-log test: the full event log of the main scenario is compared against a JSON Lines file under `tests/golden/`; two runs are byte-identical.
 - **Demo evidence:** `dotnet run --project src/Bahamut.Demo.Kernel` prints the complete run as a table.
+
+### 1
 
 ### 2 · Exclusion zone controller
 
@@ -177,6 +188,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 - [x] 0 Baseline and CI
 - [x] 0b Agent Framework for rationales
+- [ ] 1b Rationale quality
 - [ ] 1 Deterministic demo kernel
 - [ ] 2 Exclusion zone controller
 - [ ] 3 Fleet and routes in the simulator
