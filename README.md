@@ -24,8 +24,8 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses, and runs the fleet simulator live (YamlDotNet) |
-| `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows |
-| `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
+| `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows; `ShiftPlanningAgent` (L2) reassigns withdrawn crews and flags fatigue violations |
+| `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E5, approves or rejects (no packages) |
@@ -51,6 +51,7 @@ dotnet run --project src/Bahamut.Safety.Host
 dotnet run --project src/Bahamut.Agents.SafetyRisk            # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.FleetDispatch         # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.Maintenance           # or: -- --no-llm
+dotnet run --project src/Bahamut.Agents.ShiftPlanning         # or: -- --no-llm
 
 # Terminal 4: scenario (press Enter at the pauses; avoid --fast here, dispatch needs the pause at T+12)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
@@ -70,13 +71,14 @@ BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"
 
 ### Pre-generating rationales (for the stage)
 
-Run the full set of hosts once with the model and the same pacing as the show (`--no-pause`, not `--fast`); the texts land in `rationale-cache/` and are then reused with no latency and byte-identical:
+Start all hosts from the repository root without `--no-llm`, warm the model, and play the scenario **with its pauses**; the texts land in `rationale-cache/` and are then reused with no latency and byte-identical:
 
 ```bash
-dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --no-pause
+curl -s http://localhost:11434/api/generate -d '{"model":"gemma4:26b","prompt":"ok","stream":false,"think":false}' > /dev/null
+dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
-With `--fast`, fleet dispatch sees trucks further along than in the show, so its proposals and their cache keys differ and the show misses the cache. Any change to the scenario or a prompt version invalidates cached texts.
+At the "Act 2" pause (T+12:00) wait until Safety Risk has logged `risk.recommendation` and Fleet Dispatch two `fleet.cmd.proposed` before pressing Enter. An agent publishes all outputs for an event only after the model has written their rationale, so without the wait (or with `--no-pause`/`--fast`) the run diverges from the show: dispatch hears of orange only after `truck-a` passed the ramp, and the scripted approval at T+15:00 can arrive before the recommendation, so nobody is withdrawn. Expected result: six files (`safety-risk_v2` ×1, `fleet-dispatch_v1` ×2, `maintenance_v1` ×2, `shift-planning_v1` ×1). Any change to the scenario or a prompt version invalidates cached texts.
 
 Configuration via environment variables: `NATS_URL`, `BAHAMUT_RATIONALE_CACHE`.
 
@@ -157,6 +159,10 @@ Only the simulated world acts on it: `CrewSimulator` withdraws every crew in the
 
 `MaintenanceAgent` (L3) uses the same signals as Safety Risk differently. Rising vibration on a fan proposes a two-hour window at the next shift change (shifts start every 8 simulated hours from T+00:00). If the fan's zone is at orange or above and nobody is in it, production there is stopped anyway, so the window is brought forward to now, once per fan; the new proposal names the one it replaces (`supersedes`). It re-checks on every vibration, `risk.zone` and `crew.position` event. Windows are `human-decision` proposals on `maint.window.proposed` (maintenance in an orange zone needs clearance for re-entry), with a rationale from `Prompts/maintenance.prompt.txt`.
 
+## Shift planning
+
+`ShiftPlanningAgent` (L2) reacts when a crew leaves a zone at orange or above (a withdrawal). It proposes where the crew works until the next shift change (`ShiftCalendar`: 8-hour shifts from T+00:00): the nearest open mining section, not locked, below orange, with no autonomous truck in it or heading to it. For each person it projects the hours worked by then (hours worked at the scenario start, from the scenario's `members:` list, plus the time since the crew was first seen) and flags everyone above 10 hours. Output: `shift.roster.proposed` (`ShiftRosterProposal`, `human-decision`) with a rationale from `Prompts/shift-planning.prompt.txt`.
+
 ## Fleet dispatch
 
 `FleetDispatchAgent` (L3) reacts to `risk.zone` at orange or above and to `zone.lock`. Every autonomous truck whose remaining route enters a closed zone (locked, or orange and above) is re-planned:
@@ -177,6 +183,7 @@ Each proposal and recommendation carries evidence (trigger and rejections) and a
 | T+12:00 | Seismic event M1.8 near section-4 | **Halt autonomous vehicles in section-4** (≥ M1.5) | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
 | T+12:00 | Act 3: fleet dispatch re-plans `truck-a` to section-2 | Envelope **rejects** decline → ramp → section-2 (**E3**), **approves** decline → section-1 → section-2 | – |
 | T+15:00 | Act 4: the safety officer **approves** the withdrawal | – | crew-a moves to section-1 (by `crew-sim`); section-4 stays orange (0.70) |
+| T+15:00 | Shift planning reassigns crew-a | – | crew-a works in section-1 until T+08:00 (section-2 has `truck-a` coming); **flagged:** the fitter would work 10.6 h (> 10 h) |
 | T+11:30 / T+15:00 | Maintenance on fan-4b | – | Window proposed for the next shift change (T+08:00); after crew-a withdraws, section-4 is orange and empty, so the window is **brought forward** to T+15:00 |
 
 Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. At T+12:00 `truck-a` is at the decline, outside section-4, so the halt finds no truck there; fleet dispatch then moves it to section-2 (section-1 has crew-b, section-3 is locked, section-4 is orange). It never enters section-4.
@@ -193,10 +200,10 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt` or returns a truck from manual dispatch yet. A rejected recommendation also suppresses its zone at that level for the rest of the run.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation or a maintenance window has no effect yet (decision 0004).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
+- **Live with a model, pacing matters:** an agent publishes an event's outputs only after their rationale is written, so the scripted run only matches the kernel when the presenter waits at T+12:00 or the cache is full (see pre-generating rationales).
 
 ## Next steps
 
-1. Shift Planning (fatigue rule)
-2. Control and resilience (kill switch for dispatch, cloud disconnect)
-3. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
-4. Methane scenario for follow-up questions
+1. Control and resilience (kill switch for dispatch, cloud disconnect)
+2. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
+3. Methane scenario for follow-up questions

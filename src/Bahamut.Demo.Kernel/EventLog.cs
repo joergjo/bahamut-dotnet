@@ -72,6 +72,8 @@ public static class EventLog
         Subjects.FleetRecommendation when evt.Read<FleetRecommendation>() is var r => $"{r.TruckId}: {r.Recommendation} [{Kebab(r.DecisionType)}]",
         Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is var m =>
             $"{m.Equipment} in {m.Zone}: {SimClock.Format(m.StartSimTimeMs)}-{SimClock.Format(m.EndSimTimeMs)}{(m.BroughtForward ? " BROUGHT FORWARD" : "")}{(m.Supersedes is null ? "" : $" (replaces {m.Supersedes})")} [{Kebab(m.DecisionType)}]",
+        Subjects.ShiftRosterProposed when evt.Read<ShiftRosterProposal>() is var r =>
+            $"{r.CrewId}: {r.FromZone} -> {r.ToZone} until {SimClock.Format(r.UntilSimTimeMs)}; {(r.Violations.Count == 0 ? "no violations" : $"FLAGGED: {string.Join("; ", r.Violations)}")} [{Kebab(r.DecisionType)}]",
         Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved
             ? $"{v.CommandId} APPROVED"
             : $"{v.CommandId} REJECTED: {string.Join("; ", v.Violations.Select(x => $"{x.Rule} {x.Detail}"))}",
@@ -90,6 +92,7 @@ public static class EventLog
         Subjects.FleetCommandProposed => evt.Read<FleetCommand>().Rationale,
         Subjects.FleetRecommendation => evt.Read<FleetRecommendation>().Rationale,
         Subjects.MaintenanceWindowProposed => evt.Read<MaintenanceWindow>().Rationale,
+        Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Rationale,
         _ => null,
     };
 

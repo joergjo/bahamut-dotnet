@@ -66,7 +66,7 @@ public class DemoKernelTests
                 "sim-0006", "fleet-sim-0001", "fleet-sim-0002", "maintenance-0001",
                 "sim-0007", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
                 "fleet-dispatch-0001", "safety-envelope-0001", "fleet-dispatch-0002", "safety-envelope-0002", "safety-envelope-0003", "fleet-sim-0003",
-                "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002",
+                "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002", "shift-planning-0001",
                 "sim-0009", "fleet-sim-0005",
             ],
             log.Select(e => e.Id));
@@ -163,6 +163,7 @@ public class DemoKernelTests
                 SafetyRiskAgent.AgentName,
                 Bahamut.Agents.FleetDispatch.FleetDispatchAgent.AgentName,
                 Bahamut.Agents.Maintenance.MaintenanceAgent.AgentName,
+                Bahamut.Agents.ShiftPlanning.ShiftPlanningAgent.AgentName,
             ],
             new DemoKernel(DemoComponents.Create()).ComponentNames);
     }
@@ -176,7 +177,7 @@ public class DemoKernelTests
 
         var lines = EventLog.ToTable(log).TrimEnd('\n').Split('\n');
 
-        var withRationale = log.Count(e => e.Subject is Subjects.RiskRecommendation or Subjects.FleetCommandProposed or Subjects.FleetRecommendation or Subjects.MaintenanceWindowProposed);
+        var withRationale = log.Count(e => e.Subject is Subjects.RiskRecommendation or Subjects.FleetCommandProposed or Subjects.FleetRecommendation or Subjects.MaintenanceWindowProposed or Subjects.ShiftRosterProposed);
         Assert.Equal(2 + log.Count + withRationale, lines.Length);
         Assert.Contains(lines, l => l.StartsWith("T+00:12:00", StringComparison.Ordinal) && l.Contains("risk.recommendation", StringComparison.Ordinal) && l.Contains("[human-decision]", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("rationale (template, safety-risk/v2): Section-4 is at TARP orange", StringComparison.Ordinal));

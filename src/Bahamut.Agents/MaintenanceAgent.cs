@@ -21,7 +21,7 @@ public sealed record MaintenanceState(
 /// Maintenance Trigger Agent (autonomy L3). Uses the same situation as Safety Risk differently:
 /// <list type="bullet">
 /// <item>Rising vibration on a fan proposes a window of <see cref="WindowLength"/> at the next shift
-/// change (shifts start every <see cref="ShiftLength"/> from T+00:00).</item>
+/// change (<see cref="ShiftCalendar"/>: 8-hour shifts from T+00:00).</item>
 /// <item>If the fan's zone is at orange or above and nobody is in it, production there is stopped anyway:
 /// the window is brought forward to now, once per fan, superseding the earlier proposal. This is checked
 /// on every vibration, risk and crew event.</item>
@@ -33,7 +33,6 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
 {
     public const string AgentName = "maintenance";
 
-    public static readonly long ShiftLength = SimClock.Minutes(8 * 60);
     public static readonly long WindowLength = SimClock.Minutes(2 * 60);
 
     /// <summary>Versioned rationale prompt (Prompts/maintenance.prompt.txt), loaded once so <see cref="Decide"/> stays free of I/O.</summary>
@@ -66,7 +65,7 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
                 var vent = evt.Read<VentVibration>();
                 if (vent.Trend == "rising" && !state.Windows.ContainsKey(vent.Fan))
                 {
-                    var start = NextShiftChange(evt.SimTimeMs);
+                    var start = ShiftCalendar.NextChange(evt.SimTimeMs);
                     var reason = $"vibration on {vent.Fan} is rising";
                     var window = Propose(vent.Fan, vent.Zone, start, broughtForward: false, reason, [evt.Id], supersedes: null, evt);
                     state = state with { Windows = state.Windows.SetItem(vent.Fan, new FanWindow(vent.Fan, vent.Zone, window.Id, false, [evt.Id])) };
@@ -107,9 +106,6 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
 
         return new AgentStep<MaintenanceState>(state, outputs);
     }
-
-    /// <summary>The first shift change strictly after <paramref name="simTimeMs"/>.</summary>
-    public static long NextShiftChange(long simTimeMs) => (long)(Math.Floor((double)simTimeMs / ShiftLength) + 1) * ShiftLength;
 
     private MaintenanceWindow Propose(string fan, string zone, long start, bool broughtForward, string reason, IReadOnlyList<string> evidence, string? supersedes, BusEvent trigger)
     {

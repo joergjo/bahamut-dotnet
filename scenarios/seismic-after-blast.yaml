@@ -5,13 +5,27 @@ seed: 4711
 timeScale: 30          # 1 s real time = 30 s simulated
 start: "T-05:00"
 
+# hoursWorked: hours worked in the current shift at the scenario start. The fitter in crew-a was
+# held over from a call-out; a reassignment until the shift change at T+08:00 breaks the 10 h limit.
 crews:
   - id: crew-a
     zone: section-4
     headcount: 6
+    members:
+      - { id: a-supervisor, qualification: supervisor, hoursWorked: 0.5 }
+      - { id: a-miner-1, qualification: miner, hoursWorked: 0.5 }
+      - { id: a-miner-2, qualification: miner, hoursWorked: 0.5 }
+      - { id: a-miner-3, qualification: miner, hoursWorked: 0.5 }
+      - { id: a-miner-4, qualification: miner, hoursWorked: 1.0 }
+      - { id: a-fitter, qualification: fitter, hoursWorked: 2.5 }
   - id: crew-b
     zone: section-1
     headcount: 4
+    members:
+      - { id: b-supervisor, qualification: supervisor, hoursWorked: 0.5 }
+      - { id: b-miner-1, qualification: miner, hoursWorked: 0.5 }
+      - { id: b-miner-2, qualification: miner, hoursWorked: 0.5 }
+      - { id: b-electrician, qualification: electrician, hoursWorked: 0.5 }
 
 # Each truck starts on the shortest fixed route to its loading point (200 m/min).
 # truck-a reaches the decline at T+10:00 and would enter section-4 at T+17:30.

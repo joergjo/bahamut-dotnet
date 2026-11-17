@@ -1,0 +1,11 @@
+# Rationale prompt of the Shift Planning agent. Bump the version whenever anything below the
+# --- line changes; the version is part of the rationale cache key.
+# Placeholders: crew, from, to, until, violations.
+name: shift-planning
+version: 1
+---
+Explain to the shift boss, in at most two sentences of plain text, why crew {{crew}} is proposed to work in {{to}} after its withdrawal from {{from}}, and what the flagged fatigue issues mean for the plan. Use only the facts given; do not add events, numbers, people or actions. The shift boss decides.
+
+Crew: {{crew}}, withdrawn from {{from}}
+Proposed: work in {{to}} until {{until}}
+Flagged: {{violations}}
