@@ -61,12 +61,12 @@ public class DemoKernelTests
         Assert.Equal(scenarioEvents, log.Where(e => e.Source == ScenarioCompiler.Source).Select(e => e.Id));
         Assert.Equal(
             [
-                "sim-0001", "sim-0002",
-                "sim-0003", "exclusion-zone-0001", "safety-risk-0001",
-                "sim-0004",
-                "sim-0005", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
-                "sim-0006",
-                "sim-0007",
+                "sim-0001", "sim-0002", "sim-0003", "sim-0004",
+                "sim-0005", "exclusion-zone-0001", "safety-risk-0001",
+                "sim-0006", "fleet-sim-0001", "fleet-sim-0002",
+                "sim-0007", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
+                "sim-0008", "fleet-sim-0003", "fleet-sim-0004",
+                "sim-0009", "fleet-sim-0005",
             ],
             log.Select(e => e.Id));
 
@@ -151,10 +151,10 @@ public class DemoKernelTests
     }
 
     [Fact]
-    public void Demo_registers_the_safety_layer_before_the_agents()
+    public void Demo_registers_world_then_safety_layer_then_agents()
     {
         Assert.Equal(
-            [Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName, SafetyRiskAgent.AgentName],
+            [FleetSimulator.ComponentName, Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName, SafetyRiskAgent.AgentName],
             new DemoKernel(DemoComponents.Create()).ComponentNames);
     }
 

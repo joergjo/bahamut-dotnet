@@ -58,6 +58,11 @@ public static class EventLog
         Subjects.BlastFired => $"blast in {evt.Read<BlastFired>().Zone}",
         Subjects.SensorSeismic when evt.Read<SeismicEvent>() is var s => Inv($"M{s.Magnitude:0.0} near {s.NearZone}"),
         Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => $"{v.Fan} vibration {v.Trend} ({v.Zone})",
+        Subjects.FleetState when evt.Read<FleetState>() is var f => f.Status switch
+        {
+            TruckStatus.EnRoute => $"{f.TruckId} ({Kebab(f.Type)}) at {f.Node}, en route {string.Join(" > ", f.Route)}",
+            _ => $"{f.TruckId} ({Kebab(f.Type)}) {Kebab(f.Status)} at {f.Node}",
+        },
         Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => l.Locked
             ? $"{l.Zone} LOCKED ({l.Reason}) until {(l.UntilSimTimeMs is { } until ? SimClock.Format(until) : "further notice")}"
             : $"{l.Zone} released ({l.Reason})",
@@ -77,7 +82,7 @@ public static class EventLog
 
     private static string Level(TarpLevel level) => level.ToString().ToLowerInvariant();
 
-    private static string Kebab(DecisionType type) => JsonNamingPolicy.KebabCaseLower.ConvertName(type.ToString());
+    private static string Kebab<TEnum>(TEnum value) where TEnum : struct, Enum => JsonNamingPolicy.KebabCaseLower.ConvertName(value.ToString());
 
     private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

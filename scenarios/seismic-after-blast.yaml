@@ -13,6 +13,18 @@ crews:
     zone: section-1
     headcount: 4
 
+# Each truck starts on the shortest fixed route to its loading point (200 m/min).
+# truck-a reaches the decline at T+10:00 and would enter section-4 at T+17:30.
+trucks:
+  - id: truck-a
+    type: autonomous
+    start: crusher
+    loadingPoint: section-4
+  - id: truck-b
+    type: manned
+    start: crusher
+    loadingPoint: section-1
+
 steps:
   # Act 1 - blast; the deterministic exclusion zone layer locks section-3 (no agent involved)
   - at: "T+00:00"

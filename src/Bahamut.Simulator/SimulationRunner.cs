@@ -1,3 +1,4 @@
+using Bahamut.Contracts;
 using Bahamut.Contracts.Messaging;
 using Bahamut.Scenario;
 
@@ -7,7 +8,11 @@ namespace Bahamut.Simulator;
 /// Plays a compiled scenario onto the bus. Pacing is the only thing that depends on real time;
 /// event content and order come entirely from the scenario.
 /// </summary>
-public sealed class SimulationRunner(IEventBus bus, TextWriter log, Func<string, Task>? onPause = null)
+public sealed class SimulationRunner(
+    IEventBus bus,
+    TextWriter log,
+    Func<string, Task>? onPause = null,
+    Func<BusEvent, CancellationToken, Task>? onPublished = null)
 {
     public async Task RunAsync(IReadOnlyList<ScheduledItem> items, double timeScale, bool fast, CancellationToken cancellationToken)
     {
@@ -36,6 +41,10 @@ public sealed class SimulationRunner(IEventBus bus, TextWriter log, Func<string,
             var evt = item.Event!;
             await bus.PublishAsync(evt, cancellationToken);
             log.WriteLine($"  {evt.SimTime}  -> {evt.Subject,-34} {evt.Payload.GetRawText()}");
+            if (onPublished is not null)
+            {
+                await onPublished(evt, cancellationToken);
+            }
         }
     }
 }

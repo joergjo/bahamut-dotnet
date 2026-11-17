@@ -16,7 +16,24 @@ public sealed class ScenarioDefinition
 
     public List<CrewDefinition> Crews { get; set; } = [];
 
+    /// <summary>Trucks; each starts at the scenario start on the shortest fixed route to its loading point.</summary>
+    public List<TruckDefinition> Trucks { get; set; } = [];
+
     public List<ScenarioStep> Steps { get; set; } = [];
+}
+
+public sealed class TruckDefinition
+{
+    public string Id { get; set; } = "";
+
+    /// <summary>"autonomous" or "manned".</summary>
+    public string Type { get; set; } = "";
+
+    /// <summary>Road node where the truck starts, e.g. "crusher".</summary>
+    public string Start { get; set; } = "";
+
+    /// <summary>Zone where the truck loads; its first destination.</summary>
+    public string LoadingPoint { get; set; } = "";
 }
 
 public sealed class CrewDefinition

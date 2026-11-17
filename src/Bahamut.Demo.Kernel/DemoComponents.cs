@@ -2,12 +2,14 @@ using Bahamut.Agents.Core;
 using Bahamut.Agents.SafetyRisk;
 using Bahamut.Contracts.Messaging;
 using Bahamut.Safety.ExclusionZone;
+using Bahamut.Scenario;
 
 namespace Bahamut.Demo.Kernel;
 
 /// <summary>
-/// The demo's components in their fixed registration order. Safety-layer components go first,
-/// so their outputs precede agent outputs at the same simulated time.
+/// The demo's components in their fixed registration order: the simulated world (fleet) first, then
+/// the safety layer, then agents. So at the same simulated time, world changes come before safety
+/// reactions, and safety reactions before agent output.
 /// Rationales default to the template text: no model, fully deterministic.
 /// </summary>
 public static class DemoComponents
@@ -17,6 +19,9 @@ public static class DemoComponents
         rationale ??= new TemplateRationaleProvider();
         return
         [
+            // Simulated world
+            new FleetSimulator(),
+
             // Deterministic safety layer
             new ExclusionZoneController(),
 

@@ -29,6 +29,12 @@ public static class ScenarioCompiler
             lines.Add((start, order++, id => Event(id, Subjects.CrewPosition, start, payload)));
         }
 
+        foreach (var truck in scenario.Trucks)
+        {
+            var payload = InitialState(truck, scenario.Trucks);
+            lines.Add((start, order++, id => Event(id, Subjects.FleetState, start, payload)));
+        }
+
         for (var i = 0; i < scenario.Steps.Count; i++)
         {
             var step = scenario.Steps[i];
@@ -66,6 +72,37 @@ public static class ScenarioCompiler
         }
 
         return items;
+    }
+
+    /// <summary>A truck at its start node, on the shortest fixed route to its loading point (idle if already there).</summary>
+    private static FleetState InitialState(TruckDefinition truck, IReadOnlyList<TruckDefinition> all)
+    {
+        var where = $"truck '{truck.Id}'";
+        if (string.IsNullOrWhiteSpace(truck.Id) || all.Count(t => t.Id == truck.Id) > 1)
+        {
+            throw new InvalidOperationException($"{where}: truck ids must be present and unique.");
+        }
+
+        var type = truck.Type switch
+        {
+            "autonomous" => TruckType.Autonomous,
+            "manned" => TruckType.Manned,
+            _ => throw new InvalidOperationException($"{where}: type must be 'autonomous' or 'manned', not '{truck.Type}'."),
+        };
+
+        if (!MineLayout.IsNode(truck.Start))
+        {
+            throw new InvalidOperationException($"{where}: unknown start '{truck.Start}'. Known: {string.Join(", ", MineLayout.Nodes)}.");
+        }
+
+        RequireZone(truck.LoadingPoint, $"{where} loading point");
+        if (truck.Start == truck.LoadingPoint)
+        {
+            return new FleetState(truck.Id, type, truck.Start, TruckStatus.Idle, truck.LoadingPoint, []);
+        }
+
+        var route = MineLayout.Routes(truck.Start, truck.LoadingPoint)[0];
+        return new FleetState(truck.Id, type, truck.Start, TruckStatus.EnRoute, truck.LoadingPoint, route);
     }
 
     private static (string Subject, object Payload) BuildEvent(ScenarioStep step, string where) =>

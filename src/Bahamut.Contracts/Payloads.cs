@@ -30,6 +30,42 @@ public sealed record VentVibration(string Fan, string Zone, string Trend);
 
 public sealed record CrewPosition(string CrewId, string Zone, int Headcount);
 
+public enum TruckType
+{
+    Autonomous,
+    Manned,
+}
+
+public enum TruckStatus
+{
+    /// <summary>At <see cref="FleetState.Node"/>, no route to drive.</summary>
+    Idle,
+
+    /// <summary>Driving <see cref="FleetState.Route"/>; <see cref="FleetState.Node"/> is the last node passed.</summary>
+    EnRoute,
+
+    /// <summary>Stopped by <c>fleet.halt</c>; ignores commands.</summary>
+    Halted,
+}
+
+/// <summary>One truck as the simulator sees it. Published at start and on every change.</summary>
+/// <param name="Route">Current assignment from its first to its last node; empty when there is none.</param>
+/// <param name="CommandId">Approved command the truck is executing, if any (null for the scenario's initial plan).</param>
+public sealed record FleetState(
+    string TruckId,
+    TruckType Type,
+    string Node,
+    TruckStatus Status,
+    string LoadingPoint,
+    IReadOnlyList<string> Route,
+    string? CommandId = null);
+
+/// <summary>
+/// A driving command on a fixed route. Agents publish it on <c>fleet.cmd.proposed</c>; only the
+/// safety envelope republishes it on <c>fleet.cmd.approved</c>, and only that is executed.
+/// </summary>
+public sealed record FleetCommand(string Id, string TruckId, IReadOnlyList<string> Route, string ProposedBy, string Reason);
+
 // Safety layer and agents -------------------------------------------------------------------
 
 /// <summary>Zone locked or released by the exclusion zone controller. <paramref name="UntilSimTimeMs"/>: earliest release while locked.</summary>
