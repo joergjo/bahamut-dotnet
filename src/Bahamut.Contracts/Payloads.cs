@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Bahamut.Contracts;
 
 public enum TarpLevel
@@ -50,7 +52,16 @@ public enum TruckStatus
 
     /// <summary>Stopped by <c>fleet.halt</c>; ignores commands.</summary>
     Halted,
+
+    /// <summary>
+    /// Autonomous truck stopped because the dispatch agent was switched off; waits for a person to
+    /// dispatch it and ignores further commands from the dispatch agent.
+    /// </summary>
+    ManualDispatch,
 }
+
+/// <summary>Status of the stubbed cloud sync link. Reported only; no agent or safety rule depends on it.</summary>
+public sealed record CloudStatus(bool Connected, string Reason);
 
 /// <summary>One truck as the simulator sees it. Published at start and on every change.</summary>
 /// <param name="Route">Current assignment from its first to its last node; empty when there is none.</param>
@@ -179,5 +190,18 @@ public sealed record ShiftRosterProposal(
     string InputHash,
     Rationale? Rationale = null);
 
-/// <summary>Presenter and kill-switch commands, e.g. "cloud.disconnect", "kill", "resume".</summary>
-public sealed record ControlCommand(string Action, string? Target = null);
+/// <summary>
+/// Presenter and kill-switch commands. <see cref="CloudDisconnect"/> and <see cref="CloudReconnect"/> go on
+/// <c>bahamut.control</c>; <see cref="Kill"/> and <see cref="Resume"/> go on the target agent's kill-switch subject.
+/// </summary>
+public sealed record ControlCommand(string Action, string? Target = null)
+{
+    public const string CloudDisconnect = "cloud.disconnect";
+    public const string CloudReconnect = "cloud.reconnect";
+    public const string Kill = "kill";
+    public const string Resume = "resume";
+
+    /// <summary>Any action other than "resume" on a kill-switch subject switches the agent off (fail-safe).</summary>
+    [JsonIgnore]
+    public bool SwitchesOff => Action != Resume;
+}

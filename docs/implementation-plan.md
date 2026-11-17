@@ -26,9 +26,9 @@ The plan splits the demo into small increments. Each increment builds, has its o
 - New subjects only in `Subjects.cs`, new payloads only in `Payloads.cs`.
 - Everything in English: code, identifiers, output, UI text, tests, commit messages and documentation. `README.md` is the README to maintain; `README.de.md` is maintained by the user.
 
-### Working notes (from increments 0–5)
+### Working notes (from increments 0–9)
 
-Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md` and `0004-human-decisions-and-withdrawal.md`.
+Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md`, `0004-human-decisions-and-withdrawal.md` and `0005-kill-switch-and-cloud-link.md`.
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventLog.Describe` (kernel table; reusable for the feed in increment 10).
 - **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
@@ -172,31 +172,32 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
     - Kill switch as a scenario step (`action: kill`, `target: fleet-dispatch`) so the kernel replays it deterministically.
 - **Acceptance:** Test: after the kill switch, no more approvals for dispatch proposals; exclusion zone and envelope work unchanged.
 - **Notes from earlier increments:** `AgentComponent` already honours `bahamut.control.killswitch.<agent>` (kill/resume) by suppressing output. The envelope judges each proposal immediately and keeps no open proposals; it currently ignores control and kill-switch events (a test asserts this for its own kill switch), so "discard this agent's proposals" means reading other agents' kill switches. The compiler maps `action:` steps to `bahamut.control`, not to the kill-switch subject. Dispatch never halts trucks itself; its give-up path is a stop command plus a "Manual dispatch" recommendation (decision 0003).
+- **Done:** decision 0005. `kill`/`resume` steps (with `target`) go on the agent's kill-switch subject; unknown actions fail to compile. Envelope rule E6 rejects every proposal of a switched-off agent (in-flight proposals). In the world, `FleetSimulator` puts autonomous trucks into `TruckStatus.ManualDispatch` when `fleet-dispatch` is killed; they then ignore dispatch's commands, even after resume. `CloudLinkSimulator` (`cloud-link`) publishes `cloud.status` on change; nothing reads it. Main scenario: kill step at T+20:30 after the act 5 pause (appended, no id shift); `truck-a` ends in manual dispatch at section-1.
 
 ### 10 · Blazor scaffold and agent feed
 
 - **Goal:** First visible interface.
 - **Scope:** Project `Bahamut.Web` (Blazor Server); a background service subscribes to `bahamut.>` and fans events out to the pages. Feed: time, source, subject, short text, expandable rationale; filter for sensor noise; active agent highlighted.
 - **Acceptance:** The feed shows the complete scenario run live; presentation logic (short texts, filters) as package-free classes with tests.
-- **Notes from earlier increments:** `EventLog.Describe` and the rationale rows in `EventLog.ToTable` (kernel) already produce short texts per subject; move them to a shared package-free place rather than duplicating.
+- **Notes from earlier increments:** kill-switch subjects are dynamic (`Subjects.IsKillSwitch`); `EventLog.Describe` handles them and `cloud.status`. `EventLog.Describe` and the rationale rows in `EventLog.ToTable` (kernel) already produce short texts per subject; move them to a shared package-free place rather than duplicating.
 
 ### 11 · Mine map
 
 - **Scope:** Static SVG of the route graph; zones in TARP colours, locked zones hatched, trucks (autonomous and manned distinguishable), crews with headcount; rejected route briefly shown in red. Bahamut logo in the header.
 - **Acceptance:** Map state model (package-free) with tests driven by the golden log; manual visual check at 1920×1080.
-- **Notes from earlier increments:** the road graph has lengths but no coordinates; the map needs its own layout. `FleetState.Node` is the last node passed (no position along a road), updated only when events arrive. After a re-plan `FleetState.LoadingPoint` still shows the original loading point; fix that first (decision 0003).
+- **Notes from earlier increments:** the road graph has lengths but no coordinates; the map needs its own layout. `FleetState.Node` is the last node passed (no position along a road), updated only when events arrive. After a re-plan `FleetState.LoadingPoint` still shows the original loading point; fix that first (decision 0003). Trucks have a new status `manual-dispatch` (decision 0005); at the end of the main scenario `truck-a` is stopped between section-1 and section-2 but reported at section-1, where the crews are.
 
 ### 12 · Safety officer inbox
 
 - **Scope:** Open recommendations with TARP level, evidence (linked into the feed), rationale; buttons Approve, Reject, Ask; publishes `human.decision`.
 - **Acceptance:** A decision appears exactly once on the bus; handled recommendations leave the inbox.
-- **Notes from earlier increments:** three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet. Since increment 8 there is a fourth kind: `shift.roster.proposed` (`ShiftRosterProposal`, with flagged `Violations`); approving it does nothing yet either. Since increment 7 the inbox only has to publish `HumanDecision` (decision 0004): approved risk recommendations already move crews via `CrewSimulator`, live inside the simulator (`LiveWorld`); approvals of fleet recommendations and maintenance windows still do nothing. The scenario's scripted `decision:` step will compete with a live inbox decision; consider a simulator switch to skip scripted decisions.
+- **Notes from earlier increments:** three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet. Since increment 9 trucks can be in `manual-dispatch`; only an approved command from someone other than `fleet-dispatch` moves them again, and no subject or payload for a person's dispatch command exists yet. Since increment 8 there is a fourth kind: `shift.roster.proposed` (`ShiftRosterProposal`, with flagged `Violations`); approving it does nothing yet either. Since increment 7 the inbox only has to publish `HumanDecision` (decision 0004): approved risk recommendations already move crews via `CrewSimulator`, live inside the simulator (`LiveWorld`); approvals of fleet recommendations and maintenance windows still do nothing. The scenario's scripted `decision:` step will compete with a live inbox decision; consider a simulator switch to skip scripted decisions.
 
 ### 13 · Presenter panel
 
 - **Scope:** Simulator controllable over the bus (`bahamut.sim.control`: start, continue, speed); panel with scenario start, continue at pauses, cloud disconnect, kill switch per agent, reset.
 - **Acceptance:** A complete run of acts 2–5 using only the panel, no terminal.
-- **Notes from earlier increments:** there are no clock ticks (decision 0002): lock release and truck movement happen only when events arrive, and the simulator exits after the last scripted event, so later commands are not executed. Simulator control is the place to add ticks and keep the fleet running. `bahamut.sim.control` is not in `Subjects.cs` yet.
+- **Notes from earlier increments:** there are no clock ticks (decision 0002): lock release and truck movement happen only when events arrive, and the simulator exits after the last scripted event, so later commands are not executed. Simulator control is the place to add ticks and keep the fleet running. `bahamut.sim.control` is not in `Subjects.cs` yet. The panel's kill switch must publish `ControlCommand("kill"|"resume", agent)` on `Subjects.KillSwitch(agent)` and cloud actions on `bahamut.control` (as the compiler does); the scripted kill step at T+20:30 will compete with it, like the scripted decision with the inbox.
 
 ### 14 · Stage operation
 
@@ -222,7 +223,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - [x] 6 Maintenance trigger agent
 - [x] 7 Human decision flow
 - [x] 8 Shift planning agent
-- [ ] 9 Control and resilience
+- [x] 9 Control and resilience
 - [ ] 10 Blazor scaffold and agent feed
 - [ ] 11 Mine map
 - [ ] 12 Safety officer inbox

@@ -14,6 +14,9 @@ public static class Subjects
     public const string CrewPosition = "bahamut.crew.position";
     public const string FleetState = "bahamut.fleet.state";
 
+    /// <summary>Status of the (stubbed) cloud sync link; reported on change only. Nothing depends on it.</summary>
+    public const string CloudStatus = "bahamut.cloud.status";
+
     // Deterministic safety layer
     public const string ZoneLock = "bahamut.zone.lock";
     public const string FleetHalt = "bahamut.fleet.halt";
@@ -32,7 +35,19 @@ public static class Subjects
     public const string HumanDecision = "bahamut.human.decision";
     public const string Control = "bahamut.control";
 
-    public static string KillSwitch(string agentName) => $"bahamut.control.killswitch.{agentName}";
+    /// <summary>Prefix of every kill-switch subject; the agent's name follows.</summary>
+    public const string KillSwitchPrefix = "bahamut.control.killswitch.";
+
+    public static string KillSwitch(string agentName) => KillSwitchPrefix + agentName;
+
+    /// <summary>True for a kill-switch subject; <paramref name="agentName"/> is the agent it switches.</summary>
+    public static bool IsKillSwitch(string subject, out string agentName)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        var match = subject.StartsWith(KillSwitchPrefix, StringComparison.Ordinal) && subject.Length > KillSwitchPrefix.Length;
+        agentName = match ? subject[KillSwitchPrefix.Length..] : "";
+        return match;
+    }
 
     /// <summary>Maps a short scenario name such as "blast.fired" to its full subject.</summary>
     public static string FromShortName(string shortName) => $"{Prefix}.{shortName}";

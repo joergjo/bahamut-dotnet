@@ -26,7 +26,8 @@ public class EnvelopeTests
             {
                 ["auto"] = new("auto", TruckType.Autonomous, MineLayout.Decline, TruckStatus.EnRoute, "section-4", []),
                 ["manned"] = new("manned", TruckType.Manned, MineLayout.Decline, TruckStatus.EnRoute, "section-4", []),
-            }));
+            }),
+            ImmutableSortedSet.Create<string>(StringComparer.Ordinal));
 
     private static FleetCommand Command(string truck, params string[] route) => new("cmd-1", truck, route, "test", "test");
 
@@ -271,8 +272,10 @@ public class EnvelopeTests
         var truckA = log.Where(e => e.Subject == Subjects.FleetState && e.Read<FleetState>().TruckId == "truck-a").Select(e => e.Read<FleetState>()).ToList();
         Assert.Contains(truckA, s => s.CommandId == "cmd-2" && s.Route.SequenceEqual(ViaSection1));
         Assert.DoesNotContain(truckA, s => s.Node == "section-4");
-        // Departs the decline at T+12:00; section-1 at T+17:00, section-2 only at T+21:30 (after the script ends).
-        Assert.Equal(("section-1", TruckStatus.EnRoute), (truckA[^1].Node, truckA[^1].Status));
+        // Departs the decline at T+12:00; section-1 at T+17:00, section-2 only at T+21:30. The act 5 kill
+        // switch (T+20:30) stops it before that.
+        Assert.Equal(("section-1", TruckStatus.EnRoute), (truckA[^2].Node, truckA[^2].Status));
+        Assert.Equal(("section-1", TruckStatus.ManualDispatch), (truckA[^1].Node, truckA[^1].Status));
     }
 
     // ---- Structure ---------------------------------------------------------------------------------

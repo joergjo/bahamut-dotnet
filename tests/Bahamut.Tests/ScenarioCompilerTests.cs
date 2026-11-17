@@ -10,7 +10,7 @@ public class ScenarioCompilerTests
     {
         var items = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
 
-        Assert.Equal(11, items.Count);
+        Assert.Equal(12, items.Count);
         Assert.Equal(
             [Subjects.CrewPosition, Subjects.CrewPosition, Subjects.FleetState, Subjects.FleetState, Subjects.BlastFired],
             items.Take(5).Select(i => i.Event!.Subject));
@@ -26,7 +26,7 @@ public class ScenarioCompilerTests
             .Select(i => i.Event!.Id)
             .ToList();
 
-        Assert.Equal(Enumerable.Range(1, 9).Select(n => $"sim-{n:D4}"), ids);
+        Assert.Equal(Enumerable.Range(1, 10).Select(n => $"sim-{n:D4}"), ids);
     }
 
     [Fact]

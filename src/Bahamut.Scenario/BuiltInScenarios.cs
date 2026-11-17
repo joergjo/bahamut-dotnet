@@ -70,6 +70,7 @@ public static class BuiltInScenarios
             new() { At = "T+15:00", Decision = "approved", Recommendation = "rec-section-4-orange-sim-0007", Role = "safety-officer", Comment = "Withdraw crew-a as recommended" },
             new() { At = "T+20:00", Action = "cloud.disconnect" },
             new() { At = "T+20:30", Pause = true, Note = "Act 5" },
+            new() { At = "T+20:30", Action = "kill", Target = "fleet-dispatch" },
         ],
     };
 }

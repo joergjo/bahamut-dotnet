@@ -67,7 +67,8 @@ public class DemoKernelTests
                 "sim-0007", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
                 "fleet-dispatch-0001", "safety-envelope-0001", "fleet-dispatch-0002", "safety-envelope-0002", "safety-envelope-0003", "fleet-sim-0003",
                 "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002", "shift-planning-0001",
-                "sim-0009", "fleet-sim-0005",
+                "sim-0009", "fleet-sim-0005", "cloud-link-0001",
+                "sim-0010", "fleet-sim-0006",
             ],
             log.Select(e => e.Id));
 
@@ -158,6 +159,7 @@ public class DemoKernelTests
             [
                 FleetSimulator.ComponentName,
                 CrewSimulator.ComponentName,
+                CloudLinkSimulator.ComponentName,
                 Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName,
                 Bahamut.Safety.Envelope.SafetyEnvelope.ComponentName,
                 SafetyRiskAgent.AgentName,

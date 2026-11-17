@@ -3,18 +3,20 @@ using Bahamut.Contracts;
 
 namespace Bahamut.Safety.Envelope;
 
-/// <summary>What the envelope knows: locked zones, reported risk levels and the trucks.</summary>
+/// <summary>What the envelope knows: locked zones, reported risk levels, the trucks and which agents are switched off.</summary>
 public sealed record EnvelopeState(
     ImmutableSortedSet<string> LockedZones,
     ImmutableSortedDictionary<string, TarpLevel> RiskLevels,
     bool RiskFeedSeen,
-    ImmutableSortedDictionary<string, FleetState> Trucks)
+    ImmutableSortedDictionary<string, FleetState> Trucks,
+    ImmutableSortedSet<string> SwitchedOff)
 {
     public static EnvelopeState Initial { get; } = new(
         ImmutableSortedSet.Create<string>(StringComparer.Ordinal),
         ImmutableSortedDictionary.Create<string, TarpLevel>(StringComparer.Ordinal),
         RiskFeedSeen: false,
-        ImmutableSortedDictionary.Create<string, FleetState>(StringComparer.Ordinal));
+        ImmutableSortedDictionary.Create<string, FleetState>(StringComparer.Ordinal),
+        ImmutableSortedSet.Create<string>(StringComparer.Ordinal));
 
     /// <summary>Reported level; zones never reported are green (risk.zone is published on change only).</summary>
     public TarpLevel LevelOf(string zone) => RiskLevels.TryGetValue(zone, out var level) ? level : TarpLevel.Green;
@@ -36,6 +38,9 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// route not starting at the truck's current node, unknown node or missing road, or no risk assessment received yet.</item>
 /// <item>E5: the envelope never issues its own driving commands. It publishes <c>envelope.verdict</c> and, on
 /// approval only, the proposed command unchanged on <c>fleet.cmd.approved</c>.</item>
+/// <item>E6: kill switch: commands proposed by an agent whose kill switch is engaged are rejected, so
+/// proposals still in flight when the presenter pulls the switch are discarded. Resume lifts it. The
+/// envelope itself has no kill switch; it only reads the agents' switches.</item>
 /// </list>
 /// </summary>
 public static class EnvelopeRules
@@ -44,6 +49,7 @@ public static class EnvelopeRules
     public const string E2 = "E2";
     public const string E3 = "E3";
     public const string E4 = "E4";
+    public const string E6 = "E6";
 
     public static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Apply(EnvelopeState state, BusEvent evt)
     {
@@ -64,6 +70,10 @@ public static class EnvelopeRules
                 var truck = evt.Read<FleetState>();
                 return (state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) }, []);
 
+            case var subject when Subjects.IsKillSwitch(subject, out var agent):
+                var switchedOff = evt.Read<ControlCommand>().SwitchesOff;
+                return (state with { SwitchedOff = switchedOff ? state.SwitchedOff.Add(agent) : state.SwitchedOff.Remove(agent) }, []);
+
             case Subjects.FleetCommandProposed:
                 var command = evt.Read<FleetCommand>();
                 var violations = Check(state, command);
@@ -78,11 +88,17 @@ public static class EnvelopeRules
         }
     }
 
-    /// <summary>Every rule the command breaks, E4 first; empty means approved.</summary>
+    /// <summary>Every rule the command breaks, E6 alone if its agent is switched off, else E4 first; empty means approved.</summary>
     public static IReadOnlyList<RuleViolation> Check(EnvelopeState state, FleetCommand command)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(command);
+
+        // E6: a switched-off agent has no say, whatever it proposes.
+        if (state.SwitchedOff.Contains(command.ProposedBy))
+        {
+            return [new(E6, $"{command.ProposedBy} is switched off")];
+        }
 
         // E4: without trustworthy data nothing else can be judged.
         var missing = new List<RuleViolation>();
