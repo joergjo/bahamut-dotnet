@@ -13,7 +13,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 5. Verify:
     - With NuGet access: `dotnet build && dotnet test`.
     - Without NuGet (Claude cloud workspace): build the package-free projects and run the test files through the offline runner (see `CLAUDE.md`). CI on GitHub covers the rest.
-6. Tick the increment in the status list, update `README.md` and its scenario table.
+6. Tick the increment in the status list, update `README.md` and its scenario table. Do this in the increment's own commits before opening the pull request, so the pull request needs no follow-up commit.
 7. Do not change weights, thresholds or scenario timings without updating the golden log and noting it in the commit message.
 
 ### Guardrails for every increment
@@ -28,7 +28,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 ### Working notes (from increments 0–10)
 
-Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md`, `0004-human-decisions-and-withdrawal.md`, `0005-kill-switch-and-cloud-link.md` and `0006-web-ui-and-agent-feed.md`.
+Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md`, `0004-human-decisions-and-withdrawal.md`, `0005-kill-switch-and-cloud-link.md` and `0006-web-ui-and-agent-feed.md`. Retrospectives: `docs/retros/` (latest: `increments-0-10.md`, with actions for increments 11–13).
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`.
 - **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
@@ -58,10 +58,14 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 | 8 | Shift planning agent | Reassigns crew-a, flags a fatigue violation | 7 | 3, 4 |
 | 9 | Control and resilience | Cloud disconnect, dispatch kill switch, fallback to manual | 5 | 5 |
 | 10 | Blazor scaffold and agent feed | Live feed of all bus events in the browser | 1 | all |
-| 11 | Mine map | SVG plan with zone colours, vehicles, crews | 10, 3 | all |
+| 10a | Re-plan loading point | `FleetState.LoadingPoint` follows a re-plan | 5 | 3 |
+| 10b | Rationale latency | Live runs match the kernel without presenter waits | 7 | 3, 4 |
+| 10c | Plan cleanup and decision 0007 | Lean plan; scripted vs. live decisions decided | 10 | – |
+| 11 | Mine map | SVG plan with zone colours, vehicles, crews | 10, 10a, 3 | all |
 | 12 | Safety officer inbox | Approve or reject recommendations | 10, 7 | 4 |
 | 13 | Presenter panel | Start scenario, pauses, kill switch, cloud disconnect | 10, 9 | all |
-| 14 | Stage operation | One start command, rationale cache, fallback-video checklist | 13 | – |
+| 13a | Retrospective | Review of increments 10a–13 before stage operation | 13 | – |
+| 14 | Stage operation | One start command, rationale cache, fallback-video checklist | 13a | – |
 | 15 | Methane scenario | Second script for follow-up questions | 4 | reserve |
 
 ## Increments in detail
@@ -183,23 +187,49 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - **Notes from earlier increments:** kill-switch subjects are dynamic (`Subjects.IsKillSwitch`); `EventLog.Describe` handles them and `cloud.status`. `EventLog.Describe` and the rationale rows in `EventLog.ToTable` (kernel) already produce short texts per subject; move them to a shared package-free place rather than duplicating.
 - **Done:** decision 0006. `Bahamut.Presentation` (package-free): `EventText` (moved from `EventLog`) and the feed model (`Feed`, `FeedFilter`, categories, tones, agent activity, run reset at `sim-0001`). `Bahamut.Web`: global Interactive Server, `FeedListener` fills a singleton `Feed`, page `/` shows it newest first with a sensor-noise filter, source filter, agent chips and expandable rationale/evidence. Tests drive the feed with the kernel's main run; the listener is tested against the in-memory bus.
 
+### 10a · Re-plan loading point
+
+- **Goal:** After a re-plan, the fleet state names the loading point the truck is actually heading to (retrospective 0–10, action 1).
+- **Scope:** Update `FleetState.LoadingPoint` when an approved command changes a truck's destination (decision 0003). Kept separate from the map so the golden-log diff stays reviewable.
+- **Acceptance:** Test for a re-planned truck; golden log regenerated, intended changes listed in the commit message; decision 0003 and the README's known limitations updated.
+
+### 10b · Rationale latency
+
+- **Goal:** A live run with a model matches the kernel without the presenter waiting at T+12:00 (retrospective 0–10, action 4).
+- **Scope:** Start from the two fixes in the working notes ("Rationale latency live"): publish rationale-free outputs (e.g. `risk.zone`) before rationales are written, and let `CrewSimulator` hold an approval until its recommendation has arrived. Choose and record the approach in a decision record.
+- **Acceptance:** Kernel golden log unchanged (or intended changes listed); a test with a slow fake rationale provider shows that downstream components see the decision-relevant outputs in kernel order; README pre-generation instructions and known limitations updated.
+
+### 10c · Plan cleanup and decision 0007
+
+- **Goal:** Each session reads less, and increments 12 and 13 start from a settled design (retrospective 0–10, actions 2 and 5).
+- **Scope:**
+    - Move the "Done" notes of finished increments into the matching decision records; keep in the plan only what open increments need.
+    - Decision record 0007 "Scripted vs. live decisions": how the scripted `decision:` step and the kill step at T+20:30 coexist with the inbox (12) and the presenter panel (13), e.g. a simulator switch that skips scripted human and presenter steps.
+    - Adjust the scope and acceptance of 12 and 13 to decision 0007.
+- **Acceptance:** Docs only, no code changes; plan and decision records consistent.
+
 ### 11 · Mine map
 
 - **Scope:** Static SVG of the route graph; zones in TARP colours, locked zones hatched, trucks (autonomous and manned distinguishable), crews with headcount; rejected route briefly shown in red. Bahamut logo in the header.
 - **Acceptance:** Map state model (package-free) with tests driven by the golden log; manual visual check at 1920×1080.
-- **Notes from earlier increments:** put the map state model in `Bahamut.Presentation` next to `Feed`, and the page in `Bahamut.Web/Components/Pages` (global interactive; inject the singleton `Feed` or a sibling singleton fed by `FeedListener`). The road graph has lengths but no coordinates; the map needs its own layout. `FleetState.Node` is the last node passed (no position along a road), updated only when events arrive. After a re-plan `FleetState.LoadingPoint` still shows the original loading point; fix that first (decision 0003). Trucks have a new status `manual-dispatch` (decision 0005); at the end of the main scenario `truck-a` is stopped between section-1 and section-2 but reported at section-1, where the crews are.
+- **Notes from earlier increments:** put the map state model in `Bahamut.Presentation` next to `Feed`, and the page in `Bahamut.Web/Components/Pages` (global interactive; inject the singleton `Feed` or a sibling singleton fed by `FeedListener`). The road graph has lengths but no coordinates; the map needs its own layout. `FleetState.Node` is the last node passed (no position along a road), updated only when events arrive. `FleetState.LoadingPoint` after a re-plan is fixed in 10a. Show truck positions honestly as the last node passed rather than animating along roads. Trucks have a new status `manual-dispatch` (decision 0005); at the end of the main scenario `truck-a` is stopped between section-1 and section-2 but reported at section-1, where the crews are.
 
 ### 12 · Safety officer inbox
 
 - **Scope:** Open recommendations with TARP level, evidence (linked into the feed), rationale; buttons Approve, Reject, Ask; publishes `human.decision`.
 - **Acceptance:** A decision appears exactly once on the bus; handled recommendations leave the inbox.
 - **Notes from earlier increments:** `EventText.NeedsDecision` and `FeedEntry.NeedsDecision` already find these items, and feed rows carry `Evidence` ids to link to. The web host only reads the bus so far; publishing a decision needs an `IEventBus` in DI (today `FeedListener` owns its connection). Three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet. Since increment 9 trucks can be in `manual-dispatch`; only an approved command from someone other than `fleet-dispatch` moves them again, and no subject or payload for a person's dispatch command exists yet. Since increment 8 there is a fourth kind: `shift.roster.proposed` (`ShiftRosterProposal`, with flagged `Violations`); approving it does nothing yet either. Since increment 7 the inbox only has to publish `HumanDecision` (decision 0004): approved risk recommendations already move crews via `CrewSimulator`, live inside the simulator (`LiveWorld`); approvals of fleet recommendations and maintenance windows still do nothing. The scenario's scripted `decision:` step will compete with a live inbox decision; consider a simulator switch to skip scripted decisions.
+- **From the retrospective 0–10 (action 3):** for every kind of item, state in the acceptance whether approving it has an effect or is only logged.
 
 ### 13 · Presenter panel
 
 - **Scope:** Simulator controllable over the bus (`bahamut.sim.control`: start, continue, speed); panel with scenario start, continue at pauses, cloud disconnect, kill switch per agent, reset.
 - **Acceptance:** A complete run of acts 2–5 using only the panel, no terminal.
 - **Notes from earlier increments:** agent and safety hosts keep their state across scenario runs, so "reset" must reach them too (or restart them); the feed already clears itself when a run starts (`sim-0001`). There are no clock ticks (decision 0002): lock release and truck movement happen only when events arrive, and the simulator exits after the last scripted event, so later commands are not executed. Simulator control is the place to add ticks and keep the fleet running. `bahamut.sim.control` is not in `Subjects.cs` yet. The panel's kill switch must publish `ControlCommand("kill"|"resume", agent)` on `Subjects.KillSwitch(agent)` and cloud actions on `bahamut.control` (as the compiler does); the scripted kill step at T+20:30 will compete with it, like the scripted decision with the inbox.
+
+### 13a · Retrospective
+
+- **Scope:** Retrospective of increments 10a–13 in `docs/retros/`, before stage operation. Turn its actions into increments in this plan; actions that live only in the retrospective are not picked up by later sessions.
 
 ### 14 · Stage operation
 
@@ -227,9 +257,13 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - [x] 8 Shift planning agent
 - [x] 9 Control and resilience
 - [x] 10 Blazor scaffold and agent feed
+- [ ] 10a Re-plan loading point
+- [ ] 10b Rationale latency
+- [ ] 10c Plan cleanup and decision 0007
 - [ ] 11 Mine map
 - [ ] 12 Safety officer inbox
 - [ ] 13 Presenter panel
+- [ ] 13a Retrospective
 - [ ] 14 Stage operation
 - [ ] 15 Methane scenario
 
