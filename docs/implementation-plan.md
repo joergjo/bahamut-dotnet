@@ -193,7 +193,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 - [x] 1 Deterministic demo kernel
 - [x] 2 Exclusion zone controller
 - [x] 3 Fleet and routes in the simulator
-- [ ] 4 Safety envelope
+- [x] 4 Safety envelope
 - [ ] 5 Fleet dispatch agent
 - [ ] 6 Maintenance trigger agent
 - [ ] 7 Human decision flow

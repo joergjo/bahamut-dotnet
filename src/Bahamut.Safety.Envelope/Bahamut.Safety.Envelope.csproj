@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deterministic safety layer: safety envelope for fleet commands. Not an agent, no LLM, restrict-only. No external packages. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Contracts\Bahamut.Contracts.csproj" />
+  </ItemGroup>
+</Project>

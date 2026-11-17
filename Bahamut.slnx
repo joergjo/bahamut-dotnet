@@ -7,6 +7,7 @@
     <Project Path="src/Bahamut.Contracts/Bahamut.Contracts.csproj" />
     <Project Path="src/Bahamut.Demo.Kernel/Bahamut.Demo.Kernel.csproj" />
     <Project Path="src/Bahamut.Llm/Bahamut.Llm.csproj" />
+    <Project Path="src/Bahamut.Safety.Envelope/Bahamut.Safety.Envelope.csproj" />
     <Project Path="src/Bahamut.Safety.ExclusionZone/Bahamut.Safety.ExclusionZone.csproj" />
     <Project Path="src/Bahamut.Safety.Host/Bahamut.Safety.Host.csproj" />
     <Project Path="src/Bahamut.Scenario/Bahamut.Scenario.csproj" />
