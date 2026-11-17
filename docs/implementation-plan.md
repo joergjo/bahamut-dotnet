@@ -158,6 +158,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - **Goal:** The conflict from act 3: re-planning runs into a fatigue rule.
 - **Scope:** Scenario section with people per crew (id, qualification, hours worked so far). Agent `shift-planning` proposes a reassignment after the withdrawal and flags violations (demo rule: at most 10 hours per shift). Recommendation only.
 - **Acceptance:** Tests for the reassignment and exactly one flagged violation in the main scenario.
+- **Notes from earlier increments:** `MaintenanceAgent` assumes shifts of 8 simulated hours starting at T+00:00 (`MaintenanceAgent.ShiftLength`); keep shift boundaries consistent or move the constant to a shared place.
 
 ### 9 · Control and resilience
 
@@ -186,6 +187,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 
 - **Scope:** Open recommendations with TARP level, evidence (linked into the feed), rationale; buttons Approve, Reject, Ask; publishes `human.decision`.
 - **Acceptance:** A decision appears exactly once on the bus; handled recommendations leave the inbox.
+- **Notes from earlier increments:** three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet.
 
 ### 13 · Presenter panel
 
@@ -197,7 +199,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 
 - **Scope:** One start command for NATS, agents, simulator and UI (script or .NET Aspire); a pre-run that fills the rationale cache with gemma4:26b; checklist for rehearsals and the fallback video.
 - **Acceptance:** Cold start to demo-ready in under 2 minutes on the MacBook; the demo runs fully offline.
-- **Notes from earlier increments:** the pre-run must use the same pacing as the show (not `--fast`): with `--fast`, dispatch sees trucks further along, so its proposals (and their input hashes) differ from the show run and the cache misses them. Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Simulator`.
+- **Notes from earlier increments:** the pre-run must use the same pacing as the show (not `--fast`): with `--fast`, dispatch sees trucks further along, so its proposals (and their input hashes) differ from the show run and the cache misses them. Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Simulator`.
 
 ### 15 · Methane scenario
 
@@ -214,7 +216,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - [x] 3 Fleet and routes in the simulator
 - [x] 4 Safety envelope
 - [x] 5 Fleet dispatch agent
-- [ ] 6 Maintenance trigger agent
+- [x] 6 Maintenance trigger agent
 - [ ] 7 Human decision flow
 - [ ] 8 Shift planning agent
 - [ ] 9 Control and resilience

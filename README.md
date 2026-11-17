@@ -24,8 +24,8 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses, and runs the fleet simulator live (YamlDotNet) |
-| `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope |
-| `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
+| `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows |
+| `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E5, approves or rejects (no packages) |
@@ -50,6 +50,7 @@ dotnet run --project src/Bahamut.Safety.Host
 # Terminals 2 and 3: agents
 dotnet run --project src/Bahamut.Agents.SafetyRisk            # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.FleetDispatch         # or: -- --no-llm
+dotnet run --project src/Bahamut.Agents.Maintenance           # or: -- --no-llm
 
 # Terminal 4: scenario (press Enter at the pauses; avoid --fast here, dispatch needs the pause at T+12)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
@@ -139,6 +140,10 @@ Agents propose, the envelope decides. It reads `zone.lock`, `risk.zone` and `fle
 
 Zones never reported on `risk.zone` count as green, because Safety Risk publishes on level changes only; E4 makes sure that feed has started. In the kernel the envelope runs after the exclusion zone controller. A single-node route is a stop command: it enters no zone, so only E4 can reject it.
 
+## Maintenance
+
+`MaintenanceAgent` (L3) uses the same signals as Safety Risk differently. Rising vibration on a fan proposes a two-hour window at the next shift change (shifts start every 8 simulated hours from T+00:00). If the fan's zone is at orange or above and nobody is in it, production there is stopped anyway, so the window is brought forward to now, once per fan; the new proposal names the one it replaces (`supersedes`). It re-checks on every vibration, `risk.zone` and `crew.position` event. Windows are `human-decision` proposals on `maint.window.proposed` (maintenance in an orange zone needs clearance for re-entry), with a rationale from `Prompts/maintenance.prompt.txt`.
+
 ## Fleet dispatch
 
 `FleetDispatchAgent` (L3) reacts to `risk.zone` at orange or above and to `zone.lock`. Every autonomous truck whose remaining route enters a closed zone (locked, or orange and above) is re-planned:
@@ -158,6 +163,7 @@ Each proposal and recommendation carries evidence (trigger and rejections) and a
 | T+11:30 | Vibration on fan-4b rising | – | Score 0.55 · yellow |
 | T+12:00 | Seismic event M1.8 near section-4 | **Halt autonomous vehicles in section-4** (≥ M1.5) | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
 | T+12:00 | Act 3: fleet dispatch re-plans `truck-a` to section-2 | Envelope **rejects** decline → ramp → section-2 (**E3**), **approves** decline → section-1 → section-2 | – |
+| T+11:30 / T+15:00 | Maintenance on fan-4b | – | Window proposed for the next shift change (T+08:00); after crew-a withdraws, section-4 is orange and empty, so the window is **brought forward** to T+15:00 |
 
 Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. At T+12:00 `truck-a` is at the decline, outside section-4, so the halt finds no truck there; fleet dispatch then moves it to section-2 (section-1 has crew-b, section-3 is locked, section-4 is orange). It never enters section-4.
 
@@ -175,7 +181,7 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Maintenance (fan-4b) and Shift Planning (fatigue rule)
+1. Shift Planning (fatigue rule)
 2. Human decision flow and control/resilience (kill switch for dispatch, cloud disconnect)
 3. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
 4. Methane scenario for follow-up questions
