@@ -89,8 +89,10 @@ public class FleetDispatchTests
         Assert.StartsWith(FleetDispatchAgent.ManualDispatch, recommendation.Recommendation, StringComparison.Ordinal);
         Assert.NotNull(recommendation.Rationale);
 
-        var last = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Last(s => s.TruckId == "truck-a");
-        Assert.Equal((MineLayout.Decline, TruckStatus.Idle), (last.Node, last.Status));
+        // Stopped at the decline; the act 5 kill switch then hands it to manual dispatch where it stands.
+        var truckA = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-a").ToList();
+        Assert.Equal((MineLayout.Decline, TruckStatus.Idle), (truckA[^2].Node, truckA[^2].Status));
+        Assert.Equal((MineLayout.Decline, TruckStatus.ManualDispatch), (truckA[^1].Node, truckA[^1].Status));
     }
 
     // ---- Attempts ----------------------------------------------------------------------------------

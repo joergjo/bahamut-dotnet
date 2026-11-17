@@ -12,14 +12,14 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 - **The LLM explains, it never decides:** After the decision, the host fetches a rationale through a Microsoft Agent Framework agent (stateless, no tools, temperature 0, fixed seed, reasoning off) and caches it under model, prompt version and `InputHash`. Without a model, a deterministic template text is used.
 - **Swappable LLM provider:** `ChatClientFactory` in `Bahamut.Llm` is the only code that knows the provider (Ollama today); everything else sees `IChatClient`. See `docs/decisions/0001-agent-framework-for-rationales.md`.
 - **One bus, one audit trail:** Everything runs under `bahamut.>` into the JetStream stream `BAHAMUT`.
-- **Kill switch per agent:** `bahamut.control.killswitch.<agent>` with `{"action":"kill"}` or `"resume"`.
+- **Kill switch per agent:** `bahamut.control.killswitch.<agent>` with `{"action":"kill"}` or `"resume"`. The agent goes silent, the envelope rejects its proposals (E6), and killing fleet dispatch puts autonomous trucks into manual dispatch (see "Control and resilience").
 
 ## Projects
 
 | Project | Contents |
 | --- | --- |
 | `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
-| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet and crew simulators (no packages) |
+| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet and crew simulators, cloud link stub (no packages) |
 | `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache, versioned prompt templates, rationale rubric (no packages) |
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
@@ -28,9 +28,9 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
-| `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E5, approves or rejects (no packages) |
+| `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E6, approves or rejects (no packages) |
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
@@ -139,6 +139,7 @@ Agents propose, the envelope decides. It reads `zone.lock`, `risk.zone` and `fle
 | E3 | No autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits `section-5-ramp`) |
 | E4 | Fail-safe: reject if the truck is unknown, the route does not start where the truck is, the route leaves the road graph, or no risk assessment has arrived yet |
 | E5 | The envelope never drives: it publishes `envelope.verdict` (with every violated rule) and, on approval only, the proposed command unchanged on `fleet.cmd.approved` |
+| E6 | Kill switch: every proposal of an agent whose kill switch is engaged is rejected (discards proposals still in flight); `resume` lifts it |
 
 Zones never reported on `risk.zone` count as green, because Safety Risk publishes on level changes only; E4 makes sure that feed has started. In the kernel the envelope runs after the exclusion zone controller. A single-node route is a stop command: it enters no zone, so only E4 can reject it.
 
@@ -173,6 +174,15 @@ Only the simulated world acts on it: `CrewSimulator` withdraws every crew in the
 
 Each proposal and recommendation carries evidence (trigger and rejections) and a rationale from `Prompts/fleet-dispatch.prompt.txt` (template text in the kernel).
 
+## Control and resilience
+
+Act 5: failures do not change safety (decision 0005).
+
+- **Cloud link:** `cloud.disconnect` and `cloud.reconnect` (on `bahamut.control`) switch the `cloud-link` stub, which reports `cloud.status` on change. No agent, safety rule or simulator reads it; a test shows the run is otherwise identical with or without a cloud outage.
+- **Kill switch:** a script step `action: kill` (or `resume`) with `target: <agent>` publishes on that agent's kill-switch subject, the same message the presenter panel will send. The agent publishes nothing while killed. The envelope rejects every proposal of a switched-off agent (E6), so a proposal still in flight is discarded.
+- **Fallback to manual dispatch:** when `fleet-dispatch` is switched off, the simulated fleet stops every autonomous truck that is idle or en route where it is, with status `manual-dispatch`. Halted trucks stay halted, manned trucks carry on. A truck in manual dispatch ignores dispatch's commands, even after `resume`; only an approved command from someone else moves it again.
+- The exclusion zone controller and the envelope work unchanged: a kernel test with a blast and a seismic event after the kill switch gets the same locks and halts as without it.
+
 ## Expected flow in the main scenario
 
 | Simulated time | Event | Exclusion zone controller | Safety Risk for `section-4` |
@@ -185,6 +195,8 @@ Each proposal and recommendation carries evidence (trigger and rejections) and a
 | T+15:00 | Act 4: the safety officer **approves** the withdrawal | – | crew-a moves to section-1 (by `crew-sim`); section-4 stays orange (0.70) |
 | T+15:00 | Shift planning reassigns crew-a | – | crew-a works in section-1 until T+08:00 (section-2 has `truck-a` coming); **flagged:** the fitter would work 10.6 h (> 10 h) |
 | T+11:30 / T+15:00 | Maintenance on fan-4b | – | Window proposed for the next shift change (T+08:00); after crew-a withdraws, section-4 is orange and empty, so the window is **brought forward** to T+15:00 |
+| T+20:00 | Act 5: cloud link drops | – | Only `cloud.status` changes; nothing else reacts |
+| T+20:30 | Act 5: presenter kills `fleet-dispatch` | Envelope would reject any further dispatch proposal (**E6**) | `truck-a` stops for **manual dispatch** (reported at section-1, on its way to section-2) |
 
 Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. At T+12:00 `truck-a` is at the decline, outside section-4, so the halt finds no truck there; fleet dispatch then moves it to section-2 (section-1 has crew-b, section-3 is locked, section-4 is orange). It never enters section-4.
 
@@ -197,13 +209,14 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
 - **Stale loading point:** after a re-plan, `FleetState.LoadingPoint` still names the original loading point (decision 0003).
-- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt` or returns a truck from manual dispatch yet. A rejected recommendation also suppresses its zone at that level for the rest of the run.
+- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation).
+- **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill. A rejected recommendation also suppresses its zone at that level for the rest of the run.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation or a maintenance window has no effect yet (decision 0004).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
 - **Live with a model, pacing matters:** an agent publishes an event's outputs only after their rationale is written, so the scripted run only matches the kernel when the presenter waits at T+12:00 or the cache is full (see pre-generating rationales).
 
 ## Next steps
 
-1. Control and resilience (kill switch for dispatch, cloud disconnect)
-2. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
+1. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
+2. Stage operation (one start command, rationale cache pre-run)
 3. Methane scenario for follow-up questions

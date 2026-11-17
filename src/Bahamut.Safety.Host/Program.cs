@@ -3,7 +3,8 @@ using Bahamut.Contracts.Messaging;
 using Bahamut.Safety.Envelope;
 using Bahamut.Safety.ExclusionZone;
 
-// The deterministic safety layer on the bus. No LLM, no kill-switch; configuration: NATS_URL.
+// The deterministic safety layer on the bus. No LLM and no kill-switch of its own (the envelope reads the
+// agents' kill switches for E6); configuration: NATS_URL.
 var natsUrl = Environment.GetEnvironmentVariable("NATS_URL") ?? "nats://localhost:4222";
 
 using var cts = new CancellationTokenSource();
@@ -15,7 +16,7 @@ Console.CancelKeyPress += (_, e) =>
 
 await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-safety", cts.Token);
 Console.WriteLine($"[{ExclusionZoneController.ComponentName}] listening on {string.Join(", ", ExclusionZoneRules.WorldSubjects)}");
-Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Bahamut.Contracts.Subjects.FleetCommandProposed} (rules E1-E5)");
+Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Bahamut.Contracts.Subjects.FleetCommandProposed} (rules E1-E6)");
 
 try
 {

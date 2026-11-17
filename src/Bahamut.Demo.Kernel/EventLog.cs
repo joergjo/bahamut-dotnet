@@ -83,6 +83,9 @@ public static class EventLog
         Subjects.HumanDecision when evt.Read<HumanDecision>() is var d =>
             $"{d.Role} {Kebab(d.Outcome).ToUpperInvariant()} {d.RecommendationId}{(d.Comment is null ? "" : $": {d.Comment}")}",
         Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {c.Target}",
+        Subjects.CloudStatus when evt.Read<CloudStatus>() is var c => $"cloud link {(c.Connected ? "CONNECTED" : "DISCONNECTED")} ({c.Reason})",
+        var subject when Subjects.IsKillSwitch(subject, out var agent) =>
+            $"kill switch {agent}: {(evt.Read<ControlCommand>().SwitchesOff ? "ENGAGED" : "released")}",
         _ => evt.Payload.GetRawText(),
     };
 

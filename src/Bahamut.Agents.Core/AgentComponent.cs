@@ -26,7 +26,7 @@ public sealed class AgentComponent<TState>(IAgent<TState> agent, IRationaleProvi
 
         if (evt.Subject == killSwitch)
         {
-            killed = evt.Read<ControlCommand>().Action != "resume";
+            killed = evt.Read<ControlCommand>().SwitchesOff;
             log?.WriteLine($"[{agent.Name}] kill-switch {(killed ? "ENGAGED" : "released")} at {evt.SimTime}");
             return [];
         }
