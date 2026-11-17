@@ -121,5 +121,25 @@ public sealed record RiskRecommendation(
     string InputHash,
     Rationale? Rationale = null);
 
+/// <summary>
+/// A proposed maintenance window for one piece of equipment, in simulated time.
+/// <paramref name="Supersedes"/> names the earlier proposal this one replaces (e.g. when brought forward).
+/// </summary>
+public sealed record MaintenanceWindow(
+    string Id,
+    string Agent,
+    string AgentVersion,
+    string Equipment,
+    string Zone,
+    long StartSimTimeMs,
+    long EndSimTimeMs,
+    bool BroughtForward,
+    string Reason,
+    DecisionType DecisionType,
+    IReadOnlyList<string> Evidence,
+    string InputHash,
+    string? Supersedes = null,
+    Rationale? Rationale = null);
+
 /// <summary>Presenter and kill-switch commands, e.g. "cloud.disconnect", "kill", "resume".</summary>
 public sealed record ControlCommand(string Action, string? Target = null);
