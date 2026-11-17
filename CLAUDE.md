@@ -56,3 +56,10 @@ The Claude cloud workspace cannot reach nuget.org. Locally with Claude Code, jus
 - `src/Bahamut.Llm` (from increment 0b) chat client factory and Agent Framework rationale provider
 - `src/Bahamut.Bus.Nats`, `src/Bahamut.Simulator`, `src/Bahamut.Agents.*` hosts
 - `scenarios/*.yaml` demo scripts; `tests/Bahamut.Tests` xUnit tests
+
+## Git workflow
+
+- Start every increment from an up-to-date main: `git switch main && git pull --ff-only`, then delete local branches that are already merged (`git branch --merged main`, never `main` itself).
+- Work on a branch named `increment-<number>-<short-slug>`.
+- Finish by pushing the branch and opening a pull request against main. Never push to main directly.
+- If the previous increment's pull request is not merged yet, stop and ask before starting the next one.
