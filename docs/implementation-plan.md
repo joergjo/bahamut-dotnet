@@ -6,18 +6,21 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 ## Workflow per increment
 
-1. Pick the next open increment in the status list and check its dependencies.
-2. Put logic in package-free projects first (`Contracts`, `Scenario`, `Agents.Core`, agent logic). Only hosts, bus and UI depend on packages.
-3. Write tests: unit tests for the logic, and extend the golden-log test from increment 1.
-4. Verify:
+1. Pick the next open increment in the status list and check its dependencies. If it touches packages, run `dotnet outdated` first and use the latest stable versions.
+2. Load the installed .NET and Agent Framework skills that match the work.
+3. Put logic in package-free projects first (`Contracts`, `Scenario`, `Agents.Core`, agent logic). Only hosts, bus and UI depend on packages.
+4. Write tests (xUnit v3 on Microsoft Testing Platform v2): unit tests for the logic, and extend the golden-log test from increment 1.
+5. Verify:
     - With NuGet access: `dotnet build && dotnet test`.
     - Without NuGet (Claude cloud workspace): build the package-free projects and run the test files through the offline runner (see `CLAUDE.md`). CI on GitHub covers the rest.
-5. Tick the increment in the status list, update `README.md` and its scenario table.
-6. Do not change weights, thresholds or scenario timings without updating the golden log and noting it in the commit message.
+6. Tick the increment in the status list, update `README.md` and its scenario table.
+7. Do not change weights, thresholds or scenario timings without updating the golden log and noting it in the commit message.
 
 ### Guardrails for every increment
 
 - Decisions are deterministic only: rules, fixed routes, simulated time. The LLM only writes `Rationale` text.
+- LLM access only via the Microsoft Agent Framework behind `IRationaleProvider`; the provider is selected by configuration in `ChatClientFactory` (decision 0001).
+- Packages: latest stable versions, checked with `dotnet outdated`; versions only in `Directory.Packages.props`.
 - The safety layer (exclusion zone controller, safety envelope) is not an agent, uses no LLM and can only restrict.
 - Evacuation and stop-work remain `DecisionType.HumanDecision`; no code triggers them automatically.
 - New subjects only in `Subjects.cs`, new payloads only in `Payloads.cs`.
@@ -28,6 +31,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0 | Baseline and CI | Build and tests pass on the Mac and in GitHub Actions | – | – |
+| 0b | Agent Framework for rationales | Rationales via Agent Framework + Ollama, provider swappable by configuration | 0 | 2–4 |
 | 1 | Deterministic demo kernel | All components in one process, golden-log test | 0 | all |
 | 2 | Exclusion zone controller | Blast locks section-3, vehicles halt | 1 | 1, 2 |
 | 3 | Fleet and routes in the simulator | Trucks on fixed routes, `fleet.state` events | 1 | 3 |
@@ -49,13 +53,29 @@ The plan splits the demo into small increments. Each increment builds, has its o
 ### 0 · Baseline and CI
 
 - **Goal:** The existing scaffold builds everywhere; Claude can verify results without NuGet access.
-- **Scope:** Git repository on GitHub, workflow `.github/workflows/ci.yml` (`dotnet build`, `dotnet test` on .NET 10), fix any errors from the first build on the Mac.
-- **Acceptance:** CI green; `dotnet run` of the simulator and Safety Risk against local NATS produces the recommendation for section-4.
+- **Scope:**
+    - Git repository on GitHub, workflow `.github/workflows/ci.yml` (`dotnet build`, `dotnet test` on .NET 10 with Microsoft Testing Platform v2).
+    - Bring all packages to the latest stable versions (`dotnet outdated`).
+    - Fix any remaining errors from the first build on the Mac (the xUnit v3 cancellation-token findings are already fixed).
+- **Acceptance:** CI green; `dotnet outdated` reports nothing to update; `dotnet run` of the simulator and Safety Risk against local NATS produces the recommendation for section-4.
 - **Note:** With the repo on GitHub, Claude can attach it in later sessions and read CI results.
+
+### 0b · Agent Framework for rationales
+
+- **Goal:** LLM access through the Microsoft Agent Framework with Ollama, swappable to another provider (e.g. Microsoft Foundry) by configuration only. See `docs/decisions/0001-agent-framework-for-rationales.md`.
+- **Scope:**
+    - New project `Bahamut.Llm` with `ChatClientFactory` (`Llm:Provider`, model, endpoint, seed from configuration) returning `IChatClient`; only the `ollama` branch for now.
+    - `AgentFrameworkRationaleProvider : IRationaleProvider`: Agent Framework agent with fixed instructions, stateless per call, no tools, temperature 0, fixed seed.
+    - Wire it into the Safety Risk host behind `CachedRationaleProvider` with the template fallback; remove `OllamaRationaleProvider`.
+- **Acceptance:**
+    - Tests with a fake `IChatClient`: the provider sends temperature 0 and the seed, passes the prompt, returns the text and model tag; failures fall back to the template via the cache provider.
+    - A test proves the factory is the only place that references provider-specific types (for example via a reflection or project-reference check).
+    - With Ollama running, the scenario produces a cached gemma4:26b rationale; without Ollama it still runs with template text.
 
 ### 1 · Deterministic demo kernel
 
 - **Goal:** One process that runs the scenario and all components synchronously through a FIFO queue. It is the basis for all later tests, independent of NATS.
+- **Depends on:** 0 only; can run in parallel with 0b.
 - **Scope:** `Bahamut.Demo.Kernel` (package-free): registers components (`IAgent<T>` and the safety layer), processes events strictly in order, writes the log. Rationales via `TemplateRationaleProvider`.
 - **Acceptance:** Golden-log test: the full event log of the main scenario is compared against a JSON Lines file under `tests/golden/`; two runs are byte-identical.
 - **Demo evidence:** `dotnet run --project src/Bahamut.Demo.Kernel` prints the complete run as a table.
@@ -156,6 +176,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 ## Status
 
 - [ ] 0 Baseline and CI
+- [ ] 0b Agent Framework for rationales
 - [ ] 1 Deterministic demo kernel
 - [ ] 2 Exclusion zone controller
 - [ ] 3 Fleet and routes in the simulator

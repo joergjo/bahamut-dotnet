@@ -5,5 +5,14 @@
     "dotnet-test@dotnet-agent-skills": true,
     "dotnet-aspnetcore@dotnet-agent-skills": true,
     "dotnet-blazor@dotnet-agent-skills": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(dotnet:*)",
+      "Bash(git:*)",
+      "Bash(gh run:*)",
+      "Bash(gh pr:*)",
+      "Bash(docker compose:*)"
+    ]
   }
 }
