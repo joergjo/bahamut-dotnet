@@ -30,7 +30,9 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E6, approves or rejects (no packages) |
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
+| `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity) (no packages) |
+| `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed from the bus |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
@@ -53,11 +55,14 @@ dotnet run --project src/Bahamut.Agents.FleetDispatch         # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.Maintenance           # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.ShiftPlanning         # or: -- --no-llm
 
-# Terminal 4: scenario (press Enter at the pauses; avoid --fast here, dispatch needs the pause at T+12)
+# Terminal 4: web UI, then open http://localhost:5080
+dotnet run --project src/Bahamut.Web
+
+# Terminal 5: scenario (press Enter at the pauses; avoid --fast here, dispatch needs the pause at T+12)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
-To watch the bus (with the `nats` CLI): `nats sub "bahamut.>"`.
+To watch the bus without the UI (with the `nats` CLI): `nats sub "bahamut.>"`. Agent and safety hosts keep their state between scenario runs; restart them before playing the scenario again.
 
 ### Demo kernel and golden log
 
@@ -112,6 +117,18 @@ Temperature 0 and a fixed seed keep the wording close but not always byte-identi
 `.github/workflows/ci.yml` restores, builds (Release) and runs `dotnet test` on Microsoft Testing Platform v2 for every push and pull request to `main`, using the SDK pinned in `global.json`. xUnit's TRX report is uploaded as the `test-results` artifact.
 
 Package versions live only in `Directory.Packages.props`; `dotnet outdated` should report nothing to update.
+
+## Agent feed (web UI)
+
+`Bahamut.Web` shows every bus event live at http://localhost:5080 (decision 0006). A background service subscribes to `bahamut.>`; all viewers share one feed, and each page keeps its own filters.
+
+- **Rows:** simulated time, source, subject and a short text (the same texts as the kernel table), newest on top. Colour marks what needs attention: red for locks, halts, orange or red risk, recommendations, kill switches and a lost cloud link; orange for rejections, flagged rosters and stopped trucks; yellow for a person's decisions and yellow risk. Items only a person may act on carry a "needs a person" badge.
+- **Expand:** click a row with ▸ to see the rationale (with model and prompt version) and the evidence ids.
+- **Agents:** one chip per agent with its outputs and last time; the agent that published last is highlighted, a killed agent is marked.
+- **Filters:** "Hide sensor noise" hides sensor readings and fleet positions; a source filter shows one component.
+- **Runs:** a new scenario run (its first event, `sim-0001`) clears the feed. The feed only shows events received since the UI started, so start it before the scenario. The header shows whether the bus is connected; the UI reconnects on its own.
+
+Configuration: `NATS_URL`. Run it with its launch profile as above (Development environment); with `--no-launch-profile`, set `ASPNETCORE_ENVIRONMENT=Development`, or the stylesheets are not served.
 
 ## Mine layout and fleet
 
@@ -210,6 +227,8 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
 - **Stale loading point:** after a re-plan, `FleetState.LoadingPoint` still names the original loading point (decision 0003).
 - **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
+- **No replay in the UI:** the feed starts empty and shows only events received while it runs.
+- **Hosts keep state between runs:** playing the scenario again without restarting the agent and safety hosts gives a different run (e.g. no new recommendation); a reset comes with simulator control (increment 13).
 - **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation or a maintenance window has no effect yet (decision 0004).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
@@ -217,6 +236,6 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
+1. Blazor Server UI: mine map, safety officer inbox, presenter panel
 2. Stage operation (one start command, rationale cache pre-run)
 3. Methane scenario for follow-up questions

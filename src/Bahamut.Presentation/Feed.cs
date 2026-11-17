@@ -1,0 +1,303 @@
+using System.Collections.Immutable;
+using Bahamut.Agents.FleetDispatch;
+using Bahamut.Agents.Maintenance;
+using Bahamut.Agents.SafetyRisk;
+using Bahamut.Agents.ShiftPlanning;
+using Bahamut.Contracts;
+using Bahamut.Safety.Envelope;
+using Bahamut.Safety.ExclusionZone;
+using Bahamut.Scenario;
+
+namespace Bahamut.Presentation;
+
+/// <summary>Who or what an event comes from, as the feed groups it.</summary>
+public enum FeedCategory
+{
+    /// <summary>Sensor readings (seismic, vibration, gas).</summary>
+    Sensor,
+
+    /// <summary>Routine fleet positions (<c>fleet.state</c>).</summary>
+    Telemetry,
+
+    /// <summary>Other simulated-world events: blasts, crew positions.</summary>
+    World,
+
+    /// <summary>The deterministic safety layer (exclusion zone controller, safety envelope).</summary>
+    Safety,
+
+    /// <summary>Agent output.</summary>
+    Agent,
+
+    /// <summary>A person's decision.</summary>
+    Decision,
+
+    /// <summary>Presenter commands, kill switches and the cloud link.</summary>
+    Control,
+}
+
+/// <summary>How much attention an entry needs; the UI colours rows by it.</summary>
+public enum FeedTone
+{
+    Normal,
+
+    /// <summary>Worth noticing: a person decided, a zone turned yellow.</summary>
+    Notice,
+
+    /// <summary>Something was refused or flagged: envelope rejection, fatigue violation, manual dispatch.</summary>
+    Warning,
+
+    /// <summary>Safety-relevant: lock, halt, orange or red, kill switch, cloud link lost.</summary>
+    Alert,
+}
+
+/// <summary>One line of the agent feed.</summary>
+/// <param name="Sequence">Position in the current run, from 1.</param>
+/// <param name="NeedsDecision">The payload is a recommendation or proposal only a person may act on.</param>
+public sealed record FeedEntry(
+    long Sequence,
+    string Id,
+    long SimTimeMs,
+    string Source,
+    string Subject,
+    string Text,
+    FeedCategory Category,
+    FeedTone Tone,
+    bool NeedsDecision,
+    IReadOnlyList<string> Evidence,
+    Rationale? Rationale)
+{
+    public string SimTime => SimClock.Format(SimTimeMs);
+
+    /// <summary>Sensor readings and fleet telemetry: frequent and mostly routine.</summary>
+    public bool IsSensorNoise => Category is FeedCategory.Sensor or FeedCategory.Telemetry;
+
+    /// <summary>The entry can be expanded to show a rationale or evidence.</summary>
+    public bool HasDetails => Rationale is not null || Evidence.Count > 0;
+}
+
+/// <summary>What an agent did last. <paramref name="Killed"/> follows its kill switch.</summary>
+public sealed record AgentActivity(string Name, bool Killed, int Outputs, string? LastEventId, long? LastSimTimeMs);
+
+/// <summary>A consistent view of the feed at one moment.</summary>
+/// <param name="Run">Counts scenario runs seen since start; a new run clears the feed.</param>
+/// <param name="ActiveAgent">The agent that published most recently in this run, if any.</param>
+/// <param name="BusConnected">Whether the feed is currently receiving from the bus.</param>
+public sealed record FeedSnapshot(
+    int Run,
+    IReadOnlyList<FeedEntry> Entries,
+    IReadOnlyList<AgentActivity> Agents,
+    string? ActiveAgent,
+    long? LatestSimTimeMs,
+    bool BusConnected);
+
+/// <summary>Which entries to show.</summary>
+/// <param name="HideSensorNoise">Hide sensor readings and fleet telemetry.</param>
+/// <param name="Source">Only entries from this source; null for all.</param>
+public sealed record FeedFilter(bool HideSensorNoise = false, string? Source = null)
+{
+    public bool Matches(FeedEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return !(HideSensorNoise && entry.IsSensorNoise) && (Source is null || entry.Source == Source);
+    }
+
+    /// <summary>Matching entries, newest first (the feed reads from the top).</summary>
+    public IReadOnlyList<FeedEntry> Apply(IEnumerable<FeedEntry> entries) =>
+        [.. entries.Where(Matches).OrderByDescending(e => e.Sequence)];
+}
+
+/// <summary>
+/// The live agent feed: every bus event becomes a <see cref="FeedEntry"/>. Thread-safe: the bus listener
+/// adds, any number of UI circuits read snapshots and listen to <see cref="Changed"/>.
+/// <list type="bullet">
+/// <item>A new scenario run (its first event, <see cref="FirstScenarioEventId"/>) clears the feed. Runs are
+/// deterministic, so a new run cannot be told apart from a redelivered first event; the bus listener uses a
+/// core subscription, which does not redeliver.</item>
+/// <item>An event id already seen in this run is ignored (redelivery).</item>
+/// <item>At most <see cref="Capacity"/> entries are kept; the oldest go first.</item>
+/// </list>
+/// </summary>
+public sealed class Feed(int capacity = Feed.DefaultCapacity)
+{
+    public const int DefaultCapacity = 2000;
+
+    /// <summary>Id of the first event of every compiled scenario.</summary>
+    public const string FirstScenarioEventId = "sim-0001";
+
+    /// <summary>The demo's agents, in the order the UI lists them.</summary>
+    public static IReadOnlyList<string> AgentNames { get; } =
+    [
+        SafetyRiskAgent.AgentName,
+        FleetDispatchAgent.AgentName,
+        MaintenanceAgent.AgentName,
+        ShiftPlanningAgent.AgentName,
+    ];
+
+    private static readonly ImmutableHashSet<string> SafetySources = [ExclusionZoneController.ComponentName, SafetyEnvelope.ComponentName];
+    private static readonly ImmutableHashSet<string> AgentSources = [.. AgentNames];
+
+    private readonly Lock gate = new();
+    private readonly HashSet<string> seen = new(StringComparer.Ordinal);
+    private ImmutableList<FeedEntry> entries = [];
+    private ImmutableList<AgentActivity> agents = InitialAgents();
+    private int run;
+    private long sequence;
+    private string? activeAgent;
+    private long? latest;
+    private bool busConnected;
+
+    public int Capacity { get; } = capacity > 0 ? capacity : throw new ArgumentOutOfRangeException(nameof(capacity));
+
+    /// <summary>Raised after every change, on the thread that made it.</summary>
+    public event Action? Changed;
+
+    public FeedSnapshot Snapshot
+    {
+        get
+        {
+            lock (gate)
+            {
+                return new FeedSnapshot(run, entries, agents, activeAgent, latest, busConnected);
+            }
+        }
+    }
+
+    /// <summary>Adds an event; returns its entry, or null if it was a duplicate.</summary>
+    public FeedEntry? Add(BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        var entry = default(FeedEntry);
+        lock (gate)
+        {
+            if (evt.Source == ScenarioCompiler.Source && evt.Id == FirstScenarioEventId)
+            {
+                Reset();
+            }
+
+            if (!seen.Add(evt.Id))
+            {
+                return null;
+            }
+
+            entry = ToEntry(++sequence, evt);
+            entries = entries.Add(entry);
+            if (entries.Count > Capacity)
+            {
+                entries = entries.RemoveRange(0, entries.Count - Capacity);
+            }
+
+            latest = latest is { } l ? Math.Max(l, evt.SimTimeMs) : evt.SimTimeMs;
+            Track(evt);
+        }
+
+        Changed?.Invoke();
+        return entry;
+    }
+
+    /// <summary>Records whether the bus listener is connected.</summary>
+    public void SetBusConnected(bool connected)
+    {
+        lock (gate)
+        {
+            if (busConnected == connected)
+            {
+                return;
+            }
+
+            busConnected = connected;
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>Classifies an event the way the feed shows it.</summary>
+    public static FeedEntry ToEntry(long sequence, BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        var category = CategoryOf(evt);
+        return new FeedEntry(
+            sequence,
+            evt.Id,
+            evt.SimTimeMs,
+            evt.Source,
+            EventText.ShortSubject(evt.Subject),
+            EventText.Describe(evt),
+            category,
+            ToneOf(evt),
+            EventText.NeedsDecision(evt),
+            EventText.EvidenceOf(evt),
+            EventText.RationaleOf(evt));
+    }
+
+    public static FeedCategory CategoryOf(BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return evt switch
+        {
+            _ when evt.Subject.StartsWith(Subjects.Prefix + ".sensor.", StringComparison.Ordinal) => FeedCategory.Sensor,
+            { Subject: Subjects.FleetState } => FeedCategory.Telemetry,
+            { Subject: Subjects.Control or Subjects.CloudStatus } => FeedCategory.Control,
+            _ when Subjects.IsKillSwitch(evt.Subject, out _) => FeedCategory.Control,
+            { Subject: Subjects.HumanDecision } => FeedCategory.Decision,
+            _ when SafetySources.Contains(evt.Source) => FeedCategory.Safety,
+            _ when AgentSources.Contains(evt.Source) => FeedCategory.Agent,
+            _ => FeedCategory.World,
+        };
+    }
+
+    public static FeedTone ToneOf(BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return evt.Subject switch
+        {
+            Subjects.ZoneLock => evt.Read<ZoneLock>().Locked ? FeedTone.Alert : FeedTone.Notice,
+            Subjects.FleetHalt => FeedTone.Alert,
+            Subjects.RiskZone => evt.Read<RiskZone>().Level switch
+            {
+                >= TarpLevel.Orange => FeedTone.Alert,
+                TarpLevel.Yellow => FeedTone.Notice,
+                _ => FeedTone.Normal,
+            },
+            Subjects.RiskRecommendation => FeedTone.Alert,
+            Subjects.EnvelopeVerdict => evt.Read<EnvelopeVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
+            Subjects.FleetRecommendation => FeedTone.Warning,
+            Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,
+            Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch ? FeedTone.Warning : FeedTone.Normal,
+            Subjects.HumanDecision => FeedTone.Notice,
+            Subjects.CloudStatus => evt.Read<CloudStatus>().Connected ? FeedTone.Notice : FeedTone.Alert,
+            var subject when Subjects.IsKillSwitch(subject, out _) => evt.Read<ControlCommand>().SwitchesOff ? FeedTone.Alert : FeedTone.Notice,
+            _ => FeedTone.Normal,
+        };
+    }
+
+    private void Reset()
+    {
+        run++;
+        seen.Clear();
+        entries = [];
+        agents = InitialAgents();
+        sequence = 0;
+        activeAgent = null;
+        latest = null;
+    }
+
+    private void Track(BusEvent evt)
+    {
+        if (Subjects.IsKillSwitch(evt.Subject, out var target) && AgentSources.Contains(target))
+        {
+            var switched = agents.Single(a => a.Name == target);
+            agents = agents.Replace(switched, switched with { Killed = evt.Read<ControlCommand>().SwitchesOff });
+            return;
+        }
+
+        if (AgentSources.Contains(evt.Source))
+        {
+            var current = agents.Single(a => a.Name == evt.Source);
+            agents = agents.Replace(current, current with { Outputs = current.Outputs + 1, LastEventId = evt.Id, LastSimTimeMs = evt.SimTimeMs });
+            activeAgent = evt.Source;
+        }
+    }
+
+    private static ImmutableList<AgentActivity> InitialAgents() =>
+        [.. AgentNames.Select(n => new AgentActivity(n, Killed: false, Outputs: 0, LastEventId: null, LastSimTimeMs: null))];
+}

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Presentation logic shared by the kernel's console table and the web UI: event texts, feed model. No external packages. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Agents\Bahamut.Agents.csproj" />
+    <ProjectReference Include="..\Bahamut.Safety.Envelope\Bahamut.Safety.Envelope.csproj" />
+    <ProjectReference Include="..\Bahamut.Safety.ExclusionZone\Bahamut.Safety.ExclusionZone.csproj" />
+    <ProjectReference Include="..\Bahamut.Scenario\Bahamut.Scenario.csproj" />
+  </ItemGroup>
+</Project>

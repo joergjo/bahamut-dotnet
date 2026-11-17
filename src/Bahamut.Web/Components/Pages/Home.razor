@@ -1,0 +1,146 @@
+@page "/"
+@implements IDisposable
+@inject Feed Feed
+
+<PageTitle>Bahamut · Agent feed</PageTitle>
+
+<div class="status-bar">
+    <h1>Agent feed</h1>
+    <span class="bus @(snapshot.BusConnected ? "up" : "down")">@(snapshot.BusConnected ? "Bus connected" : "Bus not connected")</span>
+    <span class="sim-time">@(snapshot.LatestSimTimeMs is { } t ? SimClock.Format(t) : "T+--:--:--")</span>
+    @if (snapshot.Run > 0)
+    {
+        <span class="run">Run @snapshot.Run</span>
+    }
+</div>
+
+<AgentStrip Agents="snapshot.Agents" ActiveAgent="@snapshot.ActiveAgent" />
+
+<div class="feed-controls">
+    <label><input type="checkbox" @bind="hideSensorNoise" /> Hide sensor noise</label>
+    <select @bind="source" aria-label="Source">
+        <option value="">All sources</option>
+        @foreach (var name in Sources)
+        {
+            <option value="@name">@name</option>
+        }
+    </select>
+    <span class="feed-count">@Visible.Count of @snapshot.Entries.Count events</span>
+</div>
+
+@if (snapshot.Entries.Count == 0)
+{
+    <p class="feed-empty">@(snapshot.BusConnected ? "Waiting for the scenario to start..." : "Connecting to the bus...")</p>
+}
+else if (Visible.Count == 0)
+{
+    <p class="feed-empty">No events match the filter.</p>
+}
+else
+{
+    <table class="feed">
+        <thead>
+            <tr><th>Sim time</th><th>Source</th><th>Subject</th><th>Event</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var entry in Visible)
+            {
+                var open = expanded.Contains(entry.Sequence);
+                <tr @key="entry.Sequence" class="@RowClass(entry)" @onclick="() => Toggle(entry)">
+                    <td class="time">@entry.SimTime</td>
+                    <td class="source">@entry.Source</td>
+                    <td class="subject">@entry.Subject</td>
+                    <td class="text">
+                        @if (entry.HasDetails)
+                        {
+                            <span class="toggle">@(open ? "▾" : "▸")</span>
+                        }
+                        @entry.Text
+                        @if (entry.NeedsDecision)
+                        {
+                            <span class="badge decision">needs a person</span>
+                        }
+                    </td>
+                </tr>
+                @if (open)
+                {
+                    <tr @key="DetailsKey(entry)" class="feed-details">
+                        <td colspan="4">
+                            @if (entry.Rationale is { } rationale)
+                            {
+                                <p class="rationale">@rationale.Text</p>
+                                <p class="meta">Rationale by @rationale.Model, prompt @(rationale.PromptVersion ?? "unversioned"). It explains the decision; it never makes it.</p>
+                            }
+                            @if (entry.Evidence.Count > 0)
+                            {
+                                <p class="meta">Evidence: @string.Join(", ", entry.Evidence)</p>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private readonly HashSet<long> expanded = [];
+    private FeedSnapshot snapshot = null!;
+    private bool hideSensorNoise;
+    private string source = "";
+
+    private IReadOnlyList<FeedEntry> Visible => new FeedFilter(hideSensorNoise, source.Length == 0 ? null : source).Apply(snapshot.Entries);
+
+    private IEnumerable<string> Sources => snapshot.Entries.Select(e => e.Source).Distinct().Order(StringComparer.Ordinal);
+
+    protected override void OnInitialized()
+    {
+        snapshot = Feed.Snapshot;
+        Feed.Changed += OnFeedChanged;
+    }
+
+    // Raised on the bus listener's thread: hop onto the renderer's dispatcher.
+    private async void OnFeedChanged()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                var next = Feed.Snapshot;
+                if (next.Run != snapshot.Run)
+                {
+                    expanded.Clear();
+                }
+
+                snapshot = next;
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private void Toggle(FeedEntry entry)
+    {
+        if (entry.HasDetails && !expanded.Remove(entry.Sequence))
+        {
+            expanded.Add(entry.Sequence);
+        }
+    }
+
+    private string RowClass(FeedEntry entry) =>
+        string.Join(' ', new[]
+        {
+            "feed-row",
+            $"tone-{entry.Tone.ToString().ToLowerInvariant()}",
+            $"cat-{entry.Category.ToString().ToLowerInvariant()}",
+            entry.Source == snapshot.ActiveAgent ? "active-agent" : "",
+            entry.HasDetails ? "expandable" : "",
+        }.Where(c => c.Length > 0));
+
+    private static string DetailsKey(FeedEntry entry) => $"{entry.Sequence}-details";
+
+    public void Dispose() => Feed.Changed -= OnFeedChanged;
+}
