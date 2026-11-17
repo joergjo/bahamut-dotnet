@@ -24,6 +24,7 @@ public static class DemoComponents
         [
             // Simulated world
             new FleetSimulator(),
+            new CrewSimulator(),
 
             // Deterministic safety layer
             new ExclusionZoneController(),

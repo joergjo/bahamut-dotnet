@@ -16,6 +16,9 @@ public static class MineLayout
     /// <summary>Zones where trucks load ore (the mining sections; not the ramp).</summary>
     public static readonly IReadOnlyList<string> LoadingZones = ["section-1", "section-2", "section-3", "section-4"];
 
+    /// <summary>Where withdrawn crews go: the zone next to the decline (fresh-air base). Demo value.</summary>
+    public const string MusterZone = "section-1";
+
     /// <summary>All road nodes: the zones plus infrastructure that is never a risk zone.</summary>
     public static readonly IReadOnlyList<string> Nodes = [.. Zones, Decline, Crusher];
 

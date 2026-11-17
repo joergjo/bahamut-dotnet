@@ -28,7 +28,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 ### Working notes (from increments 0–5)
 
-Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md` and `0003-fleet-commands-envelope-and-dispatch.md`.
+Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md` and `0004-human-decisions-and-withdrawal.md`.
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventLog.Describe` (kernel table; reusable for the feed in increment 10).
 - **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
@@ -187,7 +187,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 
 - **Scope:** Open recommendations with TARP level, evidence (linked into the feed), rationale; buttons Approve, Reject, Ask; publishes `human.decision`.
 - **Acceptance:** A decision appears exactly once on the bus; handled recommendations leave the inbox.
-- **Notes from earlier increments:** three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet.
+- **Notes from earlier increments:** three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet. Since increment 7 the inbox only has to publish `HumanDecision` (decision 0004): approved risk recommendations already move crews via `CrewSimulator`, live inside the simulator (`LiveWorld`); approvals of fleet recommendations and maintenance windows still do nothing. The scenario's scripted `decision:` step will compete with a live inbox decision; consider a simulator switch to skip scripted decisions.
 
 ### 13 · Presenter panel
 
@@ -217,7 +217,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - [x] 4 Safety envelope
 - [x] 5 Fleet dispatch agent
 - [x] 6 Maintenance trigger agent
-- [ ] 7 Human decision flow
+- [x] 7 Human decision flow
 - [ ] 8 Shift planning agent
 - [ ] 9 Control and resilience
 - [ ] 10 Blazor scaffold and agent feed

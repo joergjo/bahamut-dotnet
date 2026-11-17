@@ -23,11 +23,11 @@ Console.CancelKeyPress += (_, e) =>
 
 await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-simulator", cts.Token);
 
-// The fleet sees the script in-process (no race with the bus subscription) and approved
-// commands and halts from the bus.
-var fleet = new LiveFleet(new FleetSimulator(), bus, Console.Out);
+// The world (fleet, crews) sees the script in-process (no race with the bus subscription) and
+// approved commands, halts, recommendations and decisions from the bus.
+var world = new LiveWorld([new FleetSimulator(), new CrewSimulator()], bus, Console.Out);
 using var listenCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
-var listening = fleet.ListenAsync(listenCts.Token);
+var listening = world.ListenAsync(listenCts.Token);
 
 var runner = new SimulationRunner(
     bus,
@@ -38,7 +38,7 @@ var runner = new SimulationRunner(
         Console.ReadLine();
         return Task.CompletedTask;
     },
-    fleet.FeedAsync);
+    world.FeedAsync);
 
 try
 {

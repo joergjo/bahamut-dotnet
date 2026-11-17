@@ -141,5 +141,17 @@ public sealed record MaintenanceWindow(
     string? Supersedes = null,
     Rationale? Rationale = null);
 
+public enum DecisionOutcome
+{
+    Approved,
+    Rejected,
+}
+
+/// <summary>
+/// A person's decision on a recommendation (safety officer, controller). Scripted in kernel runs,
+/// from the inbox live. Only the simulated world acts on it; agents may only take note.
+/// </summary>
+public sealed record HumanDecision(string RecommendationId, DecisionOutcome Outcome, string Role, string? Comment = null);
+
 /// <summary>Presenter and kill-switch commands, e.g. "cloud.disconnect", "kill", "resume".</summary>
 public sealed record ControlCommand(string Action, string? Target = null);

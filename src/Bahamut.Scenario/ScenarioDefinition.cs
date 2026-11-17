@@ -44,7 +44,7 @@ public sealed class CrewDefinition
 }
 
 /// <summary>
-/// One line of the script. Exactly one of <see cref="Event"/>, <see cref="Action"/> or <see cref="Pause"/> is set.
+/// One line of the script. Exactly one of <see cref="Event"/>, <see cref="Action"/>, <see cref="Decision"/> or <see cref="Pause"/> is set.
 /// The other fields are the event's parameters.
 /// </summary>
 public sealed class ScenarioStep
@@ -63,4 +63,15 @@ public sealed class ScenarioStep
     public string? Crew { get; set; }
     public int? Headcount { get; set; }
     public string? Target { get; set; }
+
+    /// <summary>For a <c>decision:</c> step: "approved" or "rejected".</summary>
+    public string? Decision { get; set; }
+
+    /// <summary>For a <c>decision:</c> step: id of the recommendation decided on.</summary>
+    public string? Recommendation { get; set; }
+
+    /// <summary>For a <c>decision:</c> step: who decides (default "safety-officer").</summary>
+    public string? Role { get; set; }
+
+    public string? Comment { get; set; }
 }

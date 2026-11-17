@@ -62,10 +62,10 @@ public class SafetyRiskAgentTests
     {
         var events = ScenarioEvents();
         var seismicIndex = events.ToList().FindIndex(e => e.Subject == Subjects.SensorSeismic);
-        var crewLeaves = events.Single(e => e.Subject == Subjects.CrewPosition && e.Read<CrewPosition>() is { CrewId: "crew-a", Zone: "section-1" });
+        var crewLeaves = BusEvent.Create("sim-leave", Subjects.CrewPosition, events[seismicIndex].SimTimeMs, "simulator", new CrewPosition("crew-a", "section-1", 6));
 
         // Same signals, but crew-a withdraws before the seismic event.
-        var reordered = events.Take(seismicIndex).Append(crewLeaves).Concat(events.Skip(seismicIndex).Where(e => e != crewLeaves));
+        var reordered = events.Take(seismicIndex).Append(crewLeaves).Concat(events.Skip(seismicIndex));
         var outputs = AgentReplay.Run(new SafetyRiskAgent(), reordered);
 
         Assert.DoesNotContain(outputs, o => o.Subject == Subjects.RiskRecommendation);

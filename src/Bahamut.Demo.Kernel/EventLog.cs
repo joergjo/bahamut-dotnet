@@ -78,6 +78,8 @@ public static class EventLog
         Subjects.RiskZone when evt.Read<RiskZone>() is var r => Inv($"{r.Zone}: {Level(r.Level)}, score {r.Score:0.00}"),
         Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r =>
             $"{r.Zone}: {r.Tarp.Id} {Level(r.Tarp.Level)} -> {r.Recommendation} [{Kebab(r.DecisionType)}]",
+        Subjects.HumanDecision when evt.Read<HumanDecision>() is var d =>
+            $"{d.Role} {Kebab(d.Outcome).ToUpperInvariant()} {d.RecommendationId}{(d.Comment is null ? "" : $": {d.Comment}")}",
         Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {c.Target}",
         _ => evt.Payload.GetRawText(),
     };

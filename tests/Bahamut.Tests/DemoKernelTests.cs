@@ -66,7 +66,7 @@ public class DemoKernelTests
                 "sim-0006", "fleet-sim-0001", "fleet-sim-0002", "maintenance-0001",
                 "sim-0007", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
                 "fleet-dispatch-0001", "safety-envelope-0001", "fleet-dispatch-0002", "safety-envelope-0002", "safety-envelope-0003", "fleet-sim-0003",
-                "sim-0008", "fleet-sim-0004", "maintenance-0002",
+                "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002",
                 "sim-0009", "fleet-sim-0005",
             ],
             log.Select(e => e.Id));
@@ -157,6 +157,7 @@ public class DemoKernelTests
         Assert.Equal(
             [
                 FleetSimulator.ComponentName,
+                CrewSimulator.ComponentName,
                 Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName,
                 Bahamut.Safety.Envelope.SafetyEnvelope.ComponentName,
                 SafetyRiskAgent.AgentName,
