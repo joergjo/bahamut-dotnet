@@ -69,11 +69,13 @@ BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"
 
 ### Pre-generating rationales (for the stage)
 
-Run once with the model and `--fast`; the texts land in `rationale-cache/` and are then reused with no latency and byte-identical:
+Run the full set of hosts once with the model and the same pacing as the show (`--no-pause`, not `--fast`); the texts land in `rationale-cache/` and are then reused with no latency and byte-identical:
 
 ```bash
-dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --fast
+dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --no-pause
 ```
+
+With `--fast`, fleet dispatch sees trucks further along than in the show, so its proposals and their cache keys differ and the show misses the cache. Any change to the scenario or a prompt version invalidates cached texts.
 
 Configuration via environment variables: `NATS_URL`, `BAHAMUT_RATIONALE_CACHE`.
 
@@ -162,6 +164,14 @@ Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4
 In the kernel, the simulated world (fleet) comes first, then the safety layer, then agents; at the same simulated time the safety layer acts before any agent. The section-3 lock is released with the first world event at or after T+00:30, which the main scenario does not reach.
 
 Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZoneRules`), not real TARP or mine-standard values.
+
+## Known limitations
+
+- **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
+- **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
+- **Stale loading point:** after a re-plan, `FleetState.LoadingPoint` still names the original loading point (decision 0003).
+- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt` or returns a truck from manual dispatch yet.
+- **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
 
 ## Next steps
 

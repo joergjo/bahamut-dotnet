@@ -26,6 +26,18 @@ The plan splits the demo into small increments. Each increment builds, has its o
 - New subjects only in `Subjects.cs`, new payloads only in `Payloads.cs`.
 - Everything in English: code, identifiers, output, UI text, tests, commit messages and documentation. `README.md` is the README to maintain; `README.de.md` is maintained by the user.
 
+### Working notes (from increments 0–5)
+
+Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md` and `0003-fleet-commands-envelope-and-dispatch.md`.
+
+- **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventLog.Describe` (kernel table; reusable for the feed in increment 10).
+- **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
+- **Prompts:** each agent's prompt is `src/Bahamut.Agents/Prompts/<agent>.prompt.txt` (embedded). Any text change needs a version bump and a new pinned hash in `RationaleQualityTests.PinnedPromptHashes`.
+- **Tests:** run one test with `dotnet test -- --filter-method "*Name"`; TRX via xUnit's `--report-xunit-trx` (`--report-trx` needs an extra package). The live LLM evaluation is opt-in (`BAHAMUT_LIVE_LLM=1`). Records compare list members by reference; assert fields, not whole records with lists. Verify key rules with a quick mutation check (break the rule, see the intended test fail, restore).
+- **Live checks:** start `Bahamut.Safety.Host`, the agent hosts (`--no-llm`) and the simulator. Use `--no-pause` or the pauses, not `--fast`, when agents must react before the next event (act 3). File-based probe apps (`dotnet run x.cs`) need `#:property PublishAot=false` because reflection-based JSON is off by default there.
+- **This machine** converts text files to CRLF on checkout (`core.autocrlf`); keep a file's existing line endings when editing. The golden file is LF via `.gitattributes`.
+- **gemma4:26b** needs reasoning off (`think: false`, set by the provider) and is not byte-reproducible across runs on Ollama's MLX runner; stage runs rely on the rationale cache.
+
 ## Overview
 
 | No. | Increment | Result | Depends on | Act |
@@ -132,12 +144,14 @@ The plan splits the demo into small increments. Each increment builds, has its o
 - **Goal:** A second agent that uses the same situation differently.
 - **Scope:** Agent `maintenance`. Rule: rising vibration on a fan → propose a maintenance window; if the zone is at orange or above and empty, bring the window forward to now. Output `maint.window.proposed` with rationale.
 - **Acceptance:** Tests for the normal and the brought-forward window; the golden log contains the proposal after crew-a has withdrawn.
+- **Notes from earlier increments:** fan-4b vibration arrives at T+11:30, crew-a leaves section-4 at T+15:00. Section-4 stays orange after that (score 0.70) and Safety Risk publishes `risk.zone` only on level changes, so the agent must track zone level and crew positions itself.
 
 ### 7 · Human decision flow
 
 - **Goal:** Act 4 becomes real: the safety officer's approval triggers the withdrawal.
 - **Scope:** Payload `HumanDecision` (recommendation id, `approved` or `rejected`, role, comment). The simulator responds to approved withdrawal recommendations with `crew.position`. In the scenario, a `decision:` step replaces the current script line so kernel runs stay deterministic; live, the decision comes from the inbox (increment 12).
 - **Acceptance:** Test: no withdrawal without approval; a rejected recommendation is logged and Safety Risk does not recommend again at the same level.
+- **Notes from earlier increments:** recommendations come on two subjects, `risk.recommendation` (`RiskRecommendation`, id e.g. `rec-section-4-orange-sim-0007`) and `fleet.recommendation` (`FleetRecommendation`, "Manual dispatch"); both are `HumanDecision`. `bahamut.human.decision` exists in `Subjects.cs`, its payload does not yet. Safety Risk already avoids repeat recommendations via `ZoneFacts.RecommendedAt` (reset below orange). The withdrawal executor fits as a world component next to `FleetSimulator` (live wiring like `LiveFleet`). Replacing the scripted `crew.position` at T+15:00 changes ids (see working notes).
 
 ### 8 · Shift planning agent (L2)
 
@@ -153,17 +167,20 @@ The plan splits the demo into small increments. Each increment builds, has its o
     - Kill switch for `fleet-dispatch`: the envelope discards this agent's open proposals; trucks stay halted, status "manual dispatch".
     - Kill switch as a scenario step (`action: kill`, `target: fleet-dispatch`) so the kernel replays it deterministically.
 - **Acceptance:** Test: after the kill switch, no more approvals for dispatch proposals; exclusion zone and envelope work unchanged.
+- **Notes from earlier increments:** `AgentComponent` already honours `bahamut.control.killswitch.<agent>` (kill/resume) by suppressing output. The envelope judges each proposal immediately and keeps no open proposals; it currently ignores control and kill-switch events (a test asserts this for its own kill switch), so "discard this agent's proposals" means reading other agents' kill switches. The compiler maps `action:` steps to `bahamut.control`, not to the kill-switch subject. Dispatch never halts trucks itself; its give-up path is a stop command plus a "Manual dispatch" recommendation (decision 0003).
 
 ### 10 · Blazor scaffold and agent feed
 
 - **Goal:** First visible interface.
 - **Scope:** Project `Bahamut.Web` (Blazor Server); a background service subscribes to `bahamut.>` and fans events out to the pages. Feed: time, source, subject, short text, expandable rationale; filter for sensor noise; active agent highlighted.
 - **Acceptance:** The feed shows the complete scenario run live; presentation logic (short texts, filters) as package-free classes with tests.
+- **Notes from earlier increments:** `EventLog.Describe` and the rationale rows in `EventLog.ToTable` (kernel) already produce short texts per subject; move them to a shared package-free place rather than duplicating.
 
 ### 11 · Mine map
 
 - **Scope:** Static SVG of the route graph; zones in TARP colours, locked zones hatched, trucks (autonomous and manned distinguishable), crews with headcount; rejected route briefly shown in red. Bahamut logo in the header.
 - **Acceptance:** Map state model (package-free) with tests driven by the golden log; manual visual check at 1920×1080.
+- **Notes from earlier increments:** the road graph has lengths but no coordinates; the map needs its own layout. `FleetState.Node` is the last node passed (no position along a road), updated only when events arrive. After a re-plan `FleetState.LoadingPoint` still shows the original loading point; fix that first (decision 0003).
 
 ### 12 · Safety officer inbox
 
@@ -174,11 +191,13 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 - **Scope:** Simulator controllable over the bus (`bahamut.sim.control`: start, continue, speed); panel with scenario start, continue at pauses, cloud disconnect, kill switch per agent, reset.
 - **Acceptance:** A complete run of acts 2–5 using only the panel, no terminal.
+- **Notes from earlier increments:** there are no clock ticks (decision 0002): lock release and truck movement happen only when events arrive, and the simulator exits after the last scripted event, so later commands are not executed. Simulator control is the place to add ticks and keep the fleet running. `bahamut.sim.control` is not in `Subjects.cs` yet.
 
 ### 14 · Stage operation
 
 - **Scope:** One start command for NATS, agents, simulator and UI (script or .NET Aspire); a pre-run that fills the rationale cache with gemma4:26b; checklist for rehearsals and the fallback video.
 - **Acceptance:** Cold start to demo-ready in under 2 minutes on the MacBook; the demo runs fully offline.
+- **Notes from earlier increments:** the pre-run must use the same pacing as the show (not `--fast`): with `--fast`, dispatch sees trucks further along, so its proposals (and their input hashes) differ from the show run and the cache misses them. Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Simulator`.
 
 ### 15 · Methane scenario
 
