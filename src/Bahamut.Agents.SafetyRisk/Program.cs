@@ -1,23 +1,36 @@
 using Bahamut.Agents.Core;
 using Bahamut.Agents.SafetyRisk;
 using Bahamut.Bus.Nats;
+using Bahamut.Llm;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 
-// Configuration via environment variables; "--no-llm" uses template text only.
+// LLM settings come from appsettings.json, overridable by environment variables
+// (e.g. Llm__Model, Llm__Endpoint). "--no-llm" uses template text only.
+var configuration = new ConfigurationBuilder()
+    .SetBasePath(AppContext.BaseDirectory)
+    .AddJsonFile("appsettings.json", optional: true)
+    .AddEnvironmentVariables()
+    .Build();
+
 var natsUrl = Environment.GetEnvironmentVariable("NATS_URL") ?? "nats://localhost:4222";
-var ollamaUrl = Environment.GetEnvironmentVariable("OLLAMA_URL") ?? "http://localhost:11434/";
-var model = Environment.GetEnvironmentVariable("BAHAMUT_MODEL") ?? "gemma4:26b";
 var cacheDir = Environment.GetEnvironmentVariable("BAHAMUT_RATIONALE_CACHE") ?? "rationale-cache";
 var useLlm = !args.Contains("--no-llm");
+var llm = LlmOptions.FromConfiguration(configuration);
 
 var template = new TemplateRationaleProvider();
-IRationaleProvider rationale = useLlm
+using IChatClient? chatClient = useLlm ? ChatClientFactory.Create(llm) : null;
+IRationaleProvider rationale = chatClient is not null
     ? new CachedRationaleProvider(
         cacheDir,
-        model,
-        new OllamaRationaleProvider(new HttpClient { BaseAddress = new Uri(ollamaUrl), Timeout = TimeSpan.FromMinutes(2) }, model),
+        llm.Model,
+        new AgentFrameworkRationaleProvider(chatClient, llm.Model, llm.Seed),
         template,
         Console.Out)
     : template;
+Console.WriteLine(useLlm
+    ? $"[rationale] {llm.Provider} model {llm.Model} at {llm.Endpoint} (seed {llm.Seed}), cache {cacheDir}"
+    : "[rationale] template text only (--no-llm)");
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>

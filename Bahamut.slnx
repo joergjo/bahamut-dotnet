@@ -4,6 +4,7 @@
     <Project Path="src/Bahamut.Agents.SafetyRisk/Bahamut.Agents.SafetyRisk.csproj" />
     <Project Path="src/Bahamut.Bus.Nats/Bahamut.Bus.Nats.csproj" />
     <Project Path="src/Bahamut.Contracts/Bahamut.Contracts.csproj" />
+    <Project Path="src/Bahamut.Llm/Bahamut.Llm.csproj" />
     <Project Path="src/Bahamut.Scenario/Bahamut.Scenario.csproj" />
     <Project Path="src/Bahamut.Simulator/Bahamut.Simulator.csproj" />
   </Folder>

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using Bahamut.Contracts;
 
@@ -14,34 +13,6 @@ public sealed class TemplateRationaleProvider : IRationaleProvider
 {
     public Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new Rationale(request.FallbackText, "template", Hashing.Sha256(request.Prompt)));
-}
-
-/// <summary>
-/// Local LLM via the Ollama HTTP API (/api/generate), temperature 0 and a fixed seed.
-/// Only writes explanation text; it never sees or changes a decision.
-/// </summary>
-public sealed class OllamaRationaleProvider(HttpClient http, string model, int seed = 42) : IRationaleProvider
-{
-    public async Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken)
-    {
-        var body = new
-        {
-            model,
-            prompt = request.Prompt,
-            stream = false,
-            options = new { temperature = 0, seed },
-        };
-
-        using var response = await http.PostAsJsonAsync("api/generate", body, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
-        var text = json.RootElement.GetProperty("response").GetString()?.Trim();
-
-        return new Rationale(
-            string.IsNullOrWhiteSpace(text) ? request.FallbackText : text,
-            model,
-            Hashing.Sha256(request.Prompt));
-    }
 }
 
 /// <summary>
@@ -74,8 +45,10 @@ public sealed class CachedRationaleProvider(
         {
             result = await inner.GetAsync(request, cancellationToken);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // Any model failure (unreachable, timeout, unknown model, empty answer) falls back to
+            // the template; only a cancellation requested by the caller propagates.
             log?.WriteLine($"[rationale] {modelTag} unavailable ({ex.GetType().Name}); using template text");
             return await fallback.GetAsync(request, cancellationToken);
         }

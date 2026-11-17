@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- LLM access for rationale text: chat client factory and Agent Framework rationale provider (decision 0001). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="OllamaSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Agents.Core\Bahamut.Agents.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -23,3 +23,9 @@ The demo needs LLM-written explanations for agent recommendations. Today `Ollama
 - Agent hosts take `IRationaleProvider` from the composition root; nothing else changes in the agents.
 - Moving to Foundry later changes the cache key's model tag, so rationale texts are regenerated once and then cached again.
 - Exact package and API names come from the installed .NET and Agent Framework skills at implementation time.
+
+## Implementation notes (increment 0b)
+
+- Packages: `Microsoft.Agents.AI` (`ChatClientAgent` over any `IChatClient`) and `OllamaSharp` (`OllamaApiClient`, used only in `ChatClientFactory`).
+- Reasoning is switched off per call (`ReasoningEffort.None`, sent to Ollama as `think: false`). With thinking enabled, gemma4:26b at temperature 0 kept generating thinking tokens until the request timed out; without it, the answer arrives in under a second.
+- Output is capped (`MaxOutputTokens`); a truncated, empty or failed answer falls back to the template and is never cached.

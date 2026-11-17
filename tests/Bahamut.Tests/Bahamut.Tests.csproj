@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Bahamut.Simulator\Bahamut.Simulator.csproj" />
     <ProjectReference Include="..\..\src\Bahamut.Agents.SafetyRisk\Bahamut.Agents.SafetyRisk.csproj" />
+    <ProjectReference Include="..\..\src\Bahamut.Llm\Bahamut.Llm.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\scenarios\*.yaml" Link="scenarios\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
