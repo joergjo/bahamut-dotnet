@@ -31,6 +31,7 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// <item>E1: no route through a locked zone (every truck).</item>
 /// <item>E2: no autonomous truck into a zone at orange or above.</item>
 /// <item>E3: no autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits section-5-ramp).</item>
+/// <item>A single-node route is a stop command: it enters no zone, so only E4 can reject it.</item>
 /// <item>E4: fail-safe: reject when the data to judge the command is missing or inconsistent: unknown truck,
 /// route not starting at the truck's current node, unknown node or missing road, or no risk assessment received yet.</item>
 /// <item>E5: the envelope never issues its own driving commands. It publishes <c>envelope.verdict</c> and, on
@@ -94,7 +95,7 @@ public static class EnvelopeRules
             missing.Add(new(E4, $"route starts at {(command.Route.Count == 0 ? "nothing" : command.Route[0])}, but {truck.TruckId} is at {truck.Node}"));
         }
 
-        if (command.Route.Count < 2 || command.Route.Any(n => !MineLayout.IsNode(n)) || MineLayout.RouteLength(command.Route) is null)
+        if (command.Route.Count == 0 || command.Route.Any(n => !MineLayout.IsNode(n)) || MineLayout.RouteLength(command.Route) is null)
         {
             missing.Add(new(E4, $"route {string.Join(" > ", command.Route)} does not follow the road graph"));
         }

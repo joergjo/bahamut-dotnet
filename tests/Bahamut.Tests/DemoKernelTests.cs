@@ -65,7 +65,8 @@ public class DemoKernelTests
                 "sim-0005", "exclusion-zone-0001", "safety-risk-0001",
                 "sim-0006", "fleet-sim-0001", "fleet-sim-0002",
                 "sim-0007", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
-                "sim-0008", "fleet-sim-0003", "fleet-sim-0004",
+                "fleet-dispatch-0001", "safety-envelope-0001", "fleet-dispatch-0002", "safety-envelope-0002", "safety-envelope-0003", "fleet-sim-0003",
+                "sim-0008", "fleet-sim-0004",
                 "sim-0009", "fleet-sim-0005",
             ],
             log.Select(e => e.Id));
@@ -159,6 +160,7 @@ public class DemoKernelTests
                 Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName,
                 Bahamut.Safety.Envelope.SafetyEnvelope.ComponentName,
                 SafetyRiskAgent.AgentName,
+                Bahamut.Agents.FleetDispatch.FleetDispatchAgent.AgentName,
             ],
             new DemoKernel(DemoComponents.Create()).ComponentNames);
     }
@@ -172,7 +174,8 @@ public class DemoKernelTests
 
         var lines = EventLog.ToTable(log).TrimEnd('\n').Split('\n');
 
-        Assert.Equal(2 + log.Count + 1, lines.Length);
+        var withRationale = log.Count(e => e.Subject is Subjects.RiskRecommendation or Subjects.FleetCommandProposed or Subjects.FleetRecommendation);
+        Assert.Equal(2 + log.Count + withRationale, lines.Length);
         Assert.Contains(lines, l => l.StartsWith("T+00:12:00", StringComparison.Ordinal) && l.Contains("risk.recommendation", StringComparison.Ordinal) && l.Contains("[human-decision]", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("rationale (template, safety-risk/v2): Section-4 is at TARP orange", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("M1.8 near section-4", StringComparison.Ordinal));

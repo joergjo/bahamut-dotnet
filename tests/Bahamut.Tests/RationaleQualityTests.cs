@@ -14,6 +14,7 @@ public class RationaleQualityTests
     private static readonly Dictionary<string, string> PinnedPromptHashes = new()
     {
         ["safety-risk/v2"] = "sha256:f92668838a9d0c29186bdb01b310de3bc39577bb38e957cac0cdfd218de71270",
+        ["fleet-dispatch/v1"] = "sha256:1cb48227089a21571d862f0e1dcb606a8591c76282c3b0b9573f4a7480f60225",
     };
 
     /// <summary>
@@ -57,6 +58,19 @@ public class RationaleQualityTests
             pinned == Hashing.Sha256(template.Text),
             $"The text of {template.Id} changed. Bump the version in Prompts/safety-risk.prompt.txt and pin the new hash.");
         Assert.Equal(["zone", "level", "tarpId", "score", "signals", "recommendation"], template.Placeholders);
+    }
+
+    [Fact]
+    public void Fleet_dispatch_prompt_is_a_versioned_template_whose_text_is_pinned()
+    {
+        var template = Bahamut.Agents.FleetDispatch.FleetDispatchAgent.RationalePrompt;
+
+        Assert.Equal("fleet-dispatch", template.Name);
+        Assert.True(PinnedPromptHashes.TryGetValue(template.Id, out var pinned), $"Prompt version {template.Id} has no pinned hash.");
+        Assert.True(
+            pinned == Hashing.Sha256(template.Text),
+            $"The text of {template.Id} changed. Bump the version in Prompts/fleet-dispatch.prompt.txt and pin the new hash.");
+        Assert.Equal(["truck", "node", "trigger", "step", "previous"], template.Placeholders);
     }
 
     [Fact]

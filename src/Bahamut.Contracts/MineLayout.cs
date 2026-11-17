@@ -13,6 +13,9 @@ public static class MineLayout
     public static readonly IReadOnlyList<string> Zones =
         ["section-1", "section-2", "section-3", "section-4", "section-5-ramp"];
 
+    /// <summary>Zones where trucks load ore (the mining sections; not the ramp).</summary>
+    public static readonly IReadOnlyList<string> LoadingZones = ["section-1", "section-2", "section-3", "section-4"];
+
     /// <summary>All road nodes: the zones plus infrastructure that is never a risk zone.</summary>
     public static readonly IReadOnlyList<string> Nodes = [.. Zones, Decline, Crusher];
 

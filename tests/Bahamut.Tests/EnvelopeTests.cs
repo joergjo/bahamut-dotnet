@@ -103,9 +103,19 @@ public class EnvelopeTests
     [Theory]
     [InlineData("decline,section-2")]       // no road
     [InlineData("decline,workshop")]        // unknown node
-    [InlineData("decline")]                 // no movement
     public void E4_a_route_off_the_road_graph_is_rejected(string route) =>
         Assert.Contains(EnvelopeRules.E4, Rules(World(), Command("auto", route.Split(','))));
+
+    [Fact]
+    public void A_stop_command_enters_no_zone_and_is_approved_even_next_to_danger()
+    {
+        var state = World(locked: [MineLayout.Decline, "section-1"], levels: Section4Orange);
+
+        Assert.Empty(Rules(state, Command("auto", MineLayout.Decline)));
+        Assert.Equal([EnvelopeRules.E4], Rules(state, Command("auto", "section-1")));   // not where the truck is
+        Assert.All(Rules(state, Command("auto")), r => Assert.Equal(EnvelopeRules.E4, r));  // empty route
+        Assert.NotEmpty(Rules(state, Command("auto")));
+    }
 
     [Fact]
     public void E4_without_any_risk_assessment_nothing_is_approved()
@@ -247,7 +257,9 @@ public class EnvelopeTests
             new(at, BusEvent.Create(id, Subjects.FleetCommandProposed, at, "fleet-dispatch", new FleetCommand(id, "truck-a", route, "fleet-dispatch", "section-4 at orange")), null);
         items.InsertRange(seismic + 1, [Proposal("cmd-1", ViaRamp), Proposal("cmd-2", ViaSection1)]);
 
-        var log = await new DemoKernel(DemoComponents.Create()).RunAsync(items, TestContext.Current.CancellationToken);
+        // Without fleet dispatch, so only the hand-written proposals reach the envelope.
+        var components = DemoComponents.Create().Where(c => c.Name != Bahamut.Agents.FleetDispatch.FleetDispatchAgent.AgentName);
+        var log = await new DemoKernel(components).RunAsync(items, TestContext.Current.CancellationToken);
 
         var verdicts = log.Where(e => e.Subject == Subjects.EnvelopeVerdict).Select(e => e.Read<EnvelopeVerdict>()).ToList();
         Assert.Equal(2, verdicts.Count);

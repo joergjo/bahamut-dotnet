@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Bahamut.Agents/Bahamut.Agents.csproj" />
     <Project Path="src/Bahamut.Agents.Core/Bahamut.Agents.Core.csproj" />
+    <Project Path="src/Bahamut.Agents.FleetDispatch/Bahamut.Agents.FleetDispatch.csproj" />
     <Project Path="src/Bahamut.Agents.SafetyRisk/Bahamut.Agents.SafetyRisk.csproj" />
     <Project Path="src/Bahamut.Bus.Nats/Bahamut.Bus.Nats.csproj" />
     <Project Path="src/Bahamut.Contracts/Bahamut.Contracts.csproj" />

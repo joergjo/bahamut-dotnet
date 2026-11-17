@@ -24,8 +24,8 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses, and runs the fleet simulator live (YamlDotNet) |
-| `Bahamut.Agents` | Agent decision logic and prompt templates, e.g. `SafetyRiskAgent` (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation (no packages) |
-| `Bahamut.Agents.SafetyRisk` | Host for the Safety Risk agent: NATS, configuration, LLM rationales |
+| `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope |
+| `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E5, approves or rejects (no packages) |
@@ -47,10 +47,11 @@ ollama pull gemma4:26b        # optional; without a model: --no-llm
 # Terminal 1: deterministic safety layer
 dotnet run --project src/Bahamut.Safety.Host
 
-# Terminal 2: agent
+# Terminals 2 and 3: agents
 dotnet run --project src/Bahamut.Agents.SafetyRisk            # or: -- --no-llm
+dotnet run --project src/Bahamut.Agents.FleetDispatch         # or: -- --no-llm
 
-# Terminal 3: scenario (press Enter at the pauses)
+# Terminal 4: scenario (press Enter at the pauses; avoid --fast here, dispatch needs the pause at T+12)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
@@ -134,7 +135,17 @@ Agents propose, the envelope decides. It reads `zone.lock`, `risk.zone` and `fle
 | E4 | Fail-safe: reject if the truck is unknown, the route does not start where the truck is, the route leaves the road graph, or no risk assessment has arrived yet |
 | E5 | The envelope never drives: it publishes `envelope.verdict` (with every violated rule) and, on approval only, the proposed command unchanged on `fleet.cmd.approved` |
 
-Zones never reported on `risk.zone` count as green, because Safety Risk publishes on level changes only; E4 makes sure that feed has started. In the kernel the envelope runs after the exclusion zone controller. A test scripts act 3 by hand: at T+12:00 the route decline → ramp → section-2 is rejected (E3), decline → section-1 → section-2 is approved and driven. Fleet dispatch (increment 5) will make those proposals itself.
+Zones never reported on `risk.zone` count as green, because Safety Risk publishes on level changes only; E4 makes sure that feed has started. In the kernel the envelope runs after the exclusion zone controller. A single-node route is a stop command: it enters no zone, so only E4 can reject it.
+
+## Fleet dispatch
+
+`FleetDispatchAgent` (L3) reacts to `risk.zone` at orange or above and to `zone.lock`. Every autonomous truck whose remaining route enters a closed zone (locked, or orange and above) is re-planned:
+
+1. **Destination:** kept if still open; otherwise the nearest loading zone (section-1 … section-4) that is not locked, below orange and free of crews. Autonomous trucks do not load where people work.
+2. **Routes:** the fixed routes to it, shortest first. Dispatch does not judge routes; the envelope does. On a rejection the next route is proposed.
+3. **Give up:** after three rejections (or with no route or destination) dispatch proposes a stop where the truck is and publishes `fleet.recommendation` "Manual dispatch" as a `human-decision`.
+
+Each proposal and recommendation carries evidence (trigger and rejections) and a rationale from `Prompts/fleet-dispatch.prompt.txt` (template text in the kernel).
 
 ## Expected flow in the main scenario
 
@@ -144,8 +155,9 @@ Zones never reported on `risk.zone` count as green, because Safety Risk publishe
 | T+00:00 | Blast in section-3 (adjacent zone) | **section-3 locked** (blast re-entry) until T+00:30 | Score 0.35 · **yellow** |
 | T+11:30 | Vibration on fan-4b rising | – | Score 0.55 · yellow |
 | T+12:00 | Seismic event M1.8 near section-4 | **Halt autonomous vehicles in section-4** (≥ M1.5) | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
+| T+12:00 | Act 3: fleet dispatch re-plans `truck-a` to section-2 | Envelope **rejects** decline → ramp → section-2 (**E3**), **approves** decline → section-1 → section-2 | – |
 
-Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. Without fleet dispatch (increment 5), `truck-a` still enters section-4 at T+17:30 even though it is at orange; the halt at T+12:00 found no truck in the zone.
+Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. At T+12:00 `truck-a` is at the decline, outside section-4, so the halt finds no truck there; fleet dispatch then moves it to section-2 (section-1 has crew-b, section-3 is locked, section-4 is orange). It never enters section-4.
 
 In the kernel, the simulated world (fleet) comes first, then the safety layer, then agents; at the same simulated time the safety layer acts before any agent. The section-3 lock is released with the first world event at or after T+00:30, which the main scenario does not reach.
 
@@ -153,7 +165,7 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Fleet Dispatch with fixed routes, including the rejected route via `section-5-ramp` (act 3)
-2. Maintenance (fan-4b) and Shift Planning (fatigue rule)
+1. Maintenance (fan-4b) and Shift Planning (fatigue rule)
+2. Human decision flow and control/resilience (kill switch for dispatch, cloud disconnect)
 3. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
 4. Methane scenario for follow-up questions

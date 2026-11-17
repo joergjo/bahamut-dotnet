@@ -63,8 +63,30 @@ public sealed record FleetState(
 /// <summary>
 /// A driving command on a fixed route. Agents publish it on <c>fleet.cmd.proposed</c>; only the
 /// safety envelope republishes it on <c>fleet.cmd.approved</c>, and only that is executed.
+/// A route with a single node (the truck's current node) means "stop here".
 /// </summary>
-public sealed record FleetCommand(string Id, string TruckId, IReadOnlyList<string> Route, string ProposedBy, string Reason);
+/// <param name="Evidence">Ids of the events that led to the proposal.</param>
+/// <param name="Rationale">Explanation text; never influences the envelope.</param>
+public sealed record FleetCommand(
+    string Id,
+    string TruckId,
+    IReadOnlyList<string> Route,
+    string ProposedBy,
+    string Reason,
+    IReadOnlyList<string>? Evidence = null,
+    Rationale? Rationale = null);
+
+/// <summary>A dispatch recommendation for a person, e.g. "manual dispatch" when no route was approved.</summary>
+public sealed record FleetRecommendation(
+    string Id,
+    string Agent,
+    string AgentVersion,
+    string TruckId,
+    string Recommendation,
+    DecisionType DecisionType,
+    IReadOnlyList<string> Evidence,
+    string InputHash,
+    Rationale? Rationale = null);
 
 /// <summary>One envelope rule a command breaks, e.g. ("E3", "section-5-ramp is adjacent to section-4 at orange").</summary>
 public sealed record RuleViolation(string Rule, string Detail);

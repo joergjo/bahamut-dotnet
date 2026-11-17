@@ -24,6 +24,7 @@ public static class Subjects
     public const string RiskZone = "bahamut.risk.zone";
     public const string RiskRecommendation = "bahamut.risk.recommendation";
     public const string FleetCommandProposed = "bahamut.fleet.cmd.proposed";
+    public const string FleetRecommendation = "bahamut.fleet.recommendation";
     public const string MaintenanceWindowProposed = "bahamut.maint.window.proposed";
     public const string ShiftRosterProposed = "bahamut.shift.roster.proposed";
 

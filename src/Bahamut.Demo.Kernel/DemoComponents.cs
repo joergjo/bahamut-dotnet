@@ -1,4 +1,5 @@
 using Bahamut.Agents.Core;
+using Bahamut.Agents.FleetDispatch;
 using Bahamut.Agents.SafetyRisk;
 using Bahamut.Contracts.Messaging;
 using Bahamut.Safety.Envelope;
@@ -29,6 +30,7 @@ public static class DemoComponents
 
             // Agents
             new AgentComponent<SafetyRiskState>(new SafetyRiskAgent(), rationale),
+            new AgentComponent<FleetDispatchState>(new FleetDispatchAgent(), rationale),
         ];
     }
 }
