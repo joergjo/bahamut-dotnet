@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Decision logic of all agents (pure IAgent implementations and their prompt templates). No external packages. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Agents.Core\Bahamut.Agents.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Prompts\*.prompt.txt" />
+  </ItemGroup>
+</Project>

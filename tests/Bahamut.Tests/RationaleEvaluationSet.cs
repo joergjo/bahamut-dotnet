@@ -20,7 +20,7 @@ internal static class RationaleEvaluationSet
 
     public static IReadOnlyList<RationaleCase> Cases() =>
     [
-        Single(MainScenario, TestScenario.SeismicAfterBlast()),
+        Single(MainScenario, BuiltInScenarios.SeismicAfterBlast()),
         Single(SeismicOnly, new ScenarioDefinition
         {
             Scenario = "eval-seismic-only",

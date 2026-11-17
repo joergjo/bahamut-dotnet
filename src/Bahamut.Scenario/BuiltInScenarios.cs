@@ -1,16 +1,25 @@
-using Bahamut.Scenario;
-
-namespace Bahamut.Tests;
+namespace Bahamut.Scenario;
 
 /// <summary>
-/// The main demo scenario as code, mirroring scenarios/seismic-after-blast.yaml,
-/// so agent tests do not depend on the YAML loader.
+/// Scenarios available as code, so package-free components (the demo kernel, tests) can run them
+/// without a YAML parser. Each one mirrors a file in scenarios/; a test keeps them identical.
 /// </summary>
-internal static class TestScenario
+public static class BuiltInScenarios
 {
+    public const string SeismicAfterBlastName = "seismic-after-blast";
+
+    public static IReadOnlyList<string> Names { get; } = [SeismicAfterBlastName];
+
+    public static ScenarioDefinition ByName(string name) => name switch
+    {
+        SeismicAfterBlastName => SeismicAfterBlast(),
+        _ => throw new ArgumentException($"Unknown built-in scenario '{name}'. Known: {string.Join(", ", Names)}.", nameof(name)),
+    };
+
+    /// <summary>Main demo scenario, mirroring scenarios/seismic-after-blast.yaml.</summary>
     public static ScenarioDefinition SeismicAfterBlast() => new()
     {
-        Scenario = "seismic-after-blast",
+        Scenario = SeismicAfterBlastName,
         Seed = 4711,
         TimeScale = 30,
         Start = "T-05:00",

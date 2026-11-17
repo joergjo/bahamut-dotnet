@@ -209,7 +209,7 @@ public class LlmRationaleTests
     public void Only_the_factory_references_provider_specific_types()
     {
         string[] providerMarkers = ["OllamaSharp", "OllamaApiClient", "Azure.AI.", "Azure.Identity", "Microsoft.Agents.AI.Foundry", "Microsoft.Agents.AI.OpenAI"];
-        var root = RepositoryRoot();
+        var root = TestPaths.RepositoryRoot();
         var factory = Path.Combine(root, "src", "Bahamut.Llm", "ChatClientFactory.cs");
 
         var offenders = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
@@ -231,19 +231,6 @@ public class LlmRationaleTests
     private static bool IsBuildOutput(string path) =>
         path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
         path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
-
-    private static string RepositoryRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "Bahamut.slnx")))
-            {
-                return dir.FullName;
-            }
-        }
-
-        throw new InvalidOperationException("Repository root (Bahamut.slnx) not found.");
-    }
 
     private static async Task WithCacheDirectory(Func<string, Task> test)
     {

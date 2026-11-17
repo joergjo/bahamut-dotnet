@@ -1,0 +1,79 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Bahamut.Contracts;
+
+namespace Bahamut.Demo.Kernel;
+
+/// <summary>Renders a kernel run as JSON Lines (golden log) or as a table for the console.</summary>
+public static class EventLog
+{
+    private static readonly JsonSerializerOptions LineOptions = new(BahamutJson.Options)
+    {
+        // Readable log lines ("T+00:12:00" instead of "T+00:12:00"); the file is never embedded in HTML.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>One JSON object per event, "\n"-terminated, in processing order.</summary>
+    public static string ToJsonLines(IEnumerable<BusEvent> events)
+    {
+        var text = new StringBuilder();
+        foreach (var evt in events)
+        {
+            text.Append(JsonSerializer.Serialize(evt, LineOptions)).Append('\n');
+        }
+
+        return text.ToString();
+    }
+
+    public static string ToTable(IEnumerable<BusEvent> events)
+    {
+        var rows = events.Select(e => (Time: e.SimTime, e.Source, Subject: ShortSubject(e.Subject), Details: Describe(e), Rationale: RationaleOf(e))).ToList();
+        var sourceWidth = Math.Max("Source".Length, rows.Count == 0 ? 0 : rows.Max(r => r.Source.Length));
+        var subjectWidth = Math.Max("Subject".Length, rows.Count == 0 ? 0 : rows.Max(r => r.Subject.Length));
+
+        var text = new StringBuilder();
+        void Line(string time, string source, string subject, string details) =>
+            text.Append(string.Create(CultureInfo.InvariantCulture, $"{time,-11} | {source.PadRight(sourceWidth)} | {subject.PadRight(subjectWidth)} | {details}").TrimEnd()).Append('\n');
+
+        Line("Sim time", "Source", "Subject", "Details");
+        Line(new string('-', 11), new string('-', sourceWidth), new string('-', subjectWidth), new string('-', 7));
+        foreach (var row in rows)
+        {
+            Line(row.Time, row.Source, row.Subject, row.Details);
+            if (row.Rationale is { } rationale)
+            {
+                Line("", "", "", $"  rationale ({rationale.Model}, {rationale.PromptVersion}): {rationale.Text}");
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Short, human-readable description of an event's payload.</summary>
+    public static string Describe(BusEvent evt) => evt.Subject switch
+    {
+        Subjects.CrewPosition when evt.Read<CrewPosition>() is var c => $"{c.CrewId} ({c.Headcount} people) in {c.Zone}",
+        Subjects.BlastFired => $"blast in {evt.Read<BlastFired>().Zone}",
+        Subjects.SensorSeismic when evt.Read<SeismicEvent>() is var s => Inv($"M{s.Magnitude:0.0} near {s.NearZone}"),
+        Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => $"{v.Fan} vibration {v.Trend} ({v.Zone})",
+        Subjects.RiskZone when evt.Read<RiskZone>() is var r => Inv($"{r.Zone}: {Level(r.Level)}, score {r.Score:0.00}"),
+        Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r =>
+            $"{r.Zone}: {r.Tarp.Id} {Level(r.Tarp.Level)} -> {r.Recommendation} [{Kebab(r.DecisionType)}]",
+        Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {c.Target}",
+        _ => evt.Payload.GetRawText(),
+    };
+
+    private static Rationale? RationaleOf(BusEvent evt) =>
+        evt.Subject == Subjects.RiskRecommendation ? evt.Read<RiskRecommendation>().Rationale : null;
+
+    private static string ShortSubject(string subject) =>
+        subject.StartsWith(Subjects.Prefix + ".", StringComparison.Ordinal) ? subject[(Subjects.Prefix.Length + 1)..] : subject;
+
+    private static string Level(TarpLevel level) => level.ToString().ToLowerInvariant();
+
+    private static string Kebab(DecisionType type) => JsonNamingPolicy.KebabCaseLower.ConvertName(type.ToString());
+
+    private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}

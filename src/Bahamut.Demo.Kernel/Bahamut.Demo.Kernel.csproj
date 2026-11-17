@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deterministic demo kernel: scenario plus all components in one process, no bus, no LLM. No external packages. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Agents\Bahamut.Agents.csproj" />
+    <ProjectReference Include="..\Bahamut.Scenario\Bahamut.Scenario.csproj" />
+  </ItemGroup>
+</Project>

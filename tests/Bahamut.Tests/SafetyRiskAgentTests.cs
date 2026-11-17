@@ -10,7 +10,7 @@ namespace Bahamut.Tests;
 public class SafetyRiskAgentTests
 {
     private static IReadOnlyList<BusEvent> ScenarioEvents() =>
-        ScenarioCompiler.Compile(TestScenario.SeismicAfterBlast())
+        ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast())
             .Where(i => !i.IsPause)
             .Select(i => i.Event!)
             .ToList();

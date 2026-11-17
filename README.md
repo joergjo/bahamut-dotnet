@@ -24,14 +24,19 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses (YamlDotNet) |
-| `Bahamut.Agents.SafetyRisk` | First agent (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in) |
+| `Bahamut.Agents` | Agent decision logic and prompt templates, e.g. `SafetyRiskAgent` (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation (no packages) |
+| `Bahamut.Agents.SafetyRisk` | Host for the Safety Risk agent: NATS, configuration, LLM rationales |
+| `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
 ```bash
 dotnet build
 dotnet test
+
+# Whole scenario in one process, no NATS, no model: prints every event as a table
+dotnet run --project src/Bahamut.Demo.Kernel                  # or: -- --jsonl
 
 docker compose up -d          # NATS with JetStream on :4222, monitoring on :8222
 ollama pull gemma4:26b        # optional; without a model: --no-llm
@@ -44,6 +49,16 @@ dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
 To watch the bus (with the `nats` CLI): `nats sub "bahamut.>"`.
+
+### Demo kernel and golden log
+
+`Bahamut.Demo.Kernel` runs a built-in scenario (`BuiltInScenarios`, kept identical to `scenarios/*.yaml` by a test) with all components in one process. Each scenario event goes to every component in registration order (safety layer first, from increment 2, then agents); their outputs join a FIFO queue that is drained before the next scenario event. Agents run through the same `AgentComponent` as the live `AgentHost`, with template rationales.
+
+The full event log of the main scenario is pinned in `tests/golden/seismic-after-blast.jsonl` (JSON Lines, LF). The golden-log test fails on any change to decisions, ids, order or payloads. After an intended change (weights, thresholds, timings, new components), regenerate it, review the diff and mention it in the commit message:
+
+```bash
+BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"
+```
 
 ### Pre-generating rationales (for the stage)
 
@@ -69,7 +84,7 @@ If the model is unreachable, times out, or returns an empty or truncated answer,
 
 ### Rationale prompts and quality
 
-- **Versioned prompts:** each agent's rationale prompt lives in a template file, e.g. `src/Bahamut.Agents.SafetyRisk/Prompts/safety-risk.prompt.txt` (embedded in the assembly). Its header carries `name` and `version`; bump the version whenever the text changes. A test pins the hash of each released prompt text, so an edit without a version bump fails CI.
+- **Versioned prompts:** each agent's rationale prompt lives in a template file, e.g. `src/Bahamut.Agents/Prompts/safety-risk.prompt.txt` (embedded in the assembly). Its header carries `name` and `version`; bump the version whenever the text changes. A test pins the hash of each released prompt text, so an edit without a version bump fails CI.
 - **Cache key:** `rationale-cache/{model}-{promptVersion}-{inputHash}.json`. A new prompt version never serves text written for an older prompt; regenerate the cache with `--fast` after a bump.
 - **Rubric** (`RationaleRubric`, deterministic): at most three sentences and 90 words; no numbers, times or identifiers that are not in the facts; no safety actions beyond the recommendation; no directive wording ("should", "must"); names at least two signals and links them with an interaction cue.
 - **Evaluation set:** the main scenario's recommendation plus two variants (strong seismic event without blast; all signals at TARP red). In CI, recorded gemma4:26b reference rationales run through the rubric via Agent Framework's `LocalEvaluator`. Against the live model (opt-in):
