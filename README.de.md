@@ -30,7 +30,9 @@ Grundgerüst für die Demo „Agentische KI in der Platinmine“ (Management-Fas
 | `Bahamut.Safety.ExclusionZone` | Exclusion Zone Controller (Sicherheitsschicht, kein Agent): Sprengung → Zonensperre, Seismik ≥ M1.5 → Halt der Flotte (keine Pakete) |
 | `Bahamut.Safety.Envelope` | Safety Envelope (Sicherheitsschicht, kein Agent): prüft vorgeschlagene Fahrbefehle gegen die Regeln E1–E6, genehmigt oder lehnt ab (keine Pakete) |
 | `Bahamut.Safety.Host` | Betreibt die Sicherheitsschicht (Exclusion Zone, Envelope) auf NATS |
-| `Bahamut.Tests` | xUnit: Wildcards, Simulationszeit, Compiler, Agentenlogik, Determinismus, Kill-Switch und Rückfall auf manuelle Disposition, Unabhängigkeit vom Cloud-Link, Cache, Begründungs-Provider mit Fake-`IChatClient`, Prompt-Versionen, Rubrik und Evaluationsset für Begründungen (Live-Lauf optional), Demo-Kernel und Golden Log |
+| `Bahamut.Presentation` | Was die UI und die Kernel-Tabelle zeigen, ohne Blazor: kurze Event-Texte (`EventText`), das Modell des Agenten-Feeds (`Feed`, Filter, Kategorien, Tönungen, Agentenaktivität) (keine Pakete) |
+| `Bahamut.Web` | Blazor-Server-UI (globales Interactive Server): Live-Agenten-Feed vom Bus |
+| `Bahamut.Tests` | xUnit: Wildcards, Simulationszeit, Compiler, Agentenlogik, Determinismus, Kill-Switch und Rückfall auf manuelle Disposition, Unabhängigkeit vom Cloud-Link, Modell des Agenten-Feeds und Bus-Listener, Cache, Begründungs-Provider mit Fake-`IChatClient`, Prompt-Versionen, Rubrik und Evaluationsset für Begründungen (Live-Lauf optional), Demo-Kernel und Golden Log |
 
 ## Loslegen
 
@@ -53,11 +55,14 @@ dotnet run --project src/Bahamut.Agents.FleetDispatch         # oder: -- --no-ll
 dotnet run --project src/Bahamut.Agents.Maintenance           # oder: -- --no-llm
 dotnet run --project src/Bahamut.Agents.ShiftPlanning         # oder: -- --no-llm
 
-# Terminal 4: Szenario (Enter an den Pausen; hier kein --fast, Dispatch braucht die Pause bei T+12)
+# Terminal 4: Web-UI, danach http://localhost:5080 öffnen
+dotnet run --project src/Bahamut.Web
+
+# Terminal 5: Szenario (Enter an den Pausen; hier kein --fast, Dispatch braucht die Pause bei T+12)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
-Mitlesen auf dem Bus (mit der `nats`-CLI): `nats sub "bahamut.>"`.
+Mitlesen auf dem Bus ohne UI (mit der `nats`-CLI): `nats sub "bahamut.>"`. Agenten- und Safety-Hosts behalten ihren Zustand zwischen Szenarioläufen; vor einem erneuten Abspielen neu starten.
 
 ### Demo-Kernel und Golden Log
 
@@ -112,6 +117,18 @@ Temperatur 0 und ein fester Seed halten den Wortlaut ähnlich, aber nicht immer 
 `.github/workflows/ci.yml` stellt bei jedem Push und Pull Request auf `main` die Pakete wieder her, baut (Release) und führt `dotnet test` auf Microsoft Testing Platform v2 aus, mit dem in `global.json` festgelegten SDK. Der TRX-Report von xUnit wird als Artefakt `test-results` hochgeladen.
 
 Paketversionen stehen nur in `Directory.Packages.props`; `dotnet outdated` sollte nichts zum Aktualisieren melden.
+
+## Agenten-Feed (Web-UI)
+
+`Bahamut.Web` zeigt jedes Bus-Event live unter http://localhost:5080 (Entscheidung 0006). Ein Hintergrunddienst abonniert `bahamut.>`; alle Zuschauer teilen sich einen Feed, jede Seite behält ihre eigenen Filter.
+
+- **Zeilen:** Simulationszeit, Quelle, Subject und ein Kurztext (dieselben Texte wie in der Kernel-Tabelle), das Neueste oben. Farben markieren, was Aufmerksamkeit braucht: Rot für Sperren, Halts, Risiko ab Orange, Empfehlungen, Kill-Switches und einen verlorenen Cloud-Link; Orange für Ablehnungen, markierte Schichtpläne und angehaltene Trucks; Gelb für Entscheidungen von Menschen und gelbes Risiko. Einträge, über die nur ein Mensch entscheiden darf, tragen das Abzeichen „needs a person“.
+- **Aufklappen:** Ein Klick auf eine Zeile mit ▸ zeigt die Begründung (mit Modell und Prompt-Version) und die Ids der Belege.
+- **Agenten:** ein Chip pro Agent mit Anzahl der Ausgaben und letzter Zeit; der Agent, der zuletzt veröffentlicht hat, ist hervorgehoben, ein abgeschalteter Agent ist markiert.
+- **Filter:** „Hide sensor noise“ blendet Sensorwerte und Flottenpositionen aus; ein Quellenfilter zeigt nur eine Komponente.
+- **Läufe:** Ein neuer Szenariolauf (sein erstes Event, `sim-0001`) leert den Feed. Der Feed zeigt nur Events, die seit dem Start der UI eingetroffen sind; die UI also vor dem Szenario starten. Die Kopfzeile zeigt, ob der Bus verbunden ist; die UI verbindet sich selbst neu.
+
+Konfiguration: `NATS_URL`. Mit dem Startprofil wie oben starten (Umgebung Development); mit `--no-launch-profile` zusätzlich `ASPNETCORE_ENVIRONMENT=Development` setzen, sonst werden die Stylesheets nicht ausgeliefert.
 
 ## Minenlayout und Flotte
 
@@ -210,6 +227,8 @@ Gewichte und Schwellwerte sind Demo-Werte (`SafetyRiskAgent.Assess`, `ExclusionZ
 - **Reihenfolge live:** Nur der Kernel garantiert die Reihenfolge Welt → Sicherheitsschicht → Agenten; getrennte Prozesse auf NATS tun das nicht.
 - **Veraltete Ladezone:** Nach einer Umplanung nennt `FleetState.LoadingPoint` noch die ursprüngliche Ladezone (Entscheidung 0003).
 - **Halts und manuelle Disposition sind dauerhaft** innerhalb eines Laufs: Nichts hebt ein `fleet.halt` auf, und es gibt noch keinen Dispositionsbefehl eines Menschen, der einen Truck aus der manuellen Disposition zurückholt (Status `manual-dispatch` nach dem Kill-Switch oder eine „Manual dispatch“-Empfehlung). Eine abgelehnte Empfehlung unterdrückt ihre Zone auf dieser Stufe außerdem für den Rest des Laufs.
+- **Kein Replay in der UI:** Der Feed startet leer und zeigt nur Events, die eintreffen, während er läuft.
+- **Hosts behalten Zustand zwischen Läufen:** Wird das Szenario erneut abgespielt, ohne die Agenten- und Safety-Hosts neu zu starten, ergibt sich ein anderer Lauf (z. B. keine neue Empfehlung); ein Reset kommt mit der Simulatorsteuerung (Inkrement 13).
 - **Resume mit veraltetem Zustand:** Ein abgeschalteter Agent überspringt alle Events und arbeitet nach `resume` mit dem Wissensstand von vor dem Abschalten.
 - **Crews wechseln sofort:** Ein Abzug hat keine Wegzeit. Die Freigabe einer Flottenempfehlung oder eines Wartungsfensters bewirkt noch nichts (Entscheidung 0004).
 - **LLM-Text ist nicht byte-reproduzierbar** zwischen Läufen (gemma4:26b auf Ollamas MLX-Runner); der Begründungs-Cache macht Bühnenläufe identisch.
@@ -217,6 +236,6 @@ Gewichte und Schwellwerte sind Demo-Werte (`SafetyRiskAgent.Assess`, `ExclusionZ
 
 ## Nächste Schritte
 
-1. Blazor-Server-UI: Minenkarte, Agenten-Feed, Safety-Officer-Inbox, Regie-Panel
+1. Blazor-Server-UI: Minenkarte, Safety-Officer-Inbox, Regie-Panel
 2. Bühnenbetrieb (ein Startbefehl, Vorablauf für den Begründungs-Cache)
 3. Methan-Szenario für Rückfragen
