@@ -175,7 +175,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 ## Status
 
-- [ ] 0 Baseline and CI
+- [x] 0 Baseline and CI
 - [ ] 0b Agent Framework for rationales
 - [ ] 1 Deterministic demo kernel
 - [ ] 2 Exclusion zone controller
