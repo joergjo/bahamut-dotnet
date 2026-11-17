@@ -6,7 +6,8 @@ Demo: agentic AI in a platinum mine (C#, .NET 10, NATS JetStream, Microsoft Agen
 
 1. Read `README.md`, `docs/implementation-plan.md` and `docs/decisions/`, then take the first unchecked increment whose dependencies are done.
 2. Follow the plan's "Workflow per increment" and "Guardrails" exactly.
-3. Finish by ticking the increment in the status list and updating `README.md`.
+3. Tick the increment in the status list and update `README.md`.
+4. Finish by recording anything a future session needs from this increment in the plan, README or decision records, then commit.
 
 ## Language
 
