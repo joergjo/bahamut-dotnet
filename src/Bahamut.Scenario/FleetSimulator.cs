@@ -122,10 +122,17 @@ public sealed class FleetSimulator : IEventComponent
             return;
         }
 
-        // A single-node route is a stop command: the truck stays where it is.
+        // A single-node route is a stop command: the truck stays where it is. A route that ends in a
+        // loading zone makes that zone the truck's loading point; other routes keep the old one.
         var next = command.Route.Count == 1
             ? truck.State with { Status = TruckStatus.Idle, Route = [], CommandId = command.Id }
-            : truck.State with { Status = TruckStatus.EnRoute, Route = [.. command.Route], CommandId = command.Id };
+            : truck.State with
+            {
+                Status = TruckStatus.EnRoute,
+                Route = [.. command.Route],
+                CommandId = command.Id,
+                LoadingPoint = MineLayout.LoadingZones.Contains(command.Route[^1]) ? command.Route[^1] : truck.State.LoadingPoint,
+            };
         trucks = trucks.SetItem(command.TruckId, new Truck(next, now));
         changed.Add(next);
     }

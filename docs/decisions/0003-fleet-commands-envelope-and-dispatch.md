@@ -18,5 +18,5 @@ Act 3 shows agents proposing and the safety layer deciding. The plan fixes the r
 ## Consequences
 
 - Live, a proposal can arrive after the truck has moved on; E4 then rejects it as stale. Live act 3 needs the pause at T+12 or normal pacing, not `--fast`.
-- A command carries only a route, so after a re-plan `FleetState.LoadingPoint` still names the original loading point. Fix before the map (increment 11) shows it.
+- A command carries only a route; the fleet simulator derives the loading point from it (increment 10a): an approved route that ends in a loading zone (section-1 … section-4) makes that zone the truck's `FleetState.LoadingPoint`. Stop commands and routes ending at the decline or the crusher keep the previous loading point. Nothing else reads `LoadingPoint` (dispatch uses `Route[^1]`), so the change touched only `fleet.state` payloads.
 - Dispatch keeps a per-truck plan keyed by command id; verdicts for unknown or finished commands are ignored. A truck handed to manual dispatch is never re-planned again (no reset yet).
