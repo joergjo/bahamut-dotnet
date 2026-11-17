@@ -1,5 +1,7 @@
 # Bahamut – Agentic Mine Safety Demo
 
+[![CI](https://github.com/joergjo/bahamut-dotnet/actions/workflows/ci.yml/badge.svg)](https://github.com/joergjo/bahamut-dotnet/actions/workflows/ci.yml)
+
 Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–5).
 .NET 10, NATS JetStream as the bus, a local LLM (gemma4:26b via Ollama) used only for rationale text.
 
@@ -50,6 +52,12 @@ dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
 Configuration via environment variables: `NATS_URL`, `OLLAMA_URL`, `BAHAMUT_MODEL`, `BAHAMUT_RATIONALE_CACHE`.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` restores, builds (Release) and runs `dotnet test` on Microsoft Testing Platform v2 for every push and pull request to `main`, using the SDK pinned in `global.json`. xUnit's TRX report is uploaded as the `test-results` artifact.
+
+Package versions live only in `Directory.Packages.props`; `dotnet outdated` should report nothing to update.
 
 ## Expected flow in the main scenario
 
