@@ -3,7 +3,15 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Bahamut.Agents.Core\Bahamut.Agents.Core.csproj" />
     <ProjectReference Include="..\Bahamut.Bus.Nats\Bahamut.Bus.Nats.csproj" />
+    <ProjectReference Include="..\Bahamut.Llm\Bahamut.Llm.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

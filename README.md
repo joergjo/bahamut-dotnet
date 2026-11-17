@@ -9,7 +9,8 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 
 - **Agents are pure functions:** `IAgent<TState>.Decide(state, event) → (state, outputs)`. No system time, no randomness, no I/O.
 - **Simulated clock:** All times are `SimTimeMs` relative to T+0. Real time only sets the simulator's pace.
-- **The LLM explains, it never decides:** After the decision, the host fetches a rationale (temperature 0, fixed seed) and caches it under the `InputHash`. Without a model, a deterministic template text is used.
+- **The LLM explains, it never decides:** After the decision, the host fetches a rationale through a Microsoft Agent Framework agent (stateless, no tools, temperature 0, fixed seed, reasoning off) and caches it under the `InputHash`. Without a model, a deterministic template text is used.
+- **Swappable LLM provider:** `ChatClientFactory` in `Bahamut.Llm` is the only code that knows the provider (Ollama today); everything else sees `IChatClient`. See `docs/decisions/0001-agent-framework-for-rationales.md`.
 - **One bus, one audit trail:** Everything runs under `bahamut.>` into the JetStream stream `BAHAMUT`.
 - **Kill switch per agent:** `bahamut.control.killswitch.<agent>` with `{"action":"kill"}` or `"resume"`.
 
@@ -20,10 +21,11 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
 | `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence (no packages) |
 | `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache (no packages) |
+| `Bahamut.Llm` | `ChatClientFactory` (provider from configuration) and `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses (YamlDotNet) |
 | `Bahamut.Agents.SafetyRisk` | First agent (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient` |
 
 ## Getting started
 
@@ -51,7 +53,19 @@ Run once with the model and `--fast`; the texts land in `rationale-cache/` and a
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --fast
 ```
 
-Configuration via environment variables: `NATS_URL`, `OLLAMA_URL`, `BAHAMUT_MODEL`, `BAHAMUT_RATIONALE_CACHE`.
+Configuration via environment variables: `NATS_URL`, `BAHAMUT_RATIONALE_CACHE`.
+
+LLM settings live in the `Llm` section of `src/Bahamut.Agents.SafetyRisk/appsettings.json` and can be overridden with environment variables:
+
+| Setting | Environment variable | Default |
+| --- | --- | --- |
+| Provider | `Llm__Provider` | `ollama` (the only provider so far) |
+| Model (also the cache's model tag) | `Llm__Model` | `gemma4:26b` |
+| Endpoint | `Llm__Endpoint` | `http://localhost:11434/` |
+| Seed | `Llm__Seed` | `42` |
+| Request timeout | `Llm__TimeoutSeconds` | `120` |
+
+If the model is unreachable, times out, or returns an empty or truncated answer, the agent uses the template text and caches nothing.
 
 ### Continuous integration
 
