@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "agent-framework-builder-dotnet": {
+      "source": "microsoft/agent-framework",
+      "commit": "f8ade3e9da3a832bda91f902966dab48eae26d1b",
+      "sourceType": "github",
+      "skillPath": "skills/agent-framework-builder-dotnet/SKILL.md",
+      "computedHash": "db78b192072904957249aee7dfac574645b0fbc9f27ba4a4e464e364ac5fe354"
+    }
+  }
+}

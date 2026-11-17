@@ -41,8 +41,8 @@ public class ContractsTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var stream = bus.SubscribeAsync("bahamut.sensor.>", cts.Token);
 
-        await bus.PublishAsync(BusEvent.Create("a", Subjects.BlastFired, 0, "t", new BlastFired("section-3")), cts.Token);
-        await bus.PublishAsync(BusEvent.Create("b", Subjects.SensorSeismic, 0, "t", new SeismicEvent("section-4", 1.0)), cts.Token);
+        await bus.PublishAsync(BusEvent.Create("a", Subjects.BlastFired, 0, "t", new BlastFired("section-3")), TestContext.Current.CancellationToken);
+        await bus.PublishAsync(BusEvent.Create("b", Subjects.SensorSeismic, 0, "t", new SeismicEvent("section-4", 1.0)), TestContext.Current.CancellationToken);
 
         await using var e = stream.GetAsyncEnumerator(cts.Token);
         Assert.True(await e.MoveNextAsync());
