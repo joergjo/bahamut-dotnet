@@ -143,7 +143,7 @@ crusher ─3000─ decline ─1000─ section-1 ─900─ section-2 ─900─ se
 
 Lengths are metres (demo values). `MineLayout.Routes(from, to)` lists every route that visits no node twice, shortest first. From the decline to section-2 the ramp is shortest (1,600 m), section-1 next (1,900 m); act 3 builds on that.
 
-Scenarios declare trucks under `trucks:` (`id`, `type`: `autonomous` or `manned`, `start` node, `loadingPoint` zone). Each starts at the scenario start on the shortest route to its loading point. The `FleetSimulator` drives trucks at 200 m/min, brings positions up to date whenever an event arrives, and publishes `fleet.state` on every change. It executes only `fleet.cmd.approved` (if the route starts where the truck is, follows the roads, and the truck is not halted) and `fleet.halt` (stops autonomous trucks in the zone). Proposals are never executed.
+Scenarios declare trucks under `trucks:` (`id`, `type`: `autonomous` or `manned`, `start` node, `loadingPoint` zone). Each starts at the scenario start on the shortest route to its loading point. The `FleetSimulator` drives trucks at 200 m/min, brings positions up to date whenever an event arrives, and publishes `fleet.state` on every change. It executes only `fleet.cmd.approved` (if the route starts where the truck is, follows the roads, and the truck is not halted) and `fleet.halt` (stops autonomous trucks in the zone). Proposals are never executed. An approved route that ends in a loading zone becomes the truck's new `loadingPoint` (after the re-plan in act 3, `truck-a` reports section-2); stop commands keep it.
 
 ## Safety envelope
 
@@ -225,7 +225,6 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 - **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
-- **Stale loading point:** after a re-plan, `FleetState.LoadingPoint` still names the original loading point (decision 0003).
 - **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
 - **No replay in the UI:** the feed starts empty and shows only events received while it runs.
 - **Hosts keep state between runs:** playing the scenario again without restarting the agent and safety hosts gives a different run (e.g. no new recommendation); a reset comes with simulator control (increment 13).

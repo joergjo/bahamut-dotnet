@@ -170,14 +170,36 @@ public class FleetTests
 
         var output = Assert.Single(await fleet.HandleAsync(Event(Subjects.FleetCommandApproved, "T-05:00", "safety-envelope", command), ct));
         var state = output.Read<FleetState>();
-        Assert.Equal((TruckStatus.EnRoute, "cmd-1", MineLayout.Crusher), (state.Status, state.CommandId, state.Node));
+        Assert.Equal((TruckStatus.EnRoute, "cmd-1", MineLayout.Crusher, "section-2"), (state.Status, state.CommandId, state.Node, state.LoadingPoint));
         Assert.Equal(command.Route, state.Route);
 
         // 3000 m to the decline, 1000 m to section-1, 900 m to section-2 at 200 m/min.
         Assert.Equal(MineLayout.Decline, (await Tick(fleet, "T+10:00", ct))["truck-a"].Node);
         Assert.Equal("section-1", (await Tick(fleet, "T+15:00", ct))["truck-a"].Node);
         var arrived = (await Tick(fleet, "T+19:30", ct))["truck-a"];
-        Assert.Equal(("section-2", TruckStatus.Idle), (arrived.Node, arrived.Status));
+        Assert.Equal(("section-2", TruckStatus.Idle, "section-2"), (arrived.Node, arrived.Status, arrived.LoadingPoint));
+    }
+
+    [Fact]
+    public async Task A_route_that_ends_outside_a_loading_zone_keeps_the_loading_point()
+    {
+        var (fleet, ct) = await StartedFleet();
+        await Tick(fleet, "T+11:00", ct);
+
+        var output = Assert.Single(await fleet.HandleAsync(Event(Subjects.FleetCommandApproved, "T+12:00", "safety-envelope", Command("cmd-1", "truck-a", [MineLayout.Decline, MineLayout.Crusher])), ct));
+
+        Assert.Equal(("section-4", MineLayout.Crusher), (output.Read<FleetState>().LoadingPoint, output.Read<FleetState>().Route[^1]));
+    }
+
+    [Fact]
+    public async Task In_the_kernel_the_replanned_truck_reports_its_new_loading_point()
+    {
+        var log = await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
+
+        var truckA = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-a").ToList();
+        Assert.All(truckA.Where(s => s.CommandId is null), s => Assert.Equal("section-4", s.LoadingPoint));
+        Assert.All(truckA.Where(s => s.CommandId is not null), s => Assert.Equal("section-2", s.LoadingPoint));
+        Assert.Contains(truckA, s => s.CommandId is not null);
     }
 
     [Theory]
@@ -203,7 +225,7 @@ public class FleetTests
 
         var output = Assert.Single(await fleet.HandleAsync(Event(Subjects.FleetCommandApproved, "T+12:00", "safety-envelope", Command("stop-1", "truck-a", [MineLayout.Decline])), ct));
         var stopped = output.Read<FleetState>();
-        Assert.Equal((MineLayout.Decline, TruckStatus.Idle, "stop-1"), (stopped.Node, stopped.Status, stopped.CommandId));
+        Assert.Equal((MineLayout.Decline, TruckStatus.Idle, "stop-1", "section-4"), (stopped.Node, stopped.Status, stopped.CommandId, stopped.LoadingPoint));
         Assert.Empty(stopped.Route);
         Assert.Equal(MineLayout.Decline, (await Tick(fleet, "T+40:00", ct))["truck-a"].Node);
     }

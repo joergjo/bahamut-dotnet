@@ -192,6 +192,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - **Goal:** After a re-plan, the fleet state names the loading point the truck is actually heading to (retrospective 0–10, action 1).
 - **Scope:** Update `FleetState.LoadingPoint` when an approved command changes a truck's destination (decision 0003). Kept separate from the map so the golden-log diff stays reviewable.
 - **Acceptance:** Test for a re-planned truck; golden log regenerated, intended changes listed in the commit message; decision 0003 and the README's known limitations updated.
+- **Done:** see decision 0003 (consequences). Golden log: only `truck-a`'s `loadingPoint` in fleet-sim-0003/0005/0006 changed; no ids or input hashes moved, so the rationale cache stays valid.
 
 ### 10b · Rationale latency
 
@@ -212,7 +213,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 
 - **Scope:** Static SVG of the route graph; zones in TARP colours, locked zones hatched, trucks (autonomous and manned distinguishable), crews with headcount; rejected route briefly shown in red. Bahamut logo in the header.
 - **Acceptance:** Map state model (package-free) with tests driven by the golden log; manual visual check at 1920×1080.
-- **Notes from earlier increments:** put the map state model in `Bahamut.Presentation` next to `Feed`, and the page in `Bahamut.Web/Components/Pages` (global interactive; inject the singleton `Feed` or a sibling singleton fed by `FeedListener`). The road graph has lengths but no coordinates; the map needs its own layout. `FleetState.Node` is the last node passed (no position along a road), updated only when events arrive. `FleetState.LoadingPoint` after a re-plan is fixed in 10a. Show truck positions honestly as the last node passed rather than animating along roads. Trucks have a new status `manual-dispatch` (decision 0005); at the end of the main scenario `truck-a` is stopped between section-1 and section-2 but reported at section-1, where the crews are.
+- **Notes from earlier increments:** put the map state model in `Bahamut.Presentation` next to `Feed`, and the page in `Bahamut.Web/Components/Pages` (global interactive; inject the singleton `Feed` or a sibling singleton fed by `FeedListener`). The road graph has lengths but no coordinates; the map needs its own layout. `FleetState.Node` is the last node passed (no position along a road), updated only when events arrive. `FleetState.LoadingPoint` follows a re-plan since 10a (route ending in a loading zone; decision 0003). Show truck positions honestly as the last node passed rather than animating along roads. Trucks have a new status `manual-dispatch` (decision 0005); at the end of the main scenario `truck-a` is stopped between section-1 and section-2 but reported at section-1, where the crews are.
 
 ### 12 · Safety officer inbox
 
@@ -257,7 +258,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - [x] 8 Shift planning agent
 - [x] 9 Control and resilience
 - [x] 10 Blazor scaffold and agent feed
-- [ ] 10a Re-plan loading point
+- [x] 10a Re-plan loading point
 - [ ] 10b Rationale latency
 - [ ] 10c Plan cleanup and decision 0007
 - [ ] 11 Mine map
