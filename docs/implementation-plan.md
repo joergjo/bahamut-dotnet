@@ -28,7 +28,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 ### Working notes (from increments 0–10)
 
-Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md`, `0004-human-decisions-and-withdrawal.md`, `0005-kill-switch-and-cloud-link.md` and `0006-web-ui-and-agent-feed.md`.
+Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md`, `0004-human-decisions-and-withdrawal.md`, `0005-kill-switch-and-cloud-link.md` and `0006-web-ui-and-agent-feed.md`. Retrospectives: `docs/retros/` (latest: `increments-0-10.md`, with actions for increments 11–13).
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`.
 - **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
