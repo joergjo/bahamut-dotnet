@@ -1,5 +1,6 @@
 using Bahamut.Bus.Nats;
 using Bahamut.Contracts.Messaging;
+using Bahamut.Safety.Envelope;
 using Bahamut.Safety.ExclusionZone;
 
 // The deterministic safety layer on the bus. No LLM, no kill-switch; configuration: NATS_URL.
@@ -14,10 +15,14 @@ Console.CancelKeyPress += (_, e) =>
 
 await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-safety", cts.Token);
 Console.WriteLine($"[{ExclusionZoneController.ComponentName}] listening on {string.Join(", ", ExclusionZoneRules.WorldSubjects)}");
+Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Bahamut.Contracts.Subjects.FleetCommandProposed} (rules E1-E5)");
 
 try
 {
-    await new ComponentHost(new ExclusionZoneController(), bus, Console.Out).RunAsync(cts.Token);
+    // One subscription per component keeps each one's event order deterministic.
+    await Task.WhenAll(
+        new ComponentHost(new ExclusionZoneController(), bus, Console.Out).RunAsync(cts.Token),
+        new ComponentHost(new SafetyEnvelope(), bus, Console.Out).RunAsync(cts.Token));
 }
 catch (OperationCanceledException)
 {

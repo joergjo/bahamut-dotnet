@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Safety.Envelope\Bahamut.Safety.Envelope.csproj" />
     <ProjectReference Include="..\Bahamut.Safety.ExclusionZone\Bahamut.Safety.ExclusionZone.csproj" />
     <ProjectReference Include="..\Bahamut.Bus.Nats\Bahamut.Bus.Nats.csproj" />
   </ItemGroup>

@@ -66,6 +66,12 @@ public sealed record FleetState(
 /// </summary>
 public sealed record FleetCommand(string Id, string TruckId, IReadOnlyList<string> Route, string ProposedBy, string Reason);
 
+/// <summary>One envelope rule a command breaks, e.g. ("E3", "section-5-ramp is adjacent to section-4 at orange").</summary>
+public sealed record RuleViolation(string Rule, string Detail);
+
+/// <summary>The safety envelope's decision on a proposed <see cref="FleetCommand"/>; every violated rule is listed.</summary>
+public sealed record EnvelopeVerdict(string CommandId, string TruckId, bool Approved, IReadOnlyList<RuleViolation> Violations);
+
 // Safety layer and agents -------------------------------------------------------------------
 
 /// <summary>Zone locked or released by the exclusion zone controller. <paramref name="UntilSimTimeMs"/>: earliest release while locked.</summary>

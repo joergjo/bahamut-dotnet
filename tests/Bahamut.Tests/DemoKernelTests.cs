@@ -154,7 +154,12 @@ public class DemoKernelTests
     public void Demo_registers_world_then_safety_layer_then_agents()
     {
         Assert.Equal(
-            [FleetSimulator.ComponentName, Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName, SafetyRiskAgent.AgentName],
+            [
+                FleetSimulator.ComponentName,
+                Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName,
+                Bahamut.Safety.Envelope.SafetyEnvelope.ComponentName,
+                SafetyRiskAgent.AgentName,
+            ],
             new DemoKernel(DemoComponents.Create()).ComponentNames);
     }
 

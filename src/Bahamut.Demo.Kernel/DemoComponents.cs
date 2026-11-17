@@ -1,6 +1,7 @@
 using Bahamut.Agents.Core;
 using Bahamut.Agents.SafetyRisk;
 using Bahamut.Contracts.Messaging;
+using Bahamut.Safety.Envelope;
 using Bahamut.Safety.ExclusionZone;
 using Bahamut.Scenario;
 
@@ -24,6 +25,7 @@ public static class DemoComponents
 
             // Deterministic safety layer
             new ExclusionZoneController(),
+            new SafetyEnvelope(),
 
             // Agents
             new AgentComponent<SafetyRiskState>(new SafetyRiskAgent(), rationale),

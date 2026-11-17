@@ -28,7 +28,8 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Agents.SafetyRisk` | Host for the Safety Risk agent: NATS, configuration, LLM rationales |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
-| `Bahamut.Safety.Host` | Runs the safety layer on NATS |
+| `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E5, approves or rejects (no packages) |
+| `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
 | `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
@@ -121,6 +122,20 @@ Lengths are metres (demo values). `MineLayout.Routes(from, to)` lists every rout
 
 Scenarios declare trucks under `trucks:` (`id`, `type`: `autonomous` or `manned`, `start` node, `loadingPoint` zone). Each starts at the scenario start on the shortest route to its loading point. The `FleetSimulator` drives trucks at 200 m/min, brings positions up to date whenever an event arrives, and publishes `fleet.state` on every change. It executes only `fleet.cmd.approved` (if the route starts where the truck is, follows the roads, and the truck is not halted) and `fleet.halt` (stops autonomous trucks in the zone). Proposals are never executed.
 
+## Safety envelope
+
+Agents propose, the envelope decides. It reads `zone.lock`, `risk.zone` and `fleet.state` and checks every `fleet.cmd.proposed`. E1–E3 apply to the nodes a truck would enter (its route without the start), so a truck may always leave a zone that turned dangerous around it.
+
+| Rule | Check |
+| --- | --- |
+| E1 | No route through a locked zone (every truck) |
+| E2 | No autonomous truck into a zone at orange or above |
+| E3 | No autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits `section-5-ramp`) |
+| E4 | Fail-safe: reject if the truck is unknown, the route does not start where the truck is, the route leaves the road graph, or no risk assessment has arrived yet |
+| E5 | The envelope never drives: it publishes `envelope.verdict` (with every violated rule) and, on approval only, the proposed command unchanged on `fleet.cmd.approved` |
+
+Zones never reported on `risk.zone` count as green, because Safety Risk publishes on level changes only; E4 makes sure that feed has started. In the kernel the envelope runs after the exclusion zone controller. A test scripts act 3 by hand: at T+12:00 the route decline → ramp → section-2 is rejected (E3), decline → section-1 → section-2 is approved and driven. Fleet dispatch (increment 5) will make those proposals itself.
+
 ## Expected flow in the main scenario
 
 | Simulated time | Event | Exclusion zone controller | Safety Risk for `section-4` |
@@ -138,8 +153,7 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Safety Envelope (deterministic, restrict-only; the exclusion zone controller is in place)
-2. Fleet Dispatch with fixed routes, including the rejected route via `section-5-ramp` (act 3)
-3. Maintenance (fan-4b) and Shift Planning (fatigue rule)
-4. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
-5. Methane scenario for follow-up questions
+1. Fleet Dispatch with fixed routes, including the rejected route via `section-5-ramp` (act 3)
+2. Maintenance (fan-4b) and Shift Planning (fatigue rule)
+3. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
+4. Methane scenario for follow-up questions

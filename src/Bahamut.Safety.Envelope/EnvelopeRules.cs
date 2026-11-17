@@ -1,0 +1,137 @@
+using System.Collections.Immutable;
+using Bahamut.Contracts;
+
+namespace Bahamut.Safety.Envelope;
+
+/// <summary>What the envelope knows: locked zones, reported risk levels and the trucks.</summary>
+public sealed record EnvelopeState(
+    ImmutableSortedSet<string> LockedZones,
+    ImmutableSortedDictionary<string, TarpLevel> RiskLevels,
+    bool RiskFeedSeen,
+    ImmutableSortedDictionary<string, FleetState> Trucks)
+{
+    public static EnvelopeState Initial { get; } = new(
+        ImmutableSortedSet.Create<string>(StringComparer.Ordinal),
+        ImmutableSortedDictionary.Create<string, TarpLevel>(StringComparer.Ordinal),
+        RiskFeedSeen: false,
+        ImmutableSortedDictionary.Create<string, FleetState>(StringComparer.Ordinal));
+
+    /// <summary>Reported level; zones never reported are green (risk.zone is published on change only).</summary>
+    public TarpLevel LevelOf(string zone) => RiskLevels.TryGetValue(zone, out var level) ? level : TarpLevel.Green;
+}
+
+/// <summary>Something the envelope publishes: a subject and its payload.</summary>
+public sealed record EnvelopeOutput(string Subject, object Payload);
+
+/// <summary>
+/// The safety envelope: agents propose fleet commands, the envelope decides. Fixed rules, no LLM,
+/// not an agent, restrict-only. E1-E3 apply to the nodes a truck would enter (its route without the
+/// start), so a truck may always drive out of a zone that turned dangerous around it.
+/// <list type="bullet">
+/// <item>E1: no route through a locked zone (every truck).</item>
+/// <item>E2: no autonomous truck into a zone at orange or above.</item>
+/// <item>E3: no autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits section-5-ramp).</item>
+/// <item>E4: fail-safe: reject when the data to judge the command is missing or inconsistent: unknown truck,
+/// route not starting at the truck's current node, unknown node or missing road, or no risk assessment received yet.</item>
+/// <item>E5: the envelope never issues its own driving commands. It publishes <c>envelope.verdict</c> and, on
+/// approval only, the proposed command unchanged on <c>fleet.cmd.approved</c>.</item>
+/// </list>
+/// </summary>
+public static class EnvelopeRules
+{
+    public const string E1 = "E1";
+    public const string E2 = "E2";
+    public const string E3 = "E3";
+    public const string E4 = "E4";
+
+    public static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Apply(EnvelopeState state, BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(evt);
+
+        switch (evt.Subject)
+        {
+            case Subjects.ZoneLock:
+                var zoneLock = evt.Read<ZoneLock>();
+                return (state with { LockedZones = zoneLock.Locked ? state.LockedZones.Add(zoneLock.Zone) : state.LockedZones.Remove(zoneLock.Zone) }, []);
+
+            case Subjects.RiskZone:
+                var risk = evt.Read<RiskZone>();
+                return (state with { RiskLevels = state.RiskLevels.SetItem(risk.Zone, risk.Level), RiskFeedSeen = true }, []);
+
+            case Subjects.FleetState:
+                var truck = evt.Read<FleetState>();
+                return (state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) }, []);
+
+            case Subjects.FleetCommandProposed:
+                var command = evt.Read<FleetCommand>();
+                var violations = Check(state, command);
+                var verdict = new EnvelopeVerdict(command.Id, command.TruckId, violations.Count == 0, violations);
+                IReadOnlyList<EnvelopeOutput> outputs = verdict.Approved
+                    ? [new(Subjects.EnvelopeVerdict, verdict), new(Subjects.FleetCommandApproved, command)]
+                    : [new(Subjects.EnvelopeVerdict, verdict)];
+                return (state, outputs);
+
+            default:
+                return (state, []);
+        }
+    }
+
+    /// <summary>Every rule the command breaks, E4 first; empty means approved.</summary>
+    public static IReadOnlyList<RuleViolation> Check(EnvelopeState state, FleetCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(command);
+
+        // E4: without trustworthy data nothing else can be judged.
+        var missing = new List<RuleViolation>();
+        if (!state.Trucks.TryGetValue(command.TruckId, out var truck))
+        {
+            missing.Add(new(E4, $"no fleet state for truck {command.TruckId}"));
+        }
+        else if (command.Route.Count == 0 || command.Route[0] != truck.Node)
+        {
+            missing.Add(new(E4, $"route starts at {(command.Route.Count == 0 ? "nothing" : command.Route[0])}, but {truck.TruckId} is at {truck.Node}"));
+        }
+
+        if (command.Route.Count < 2 || command.Route.Any(n => !MineLayout.IsNode(n)) || MineLayout.RouteLength(command.Route) is null)
+        {
+            missing.Add(new(E4, $"route {string.Join(" > ", command.Route)} does not follow the road graph"));
+        }
+
+        if (!state.RiskFeedSeen)
+        {
+            missing.Add(new(E4, "no risk assessment received yet"));
+        }
+
+        if (missing.Count > 0)
+        {
+            return missing;
+        }
+
+        var entered = command.Route.Skip(1).Where(MineLayout.IsKnown).Distinct().ToList();
+        var autonomous = truck!.Type == TruckType.Autonomous;
+        var violations = new List<RuleViolation>();
+
+        violations.AddRange(entered.Where(state.LockedZones.Contains).Select(z => new RuleViolation(E1, $"{z} is locked")));
+
+        if (autonomous)
+        {
+            violations.AddRange(entered
+                .Where(z => state.LevelOf(z) >= TarpLevel.Orange)
+                .Select(z => new RuleViolation(E2, $"{z} is at {Level(state.LevelOf(z))}")));
+
+            foreach (var zone in entered)
+            {
+                foreach (var hot in MineLayout.Neighbours(zone).Where(n => state.LevelOf(n) >= TarpLevel.Orange))
+                {
+                    violations.Add(new(E3, $"{zone} is adjacent to {hot} at {Level(state.LevelOf(hot))}"));
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    private static string Level(TarpLevel level) => level.ToString().ToLowerInvariant();
+}
