@@ -27,8 +27,34 @@ public static class BuiltInScenarios
         Start = "T-05:00",
         Crews =
         [
-            new() { Id = "crew-a", Zone = "section-4", Headcount = 6 },
-            new() { Id = "crew-b", Zone = "section-1", Headcount = 4 },
+            new()
+            {
+                Id = "crew-a",
+                Zone = "section-4",
+                Headcount = 6,
+                Members =
+                [
+                    new() { Id = "a-supervisor", Qualification = "supervisor", HoursWorked = 0.5 },
+                    new() { Id = "a-miner-1", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "a-miner-2", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "a-miner-3", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "a-miner-4", Qualification = "miner", HoursWorked = 1.0 },
+                    new() { Id = "a-fitter", Qualification = "fitter", HoursWorked = 2.5 },
+                ],
+            },
+            new()
+            {
+                Id = "crew-b",
+                Zone = "section-1",
+                Headcount = 4,
+                Members =
+                [
+                    new() { Id = "b-supervisor", Qualification = "supervisor", HoursWorked = 0.5 },
+                    new() { Id = "b-miner-1", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "b-miner-2", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "b-electrician", Qualification = "electrician", HoursWorked = 0.5 },
+                ],
+            },
         ],
         Trucks =
         [

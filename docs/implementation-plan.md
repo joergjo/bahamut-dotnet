@@ -35,6 +35,8 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - **Prompts:** each agent's prompt is `src/Bahamut.Agents/Prompts/<agent>.prompt.txt` (embedded). Any text change needs a version bump and a new pinned hash in `RationaleQualityTests.PinnedPromptHashes`.
 - **Tests:** run one test with `dotnet test -- --filter-method "*Name"`; TRX via xUnit's `--report-xunit-trx` (`--report-trx` needs an extra package). The live LLM evaluation is opt-in (`BAHAMUT_LIVE_LLM=1`). Records compare list members by reference; assert fields, not whole records with lists. Verify key rules with a quick mutation check (break the rule, see the intended test fail, restore).
 - **Live checks:** start `Bahamut.Safety.Host`, the agent hosts (`--no-llm`) and the simulator. Use `--no-pause` or the pauses, not `--fast`, when agents must react before the next event (act 3). File-based probe apps (`dotnet run x.cs`) need `#:property PublishAot=false` because reflection-based JSON is off by default there.
+- **Rationale latency live:** `AgentComponent` publishes all outputs of one event only after every rationale for it is written (model call or cache). Live with a model, other components move on meanwhile; with `--no-pause` an uncached run diverges from the kernel (confirmed in increment 7: dispatch heard of orange after `truck-a` passed the ramp, so its proposal hash differed). Pre-generate with the pauses and wait at T+12:00 (README). Two possible fixes: publish rationale-free outputs (e.g. `risk.zone`) first, and let `CrewSimulator` hold an approval until its recommendation arrives.
+- **Crew data:** the scenario's `members:` (id, qualification, hours worked at the scenario start) ride on the initial `crew.position` (`CrewPosition.Members`), so adding them did not shift any event id; `CrewSimulator` keeps them when it moves a crew.
 - **This machine** converts text files to CRLF on checkout (`core.autocrlf`); keep a file's existing line endings when editing. The golden file is LF via `.gitattributes`.
 - **gemma4:26b** needs reasoning off (`think: false`, set by the provider) and is not byte-reproducible across runs on Ollama's MLX runner; stage runs rely on the rationale cache.
 
@@ -159,6 +161,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - **Scope:** Scenario section with people per crew (id, qualification, hours worked so far). Agent `shift-planning` proposes a reassignment after the withdrawal and flags violations (demo rule: at most 10 hours per shift). Recommendation only.
 - **Acceptance:** Tests for the reassignment and exactly one flagged violation in the main scenario.
 - **Notes from earlier increments:** `MaintenanceAgent` assumes shifts of 8 simulated hours starting at T+00:00 (`MaintenanceAgent.ShiftLength`); keep shift boundaries consistent or move the constant to a shared place.
+- **Done:** the shift pattern moved to `ShiftCalendar` (Contracts), used by maintenance and shift planning. Withdrawal = a crew leaving a zone at orange or above; target = nearest open mining section without autonomous trucks in it or heading to it; fatigue = hours at scenario start + time since the crew was first seen, until the next shift change, above 10 h. Main scenario: crew-a stays in section-1 until T+08:00, one violation (the fitter, 10.6 h).
 
 ### 9 · Control and resilience
 
@@ -187,7 +190,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 
 - **Scope:** Open recommendations with TARP level, evidence (linked into the feed), rationale; buttons Approve, Reject, Ask; publishes `human.decision`.
 - **Acceptance:** A decision appears exactly once on the bus; handled recommendations leave the inbox.
-- **Notes from earlier increments:** three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet. Since increment 7 the inbox only has to publish `HumanDecision` (decision 0004): approved risk recommendations already move crews via `CrewSimulator`, live inside the simulator (`LiveWorld`); approvals of fleet recommendations and maintenance windows still do nothing. The scenario's scripted `decision:` step will compete with a live inbox decision; consider a simulator switch to skip scripted decisions.
+- **Notes from earlier increments:** three kinds of items need a person: `risk.recommendation`, `fleet.recommendation` ("Manual dispatch") and `maint.window.proposed` (`MaintenanceWindow`, `HumanDecision`; a brought-forward window `supersedes` the earlier one, which should leave the inbox). Nothing approves maintenance windows yet. Since increment 8 there is a fourth kind: `shift.roster.proposed` (`ShiftRosterProposal`, with flagged `Violations`); approving it does nothing yet either. Since increment 7 the inbox only has to publish `HumanDecision` (decision 0004): approved risk recommendations already move crews via `CrewSimulator`, live inside the simulator (`LiveWorld`); approvals of fleet recommendations and maintenance windows still do nothing. The scenario's scripted `decision:` step will compete with a live inbox decision; consider a simulator switch to skip scripted decisions.
 
 ### 13 · Presenter panel
 
@@ -199,7 +202,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 
 - **Scope:** One start command for NATS, agents, simulator and UI (script or .NET Aspire); a pre-run that fills the rationale cache with gemma4:26b; checklist for rehearsals and the fallback video.
 - **Acceptance:** Cold start to demo-ready in under 2 minutes on the MacBook; the demo runs fully offline.
-- **Notes from earlier increments:** the pre-run must use the same pacing as the show (not `--fast`): with `--fast`, dispatch sees trucks further along, so its proposals (and their input hashes) differ from the show run and the cache misses them. Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Simulator`.
+- **Notes from earlier increments:** the pre-run must use the same pacing as the show (not `--fast`): with `--fast`, dispatch sees trucks further along, so its proposals (and their input hashes) differ from the show run and the cache misses them. Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning`, `Bahamut.Simulator`. The cache for the main scenario has six texts (see README); the pre-run must wait at the T+12:00 pause (working notes, rationale latency) or include the robustness fixes listed there.
 
 ### 15 · Methane scenario
 
@@ -218,7 +221,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - [x] 5 Fleet dispatch agent
 - [x] 6 Maintenance trigger agent
 - [x] 7 Human decision flow
-- [ ] 8 Shift planning agent
+- [x] 8 Shift planning agent
 - [ ] 9 Control and resilience
 - [ ] 10 Blazor scaffold and agent feed
 - [ ] 11 Mine map

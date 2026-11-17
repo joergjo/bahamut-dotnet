@@ -41,6 +41,18 @@ public sealed class CrewDefinition
     public string Id { get; set; } = "";
     public string Zone { get; set; } = "";
     public int Headcount { get; set; }
+
+    /// <summary>Optional: the people in the crew; if given, their number must equal <see cref="Headcount"/>.</summary>
+    public List<MemberDefinition> Members { get; set; } = [];
+}
+
+public sealed class MemberDefinition
+{
+    public string Id { get; set; } = "";
+    public string Qualification { get; set; } = "";
+
+    /// <summary>Hours worked in the current shift at the scenario start.</summary>
+    public double HoursWorked { get; set; }
 }
 
 /// <summary>

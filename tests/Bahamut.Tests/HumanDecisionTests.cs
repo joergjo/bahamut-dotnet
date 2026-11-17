@@ -45,7 +45,9 @@ public class HumanDecisionTests
         Assert.Equal(new HumanDecision(MainRecommendation, DecisionOutcome.Approved, "safety-officer", "Withdraw crew-a as recommended"), decision.Read<HumanDecision>());
 
         var withdrawal = log.Single(e => e.Source == CrewSimulator.ComponentName);
-        Assert.Equal(new CrewPosition("crew-a", MineLayout.MusterZone, 6), withdrawal.Read<CrewPosition>());
+        var moved = withdrawal.Read<CrewPosition>();
+        Assert.Equal(("crew-a", MineLayout.MusterZone, 6), (moved.CrewId, moved.Zone, moved.Headcount));
+        Assert.Equal(6, moved.Members?.Count);   // the people move with their crew
         Assert.Equal(decision.SimTimeMs, withdrawal.SimTimeMs);
         Assert.True(log.ToList().IndexOf(withdrawal) > log.ToList().IndexOf(decision));
     }

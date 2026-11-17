@@ -25,7 +25,7 @@ public static class ScenarioCompiler
         foreach (var crew in scenario.Crews)
         {
             RequireZone(crew.Zone, $"crew '{crew.Id}'");
-            var payload = new CrewPosition(crew.Id, crew.Zone, crew.Headcount);
+            var payload = new CrewPosition(crew.Id, crew.Zone, crew.Headcount, Members(crew));
             lines.Add((start, order++, id => Event(id, Subjects.CrewPosition, start, payload)));
         }
 
@@ -89,6 +89,28 @@ public static class ScenarioCompiler
         }
 
         return items;
+    }
+
+    private static IReadOnlyList<CrewMember>? Members(CrewDefinition crew)
+    {
+        if (crew.Members.Count == 0)
+        {
+            return null;
+        }
+
+        var where = $"crew '{crew.Id}'";
+        if (crew.Members.Count != crew.Headcount)
+        {
+            throw new InvalidOperationException($"{where}: {crew.Members.Count} members listed, but headcount is {crew.Headcount}.");
+        }
+
+        if (crew.Members.Any(m => string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.Qualification) || m.HoursWorked < 0) ||
+            crew.Members.Select(m => m.Id).Distinct().Count() != crew.Members.Count)
+        {
+            throw new InvalidOperationException($"{where}: members need a unique id, a qualification and hours worked of 0 or more.");
+        }
+
+        return [.. crew.Members.Select(m => new CrewMember(m.Id, m.Qualification, m.HoursWorked))];
     }
 
     /// <summary>A truck at its start node, on the shortest fixed route to its loading point (idle if already there).</summary>

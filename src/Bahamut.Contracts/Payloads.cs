@@ -28,7 +28,11 @@ public sealed record SeismicEvent(string NearZone, double Magnitude);
 
 public sealed record VentVibration(string Fan, string Zone, string Trend);
 
-public sealed record CrewPosition(string CrewId, string Zone, int Headcount);
+/// <summary>One person in a crew. <paramref name="HoursWorked"/>: hours worked in the current shift at the scenario start.</summary>
+public sealed record CrewMember(string Id, string Qualification, double HoursWorked);
+
+/// <summary>Where a crew is. <paramref name="Members"/> is set when the scenario lists the people (null otherwise).</summary>
+public sealed record CrewPosition(string CrewId, string Zone, int Headcount, IReadOnlyList<CrewMember>? Members = null);
 
 public enum TruckType
 {
@@ -152,6 +156,28 @@ public enum DecisionOutcome
 /// from the inbox live. Only the simulated world acts on it; agents may only take note.
 /// </summary>
 public sealed record HumanDecision(string RecommendationId, DecisionOutcome Outcome, string Role, string? Comment = null);
+
+/// <summary>One person in a proposed reassignment, with the hours they would have worked by its end.</summary>
+public sealed record RosterAssignment(string PersonId, string Qualification, double HoursWorked, double ProjectedHours, bool FatigueViolation);
+
+/// <summary>
+/// A proposed reassignment of a crew (shift planning; a recommendation for the shift boss).
+/// <paramref name="Violations"/> lists every flagged rule breach, e.g. the fatigue limit.
+/// </summary>
+public sealed record ShiftRosterProposal(
+    string Id,
+    string Agent,
+    string AgentVersion,
+    string CrewId,
+    string FromZone,
+    string ToZone,
+    long UntilSimTimeMs,
+    IReadOnlyList<RosterAssignment> Members,
+    IReadOnlyList<string> Violations,
+    DecisionType DecisionType,
+    IReadOnlyList<string> Evidence,
+    string InputHash,
+    Rationale? Rationale = null);
 
 /// <summary>Presenter and kill-switch commands, e.g. "cloud.disconnect", "kill", "resume".</summary>
 public sealed record ControlCommand(string Action, string? Target = null);

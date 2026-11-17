@@ -48,7 +48,7 @@ public class MaintenanceTests
     [InlineData("T+07:59:59", "T+08:00:00")]
     [InlineData("T+08:00:00", "T+16:00:00")]
     public void Next_shift_change_is_strictly_later(string now, string expected) =>
-        Assert.Equal(SimClock.Parse(expected), MaintenanceAgent.NextShiftChange(SimClock.Parse(now)));
+        Assert.Equal(SimClock.Parse(expected), ShiftCalendar.NextChange(SimClock.Parse(now)));
 
     [Fact]
     public void Steady_vibration_and_repeated_rising_readings_propose_nothing_new()
