@@ -19,11 +19,11 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | Project | Contents |
 | --- | --- |
 | `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
-| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence (no packages) |
+| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet simulator (no packages) |
 | `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache, versioned prompt templates, rationale rubric (no packages) |
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
-| `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses (YamlDotNet) |
+| `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses, and runs the fleet simulator live (YamlDotNet) |
 | `Bahamut.Agents` | Agent decision logic and prompt templates, e.g. `SafetyRiskAgent` (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation (no packages) |
 | `Bahamut.Agents.SafetyRisk` | Host for the Safety Risk agent: NATS, configuration, LLM rationales |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
@@ -106,6 +106,21 @@ Temperature 0 and a fixed seed keep the wording close but not always byte-identi
 
 Package versions live only in `Directory.Packages.props`; `dotnet outdated` should report nothing to update.
 
+## Mine layout and fleet
+
+`MineLayout` holds the zones (`section-1` … `section-4`, `section-5-ramp`), their adjacency for risk, and a fixed road graph that adds the `decline` and the `crusher`:
+
+```text
+crusher ─3000─ decline ─1000─ section-1 ─900─ section-2 ─900─ section-3 ─900─ section-4
+                  │                              │                              │
+                  └──900── section-5-ramp ──700──┘                              │
+                                  └──────────────────600────────────────────────┘
+```
+
+Lengths are metres (demo values). `MineLayout.Routes(from, to)` lists every route that visits no node twice, shortest first. From the decline to section-2 the ramp is shortest (1,600 m), section-1 next (1,900 m); act 3 builds on that.
+
+Scenarios declare trucks under `trucks:` (`id`, `type`: `autonomous` or `manned`, `start` node, `loadingPoint` zone). Each starts at the scenario start on the shortest route to its loading point. The `FleetSimulator` drives trucks at 200 m/min, brings positions up to date whenever an event arrives, and publishes `fleet.state` on every change. It executes only `fleet.cmd.approved` (if the route starts where the truck is, follows the roads, and the truck is not halted) and `fleet.halt` (stops autonomous trucks in the zone). Proposals are never executed.
+
 ## Expected flow in the main scenario
 
 | Simulated time | Event | Exclusion zone controller | Safety Risk for `section-4` |
@@ -115,7 +130,9 @@ Package versions live only in `Directory.Packages.props`; `dotnet outdated` shou
 | T+11:30 | Vibration on fan-4b rising | – | Score 0.55 · yellow |
 | T+12:00 | Seismic event M1.8 near section-4 | **Halt autonomous vehicles in section-4** (≥ M1.5) | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
 
-At the same simulated time, the safety layer acts before any agent (kernel registration order). The section-3 lock is released with the first world event at or after T+00:30, which the main scenario does not reach.
+Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. Without fleet dispatch (increment 5), `truck-a` still enters section-4 at T+17:30 even though it is at orange; the halt at T+12:00 found no truck in the zone.
+
+In the kernel, the simulated world (fleet) comes first, then the safety layer, then agents; at the same simulated time the safety layer acts before any agent. The section-3 lock is released with the first world event at or after T+00:30, which the main scenario does not reach.
 
 Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZoneRules`), not real TARP or mine-standard values.
 

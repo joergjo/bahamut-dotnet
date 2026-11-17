@@ -6,14 +6,15 @@ namespace Bahamut.Tests;
 public class ScenarioCompilerTests
 {
     [Fact]
-    public void Compiles_crews_first_then_steps_in_time_order()
+    public void Compiles_crews_then_trucks_then_steps_in_time_order()
     {
         var items = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
 
-        Assert.Equal(9, items.Count);
-        Assert.Equal(Subjects.CrewPosition, items[0].Event!.Subject);
-        Assert.Equal(SimClock.Parse("T-05:00"), items[0].SimTimeMs);
-        Assert.Equal(Subjects.BlastFired, items[2].Event!.Subject);
+        Assert.Equal(11, items.Count);
+        Assert.Equal(
+            [Subjects.CrewPosition, Subjects.CrewPosition, Subjects.FleetState, Subjects.FleetState, Subjects.BlastFired],
+            items.Take(5).Select(i => i.Event!.Subject));
+        Assert.All(items.Take(4), i => Assert.Equal(SimClock.Parse("T-05:00"), i.SimTimeMs));
         Assert.True(items.Zip(items.Skip(1)).All(p => p.First.SimTimeMs <= p.Second.SimTimeMs));
     }
 
@@ -25,7 +26,7 @@ public class ScenarioCompilerTests
             .Select(i => i.Event!.Id)
             .ToList();
 
-        Assert.Equal(new[] { "sim-0001", "sim-0002", "sim-0003", "sim-0004", "sim-0005", "sim-0006", "sim-0007" }, ids);
+        Assert.Equal(Enumerable.Range(1, 9).Select(n => $"sim-{n:D4}"), ids);
     }
 
     [Fact]

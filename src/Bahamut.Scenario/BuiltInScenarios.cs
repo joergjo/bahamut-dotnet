@@ -1,3 +1,5 @@
+using Bahamut.Contracts;
+
 namespace Bahamut.Scenario;
 
 /// <summary>
@@ -27,6 +29,11 @@ public static class BuiltInScenarios
         [
             new() { Id = "crew-a", Zone = "section-4", Headcount = 6 },
             new() { Id = "crew-b", Zone = "section-1", Headcount = 4 },
+        ],
+        Trucks =
+        [
+            new() { Id = "truck-a", Type = "autonomous", Start = MineLayout.Crusher, LoadingPoint = "section-4" },
+            new() { Id = "truck-b", Type = "manned", Start = MineLayout.Crusher, LoadingPoint = "section-1" },
         ],
         Steps =
         [

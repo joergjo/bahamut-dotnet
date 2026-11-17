@@ -22,12 +22,23 @@ Console.CancelKeyPress += (_, e) =>
 };
 
 await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-simulator", cts.Token);
-var runner = new SimulationRunner(bus, Console.Out, noPause ? null : _ =>
-{
-    Console.Write("     paused - press Enter to continue ");
-    Console.ReadLine();
-    return Task.CompletedTask;
-});
+
+// The fleet sees the script in-process (no race with the bus subscription) and approved
+// commands and halts from the bus.
+var fleet = new LiveFleet(new FleetSimulator(), bus, Console.Out);
+using var listenCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+var listening = fleet.ListenAsync(listenCts.Token);
+
+var runner = new SimulationRunner(
+    bus,
+    Console.Out,
+    noPause ? null : _ =>
+    {
+        Console.Write("     paused - press Enter to continue ");
+        Console.ReadLine();
+        return Task.CompletedTask;
+    },
+    fleet.FeedAsync);
 
 try
 {
@@ -37,4 +48,16 @@ try
 catch (OperationCanceledException)
 {
     Console.WriteLine("Stopped.");
+}
+finally
+{
+    await listenCts.CancelAsync();
+    try
+    {
+        await listening;
+    }
+    catch (OperationCanceledException)
+    {
+        // Listener stops with the scenario.
+    }
 }
