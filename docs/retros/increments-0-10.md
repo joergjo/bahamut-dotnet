@@ -33,12 +33,14 @@ Date: 2026-11-17 · Scope: increments 0, 0b, 1b and 1–10 · Next: increment 11
 
 ## Actions
 
+All actions are tracked in `docs/implementation-plan.md` (increments 10a–10c and 13a, notes in 11 and 12, workflow step 6), because sessions read the plan, not this retrospective.
+
 | # | Action | When |
 | --- | --- | --- |
-| 1 | Fix `FleetState.LoadingPoint` first; give the map its own coordinate layout; show truck positions honestly as "last node passed". | Increment 11 |
-| 2 | Decision record 0007 "Scripted vs. live decisions": a simulator switch that skips scripted `decision:` and `kill` steps. Applies to 12 and 13. | Before increment 12 |
-| 3 | For every inbox approval, state whether it has an effect or is only logged; make it part of increment 12's acceptance. | Increment 12 |
-| 4 | Fix rationale latency (publish rationale-free outputs first) as a small increment instead of relying on presenter pauses. | Before increment 13 |
-| 5 | Slim the plan: move "Done" notes of finished increments into decision records; keep only what open increments need. | Next docs pass |
-| 6 | Tick the plan and update the README in the feature commit, so a pull request needs no follow-up commit. | Every increment |
-| 7 | Hold a short retrospective after increment 13 (before stage operation). | After increment 13 |
+| 1 | Fix `FleetState.LoadingPoint` in its own increment; on the map, show truck positions honestly as "last node passed". | 10a; note in 11 |
+| 2 | Decision record 0007 "Scripted vs. live decisions": a simulator switch that skips scripted `decision:` and `kill` steps. Applies to 12 and 13. | 10c |
+| 3 | For every inbox approval, state whether it has an effect or is only logged; make it part of increment 12's acceptance. | Note in 12 |
+| 4 | Fix rationale latency (publish rationale-free outputs first) as a small increment instead of relying on presenter pauses. | 10b |
+| 5 | Slim the plan: move "Done" notes of finished increments into decision records; keep only what open increments need. | 10c |
+| 6 | Tick the plan and update the README in the feature commit, so a pull request needs no follow-up commit. | Workflow step 6 |
+| 7 | Hold a short retrospective after increment 13 (before stage operation). | 13a |
