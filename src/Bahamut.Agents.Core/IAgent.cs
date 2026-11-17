@@ -37,5 +37,14 @@ public sealed record AgentOutput(
     RationaleRequest? Rationale = null,
     Func<Rationale, object>? AttachRationale = null);
 
-/// <summary>Input for explanation text. <see cref="InputHash"/> keys the cache.</summary>
-public sealed record RationaleRequest(string InputHash, string Prompt, string FallbackText);
+/// <summary>
+/// Input for explanation text. <see cref="InputHash"/> and <see cref="PromptVersion"/> key the cache.
+/// <see cref="Facts"/> lists the values the prompt was filled with, for evaluation and audit.
+/// </summary>
+public sealed record RationaleRequest(string InputHash, string Prompt, string FallbackText, string PromptVersion, string Facts = "")
+{
+    public RationaleRequest(string inputHash, RenderedPrompt prompt, string fallbackText)
+        : this(inputHash, prompt.Text, fallbackText, prompt.PromptVersion, prompt.Facts)
+    {
+    }
+}

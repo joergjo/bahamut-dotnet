@@ -1,0 +1,15 @@
+# Rationale prompt of the Safety Risk agent. Version 1 was the prompt inlined in SafetyRiskAgent.
+# Bump the version whenever anything below the --- line changes; the version is part of the
+# rationale cache key. Placeholders: zone, tarpId, level, score, signals, recommendation.
+name: safety-risk
+version: 2
+---
+Explain to the mine safety officer why these signals, taken together, put {{zone}} at TARP level {{level}}.
+
+Write at most three sentences of plain text. Show how the signals interact and add up, for example how one makes another more dangerous; do not simply list them. You may use general mining-safety knowledge to explain why the signals matter together, but do not add events, measurements, numbers, times, places, people or actions that are not given below. Do not recommend or decide anything: the recommendation below is already made, and a person decides.
+
+Zone: {{zone}}
+TARP: {{tarpId}}, level {{level}}, score {{score}}
+Signals:
+{{signals}}
+Recommendation already made: {{recommendation}}

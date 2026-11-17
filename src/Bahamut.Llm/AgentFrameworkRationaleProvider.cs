@@ -67,6 +67,6 @@ public sealed class AgentFrameworkRationaleProvider : IRationaleProvider
             throw new InvalidOperationException($"Model '{modelTag}' returned an empty rationale.");
         }
 
-        return new Rationale(text, modelTag, Hashing.Sha256(request.Prompt));
+        return new Rationale(text, modelTag, Hashing.Sha256(request.Prompt), request.PromptVersion);
     }
 }

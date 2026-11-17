@@ -31,6 +31,19 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 {
     public const string AgentName = "safety-risk";
 
+    /// <summary>Versioned rationale prompt (Prompts/safety-risk.prompt.txt), loaded once so <see cref="Decide"/> stays free of I/O.</summary>
+    public static PromptTemplate RationalePrompt { get; } =
+        PromptTemplate.FromEmbeddedResource(typeof(SafetyRiskAgent).Assembly, "safety-risk.prompt.txt");
+
+    /// <summary>How each signal of this agent can be named in a rationale; used by <see cref="RationaleRubric"/>.</summary>
+    public static IReadOnlyList<SignalTerms> RationaleSignals { get; } =
+    [
+        new("seismic", ["seismic", "tremor", "quake", "magnitude"]),
+        new("blast", ["blast", "detonation", "explosive"]),
+        new("ventilation", ["ventilation", "vibration", "fan"]),
+        new("people", ["people", "crew", "workers", "miners", "personnel", "persons"]),
+    ];
+
     private static readonly long SeismicWindow = SimClock.Minutes(30);
     private static readonly long VentWindow = SimClock.Minutes(15);
     private static readonly long BlastWindow = SimClock.Minutes(60);
@@ -216,14 +229,19 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         var inputHash = Hashing.Sha256Of(draft);
         draft = draft with { InputHash = inputHash };
 
+        var level = assessment.Level.ToString().ToLowerInvariant();
         var facts = string.Join("; ", assessment.Reasons);
         var fallback = Inv(
-            $"{Capitalise(zone)} is at TARP {assessment.Level.ToString().ToLowerInvariant()} (score {assessment.Score:0.00}) because of: {facts}. No single system would have alarmed on its own; together they indicate elevated risk while people are in the area.");
-        var prompt =
-            "You assist a mine safety officer. Explain in at most three short sentences, in plain English, " +
-            "why the following zone assessment leads to the recommendation. Do not add facts, numbers or actions " +
-            "that are not listed. Do not tell anyone what to decide.\n" +
-            Inv($"Zone: {zone}\nTARP: {tarpId}, level {assessment.Level}\nScore: {assessment.Score:0.00}\nFacts: {facts}\nRecommendation: {action}");
+            $"{Capitalise(zone)} is at TARP {level} (score {assessment.Score:0.00}) because of: {facts}. No single system would have alarmed on its own; together they indicate elevated risk while people are in the area.");
+        var prompt = RationalePrompt.Render(
+        [
+            new("zone", zone),
+            new("tarpId", tarpId),
+            new("level", level),
+            new("score", Inv($"{assessment.Score:0.00}")),
+            new("signals", string.Join('\n', assessment.Reasons.Select(r => "- " + r))),
+            new("recommendation", action),
+        ]);
 
         var final = draft;
         return new AgentOutput(

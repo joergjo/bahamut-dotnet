@@ -12,11 +12,12 @@ public interface IRationaleProvider
 public sealed class TemplateRationaleProvider : IRationaleProvider
 {
     public Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(new Rationale(request.FallbackText, "template", Hashing.Sha256(request.Prompt)));
+        Task.FromResult(new Rationale(request.FallbackText, "template", Hashing.Sha256(request.Prompt), request.PromptVersion));
 }
 
 /// <summary>
-/// Caches rationale text on disk under the input hash. On stage the demo plays from this cache:
+/// Caches rationale text on disk under model tag, prompt version and input hash, so a new
+/// prompt version never serves text written for an older prompt. On stage the demo plays from this cache:
 /// no latency, and a replay shows byte-identical text. If the inner provider fails, the
 /// fallback is used and nothing is cached.
 /// </summary>
@@ -29,7 +30,7 @@ public sealed class CachedRationaleProvider(
 {
     public async Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken)
     {
-        var file = Path.Combine(cacheDirectory, $"{Safe(modelTag)}-{Safe(request.InputHash)}.json");
+        var file = CacheFile(request);
         if (File.Exists(file))
         {
             await using var stream = File.OpenRead(file);
@@ -57,6 +58,10 @@ public sealed class CachedRationaleProvider(
         await File.WriteAllTextAsync(file, JsonSerializer.Serialize(result, BahamutJson.Options), cancellationToken);
         return result;
     }
+
+    /// <summary>Cache file for <paramref name="request"/>: <c>{model}-{promptVersion}-{inputHash}.json</c>.</summary>
+    public string CacheFile(RationaleRequest request) =>
+        Path.Combine(cacheDirectory, $"{Safe(modelTag)}-{Safe(request.PromptVersion)}-{Safe(request.InputHash)}.json");
 
     private static string Safe(string value) =>
         string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '.' ? c : '_'));

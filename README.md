@@ -9,7 +9,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 
 - **Agents are pure functions:** `IAgent<TState>.Decide(state, event) → (state, outputs)`. No system time, no randomness, no I/O.
 - **Simulated clock:** All times are `SimTimeMs` relative to T+0. Real time only sets the simulator's pace.
-- **The LLM explains, it never decides:** After the decision, the host fetches a rationale through a Microsoft Agent Framework agent (stateless, no tools, temperature 0, fixed seed, reasoning off) and caches it under the `InputHash`. Without a model, a deterministic template text is used.
+- **The LLM explains, it never decides:** After the decision, the host fetches a rationale through a Microsoft Agent Framework agent (stateless, no tools, temperature 0, fixed seed, reasoning off) and caches it under model, prompt version and `InputHash`. Without a model, a deterministic template text is used.
 - **Swappable LLM provider:** `ChatClientFactory` in `Bahamut.Llm` is the only code that knows the provider (Ollama today); everything else sees `IChatClient`. See `docs/decisions/0001-agent-framework-for-rationales.md`.
 - **One bus, one audit trail:** Everything runs under `bahamut.>` into the JetStream stream `BAHAMUT`.
 - **Kill switch per agent:** `bahamut.control.killswitch.<agent>` with `{"action":"kill"}` or `"resume"`.
@@ -20,12 +20,12 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | --- | --- |
 | `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
 | `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence (no packages) |
-| `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache (no packages) |
-| `Bahamut.Llm` | `ChatClientFactory` (provider from configuration) and `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp) |
+| `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache, versioned prompt templates, rationale rubric (no packages) |
+| `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses (YamlDotNet) |
 | `Bahamut.Agents.SafetyRisk` | First agent (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient` |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in) |
 
 ## Getting started
 
@@ -66,6 +66,19 @@ LLM settings live in the `Llm` section of `src/Bahamut.Agents.SafetyRisk/appsett
 | Request timeout | `Llm__TimeoutSeconds` | `120` |
 
 If the model is unreachable, times out, or returns an empty or truncated answer, the agent uses the template text and caches nothing.
+
+### Rationale prompts and quality
+
+- **Versioned prompts:** each agent's rationale prompt lives in a template file, e.g. `src/Bahamut.Agents.SafetyRisk/Prompts/safety-risk.prompt.txt` (embedded in the assembly). Its header carries `name` and `version`; bump the version whenever the text changes. A test pins the hash of each released prompt text, so an edit without a version bump fails CI.
+- **Cache key:** `rationale-cache/{model}-{promptVersion}-{inputHash}.json`. A new prompt version never serves text written for an older prompt; regenerate the cache with `--fast` after a bump.
+- **Rubric** (`RationaleRubric`, deterministic): at most three sentences and 90 words; no numbers, times or identifiers that are not in the facts; no safety actions beyond the recommendation; no directive wording ("should", "must"); names at least two signals and links them with an interaction cue.
+- **Evaluation set:** the main scenario's recommendation plus two variants (strong seismic event without blast; all signals at TARP red). In CI, recorded gemma4:26b reference rationales run through the rubric via Agent Framework's `LocalEvaluator`. Against the live model (opt-in):
+
+```bash
+BAHAMUT_LIVE_LLM=1 dotnet test -- --filter-method "*Live_model*" --report-xunit-trx
+```
+
+Temperature 0 and a fixed seed keep the wording close but not always byte-identical across runs (observed with gemma4:26b on Ollama's MLX runner). The rationale cache is what makes stage runs byte-identical, so pre-generate it before a show.
 
 ### Continuous integration
 
