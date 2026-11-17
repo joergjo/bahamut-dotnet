@@ -10,7 +10,7 @@ public class ScenarioLoaderTests
     {
         var path = Path.Combine(AppContext.BaseDirectory, "scenarios", "seismic-after-blast.yaml");
         var fromYaml = ScenarioCompiler.Compile(ScenarioLoader.Load(path));
-        var fromCode = ScenarioCompiler.Compile(TestScenario.SeismicAfterBlast());
+        var fromCode = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
 
         static IEnumerable<string> Render(IReadOnlyList<ScheduledItem> items) =>
             items.Select(i => i.IsPause ? $"pause@{i.SimTimeMs}" : $"{i.Event!.Id}|{i.Event.Subject}|{i.SimTimeMs}|{i.Event.Payload.GetRawText()}");

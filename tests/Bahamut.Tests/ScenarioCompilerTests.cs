@@ -8,7 +8,7 @@ public class ScenarioCompilerTests
     [Fact]
     public void Compiles_crews_first_then_steps_in_time_order()
     {
-        var items = ScenarioCompiler.Compile(TestScenario.SeismicAfterBlast());
+        var items = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
 
         Assert.Equal(9, items.Count);
         Assert.Equal(Subjects.CrewPosition, items[0].Event!.Subject);
@@ -20,7 +20,7 @@ public class ScenarioCompilerTests
     [Fact]
     public void Ids_are_sequential_and_skip_pauses()
     {
-        var ids = ScenarioCompiler.Compile(TestScenario.SeismicAfterBlast())
+        var ids = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast())
             .Where(i => !i.IsPause)
             .Select(i => i.Event!.Id)
             .ToList();
@@ -31,7 +31,7 @@ public class ScenarioCompilerTests
     [Fact]
     public void Same_scenario_compiles_to_identical_events()
     {
-        static string Render() => string.Join("\n", ScenarioCompiler.Compile(TestScenario.SeismicAfterBlast())
+        static string Render() => string.Join("\n", ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast())
             .Where(i => !i.IsPause)
             .Select(i => $"{i.Event!.Id}|{i.Event.Subject}|{i.SimTimeMs}|{i.Event.Payload.GetRawText()}"));
 
@@ -41,7 +41,7 @@ public class ScenarioCompilerTests
     [Fact]
     public void Unknown_zone_is_rejected_with_the_step()
     {
-        var scenario = TestScenario.SeismicAfterBlast();
+        var scenario = BuiltInScenarios.SeismicAfterBlast();
         scenario.Steps[0].Zone = "section-9";
 
         var ex = Assert.Throws<InvalidOperationException>(() => ScenarioCompiler.Compile(scenario));

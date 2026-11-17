@@ -190,7 +190,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 - [x] 0 Baseline and CI
 - [x] 0b Agent Framework for rationales
 - [x] 1b Rationale quality
-- [ ] 1 Deterministic demo kernel
+- [x] 1 Deterministic demo kernel
 - [ ] 2 Exclusion zone controller
 - [ ] 3 Fleet and routes in the simulator
 - [ ] 4 Safety envelope
