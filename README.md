@@ -209,8 +209,8 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
 - **Stale loading point:** after a re-plan, `FleetState.LoadingPoint` still names the original loading point (decision 0003).
-- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation).
-- **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill. A rejected recommendation also suppresses its zone at that level for the rest of the run.
+- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
+- **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation or a maintenance window has no effect yet (decision 0004).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
 - **Live with a model, pacing matters:** an agent publishes an event's outputs only after their rationale is written, so the scripted run only matches the kernel when the presenter waits at T+12:00 or the cache is full (see pre-generating rationales).
