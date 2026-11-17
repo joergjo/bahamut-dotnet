@@ -29,3 +29,9 @@ The demo needs LLM-written explanations for agent recommendations. Today `Ollama
 - Packages: `Microsoft.Agents.AI` (`ChatClientAgent` over any `IChatClient`) and `OllamaSharp` (`OllamaApiClient`, used only in `ChatClientFactory`).
 - Reasoning is switched off per call (`ReasoningEffort.None`, sent to Ollama as `think: false`). With thinking enabled, gemma4:26b at temperature 0 kept generating thinking tokens until the request timed out; without it, the answer arrives in under a second.
 - Output is capped (`MaxOutputTokens`); a truncated, empty or failed answer falls back to the template and is never cached.
+
+## Implementation notes (increment 1b)
+
+- Prompts are versioned templates per agent; the prompt version is part of the cache key and of the `Rationale` payload.
+- Rationale quality is checked by a deterministic rubric run through Agent Framework's `LocalEvaluator` (no model-based judge), on recorded reference texts in CI and against the live model on request.
+- With temperature 0 and seed 42, gemma4:26b on Ollama's MLX runner still varied the wording of later sentences between identical requests (3 distinct texts in 4 runs for two of three cases; all passed the rubric). Byte-identical stage runs therefore rely on the rationale cache, not on the seed.

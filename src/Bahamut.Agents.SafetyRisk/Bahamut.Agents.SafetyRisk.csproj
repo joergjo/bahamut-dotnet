@@ -13,5 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Prompts\*.prompt.txt" />
   </ItemGroup>
 </Project>

@@ -32,6 +32,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | --- | --- | --- | --- | --- |
 | 0 | Baseline and CI | Build and tests pass on the Mac and in GitHub Actions | – | – |
 | 0b | Agent Framework for rationales | Rationales via Agent Framework + Ollama, provider swappable by configuration | 0 | 2–4 |
+| 1b | Rationale quality | Versioned prompts, rationales explain the combination, rubric and evaluation set | 0b | 2–4 |
 | 1 | Deterministic demo kernel | All components in one process, golden-log test | 0 | all |
 | 2 | Exclusion zone controller | Blast locks section-3, vehicles halt | 1 | 1, 2 |
 | 3 | Fleet and routes in the simulator | Trucks on fixed routes, `fleet.state` events | 1 | 3 |
@@ -83,13 +84,13 @@ The plan splits the demo into small increments. Each increment builds, has its o
     - A small evaluation set (the main scenario's recommendation plus two variants) with a rubric: explains the combination, adds no facts, stays within length. Use the Agent Framework evaluation guidance from the installed skill where it fits.
 - **Acceptance:** Changing the prompt version invalidates cached rationales (test); gemma4:26b output for the main scenario meets the rubric; the template fallback still works without a model.
 
+### 1 · Deterministic demo kernel
+
 - **Goal:** One process that runs the scenario and all components synchronously through a FIFO queue. It is the basis for all later tests, independent of NATS.
 - **Depends on:** 0 only; can run in parallel with 0b.
 - **Scope:** `Bahamut.Demo.Kernel` (package-free): registers components (`IAgent<T>` and the safety layer), processes events strictly in order, writes the log. Rationales via `TemplateRationaleProvider`.
 - **Acceptance:** Golden-log test: the full event log of the main scenario is compared against a JSON Lines file under `tests/golden/`; two runs are byte-identical.
 - **Demo evidence:** `dotnet run --project src/Bahamut.Demo.Kernel` prints the complete run as a table.
-
-### 1
 
 ### 2 · Exclusion zone controller
 
@@ -188,7 +189,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 - [x] 0 Baseline and CI
 - [x] 0b Agent Framework for rationales
-- [ ] 1b Rationale quality
+- [x] 1b Rationale quality
 - [ ] 1 Deterministic demo kernel
 - [ ] 2 Exclusion zone controller
 - [ ] 3 Fleet and routes in the simulator

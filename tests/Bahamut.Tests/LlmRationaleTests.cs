@@ -9,7 +9,7 @@ namespace Bahamut.Tests;
 public class LlmRationaleTests
 {
     private static readonly RationaleRequest Request =
-        new("sha256:abc", "Explain why section-4 is at orange.", "Template text for section-4.");
+        new("sha256:abc", "Explain why section-4 is at orange.", "Template text for section-4.", "test/v1");
 
     [Fact]
     public async Task Provider_sends_temperature_zero_seed_and_prompt_and_returns_text_with_model_tag()

@@ -123,7 +123,7 @@ public class SafetyRiskAgentTests
         var dir = Path.Combine(Path.GetTempPath(), "bahamut-cache-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var request = new RationaleRequest("sha256:abc", "prompt", "fallback text");
+            var request = new RationaleRequest("sha256:abc", "prompt", "fallback text", "test/v1");
             var first = new CachedRationaleProvider(dir, "model-x", new FixedRationaleProvider("from model"), new TemplateRationaleProvider());
             var second = new CachedRationaleProvider(dir, "model-x", new FailingRationaleProvider(), new TemplateRationaleProvider());
 

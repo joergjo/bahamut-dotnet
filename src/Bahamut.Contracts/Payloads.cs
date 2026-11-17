@@ -39,7 +39,7 @@ public sealed record RiskZone(string Zone, double Score, TarpLevel Level, IReadO
 public sealed record TarpRef(string Id, TarpLevel Level);
 
 /// <summary>Explanation text. Produced by the LLM (or a template); never influences a decision.</summary>
-public sealed record Rationale(string Text, string Model, string PromptHash);
+public sealed record Rationale(string Text, string Model, string PromptHash, string? PromptVersion = null);
 
 public sealed record RiskRecommendation(
     string Id,
