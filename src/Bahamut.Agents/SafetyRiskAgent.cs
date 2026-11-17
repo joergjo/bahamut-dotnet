@@ -11,20 +11,28 @@ public sealed record ZoneFacts(
     Evidence<string>? VentAnomaly = null,
     Evidence<string>? Blast = null,
     TarpLevel Level = TarpLevel.Green,
-    TarpLevel RecommendedAt = TarpLevel.Green);
+    TarpLevel RecommendedAt = TarpLevel.Green,
+    TarpLevel RejectedAt = TarpLevel.Green);
 
 public sealed record Evidence<T>(T Value, string EventId, long SimTimeMs);
 
 public sealed record CrewFact(string Zone, int Headcount, string EventId);
 
+/// <summary>A recommendation the agent has issued, so a person's decision can be matched to zone and level.</summary>
+public sealed record IssuedRecommendation(string Zone, TarpLevel Level);
+
 public sealed record SafetyRiskState(
     ImmutableSortedDictionary<string, ZoneFacts> Zones,
-    ImmutableSortedDictionary<string, CrewFact> Crews);
+    ImmutableSortedDictionary<string, CrewFact> Crews,
+    ImmutableSortedDictionary<string, IssuedRecommendation> Issued);
 
 /// <summary>
 /// Safety Risk Agent (autonomy L2: recommends, a person decides).
 /// Fuses seismic, ventilation, blast and crew data per zone into a score and a TARP level.
 /// All scoring is fixed rules on simulated time. The LLM only explains the result.
+/// A recommendation is issued once per zone and level; after a person rejects it, the agent does not
+/// recommend again for that zone at that level or below (even if the level drops and rises again),
+/// only on escalation.
 /// </summary>
 /// <remarks>Weights and thresholds are demo values, not taken from any real TARP.</remarks>
 public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
@@ -50,7 +58,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 
     public string Name => AgentName;
 
-    public string Version => "0.1.0";
+    public string Version => "0.2.0";
 
     public IReadOnlyList<string> Subscriptions { get; } =
     [
@@ -58,15 +66,23 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         Subjects.SensorVentVibration,
         Subjects.BlastFired,
         Subjects.CrewPosition,
+        Subjects.HumanDecision,
     ];
 
     public SafetyRiskState InitialState { get; } = new(
         MineLayout.Zones.ToImmutableSortedDictionary(z => z, _ => new ZoneFacts(), StringComparer.Ordinal),
-        ImmutableSortedDictionary.Create<string, CrewFact>(StringComparer.Ordinal));
+        ImmutableSortedDictionary.Create<string, CrewFact>(StringComparer.Ordinal),
+        ImmutableSortedDictionary.Create<string, IssuedRecommendation>(StringComparer.Ordinal));
 
     public AgentStep<SafetyRiskState> Decide(SafetyRiskState state, BusEvent evt)
     {
+        if (evt.Subject == Subjects.HumanDecision)
+        {
+            return AgentStep<SafetyRiskState>.Unchanged(TakeNote(state, evt.Read<HumanDecision>()));
+        }
+
         var (updated, touched) = Absorb(state, evt);
+        var issued = updated.Issued;
         var outputs = new List<AgentOutput>();
         var zones = updated.Zones;
 
@@ -84,9 +100,11 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
             }
 
             var headcount = Headcount(updated, zone);
-            if (assessment.Level >= TarpLevel.Orange && assessment.Level > facts.RecommendedAt && headcount > 0)
+            if (assessment.Level >= TarpLevel.Orange && assessment.Level > facts.RecommendedAt && assessment.Level > facts.RejectedAt && headcount > 0)
             {
-                outputs.Add(Recommend(zone, assessment, headcount, updated, evt));
+                var (output, id) = Recommend(zone, assessment, headcount, updated, evt);
+                outputs.Add(output);
+                issued = issued.SetItem(id, new IssuedRecommendation(zone, assessment.Level));
                 facts = facts with { RecommendedAt = assessment.Level };
             }
             else if (assessment.Level < TarpLevel.Orange)
@@ -97,7 +115,20 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
             zones = zones.SetItem(zone, facts);
         }
 
-        return new AgentStep<SafetyRiskState>(updated with { Zones = zones }, outputs);
+        return new AgentStep<SafetyRiskState>(updated with { Zones = zones, Issued = issued }, outputs);
+    }
+
+    /// <summary>A rejection of one of this agent's recommendations suppresses that zone up to that level.</summary>
+    private static SafetyRiskState TakeNote(SafetyRiskState state, HumanDecision decision)
+    {
+        if (decision.Outcome != DecisionOutcome.Rejected || !state.Issued.TryGetValue(decision.RecommendationId, out var issued))
+        {
+            return state;
+        }
+
+        var facts = state.Zones[issued.Zone];
+        var rejectedAt = facts.RejectedAt > issued.Level ? facts.RejectedAt : issued.Level;
+        return state with { Zones = state.Zones.SetItem(issued.Zone, facts with { RejectedAt = rejectedAt }) };
     }
 
     // ---- Fusion ------------------------------------------------------------------------------
@@ -209,7 +240,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 
     // ---- Recommendation ----------------------------------------------------------------------
 
-    private AgentOutput Recommend(string zone, Assessment assessment, int headcount, SafetyRiskState state, BusEvent trigger)
+    private (AgentOutput Output, string Id) Recommend(string zone, Assessment assessment, int headcount, SafetyRiskState state, BusEvent trigger)
     {
         var tarpId = state.Zones[zone].Seismic is not null ? "TARP-SEIS-002" : "TARP-GEN-001";
         var action = assessment.Level == TarpLevel.Red
@@ -244,11 +275,12 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         ]);
 
         var final = draft;
-        return new AgentOutput(
+        var output = new AgentOutput(
             Subjects.RiskRecommendation,
             final,
             new RationaleRequest(inputHash, prompt, fallback),
             rationale => final with { Rationale = rationale });
+        return (output, final.Id);
     }
 
     private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

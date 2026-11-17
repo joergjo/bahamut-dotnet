@@ -47,6 +47,23 @@ public static class ScenarioCompiler
                 continue;
             }
 
+            if (step.Decision is { } decision)
+            {
+                var outcome = decision switch
+                {
+                    "approved" => DecisionOutcome.Approved,
+                    "rejected" => DecisionOutcome.Rejected,
+                    _ => throw new InvalidOperationException($"{where}: decision must be 'approved' or 'rejected', not '{decision}'."),
+                };
+                var payload = new HumanDecision(
+                    step.Recommendation ?? throw Missing("recommendation", where),
+                    outcome,
+                    step.Role ?? "safety-officer",
+                    step.Comment);
+                lines.Add((at, order++, id => Event(id, Subjects.HumanDecision, at, payload)));
+                continue;
+            }
+
             if (step.Action is { } action)
             {
                 var command = new ControlCommand(action, step.Target);
@@ -115,7 +132,7 @@ public static class ScenarioCompiler
                 new VentVibration(step.Fan ?? throw Missing("fan", where), RequireZone(step.Zone, where), step.Trend ?? "rising")),
             "crew.position" => (Subjects.CrewPosition,
                 new CrewPosition(step.Crew ?? throw Missing("crew", where), RequireZone(step.Zone, where), step.Headcount ?? throw Missing("headcount", where))),
-            null => throw new InvalidOperationException($"{where}: needs 'event', 'action' or 'pause'."),
+            null => throw new InvalidOperationException($"{where}: needs 'event', 'action', 'decision' or 'pause'."),
             var other => throw new InvalidOperationException($"{where}: unknown event '{other}'."),
         };
 

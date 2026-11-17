@@ -52,7 +52,7 @@ The Claude cloud workspace cannot reach nuget.org. Locally with Claude Code, jus
 ## Layout
 
 - `src/Bahamut.Contracts` events, subjects, layout, bus abstraction, in-memory bus
-- `src/Bahamut.Scenario` scenario model and compiler, fleet simulator
+- `src/Bahamut.Scenario` scenario model and compiler, fleet and crew simulators
 - `src/Bahamut.Agents.Core` agent contract, host, replay, rationale providers
 - `src/Bahamut.Agents` (from increment 1) decision logic and prompt templates of all agents, package-free
 - `src/Bahamut.Demo.Kernel` (from increment 1) deterministic kernel and golden-log run, package-free

@@ -41,7 +41,7 @@ public static class BuiltInScenarios
             new() { At = "T+11:30", Event = "sensor.vent.vibration", Fan = "fan-4b", Zone = "section-4", Trend = "rising" },
             new() { At = "T+12:00", Event = "sensor.seismic", Near = "section-4", Magnitude = 1.8 },
             new() { At = "T+12:00", Pause = true, Note = "Act 2" },
-            new() { At = "T+15:00", Event = "crew.position", Crew = "crew-a", Zone = "section-1", Headcount = 6 },
+            new() { At = "T+15:00", Decision = "approved", Recommendation = "rec-section-4-orange-sim-0007", Role = "safety-officer", Comment = "Withdraw crew-a as recommended" },
             new() { At = "T+20:00", Action = "cloud.disconnect" },
             new() { At = "T+20:30", Pause = true, Note = "Act 5" },
         ],

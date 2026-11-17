@@ -278,7 +278,7 @@ public class FleetTests
         await using var bus = new InMemoryEventBus();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(10));
-        var fleet = new LiveFleet(new FleetSimulator(), bus, TextWriter.Null);
+        var fleet = new LiveWorld([new FleetSimulator()], bus, TextWriter.Null);
         var listening = fleet.ListenAsync(cts.Token);
         while (bus.SubscriberCount == 0)
         {

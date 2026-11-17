@@ -19,7 +19,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | Project | Contents |
 | --- | --- |
 | `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
-| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet simulator (no packages) |
+| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet and crew simulators (no packages) |
 | `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache, versioned prompt templates, rationale rubric (no packages) |
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
@@ -140,6 +140,19 @@ Agents propose, the envelope decides. It reads `zone.lock`, `risk.zone` and `fle
 
 Zones never reported on `risk.zone` count as green, because Safety Risk publishes on level changes only; E4 makes sure that feed has started. In the kernel the envelope runs after the exclusion zone controller. A single-node route is a stop command: it enters no zone, so only E4 can reject it.
 
+## Human decisions
+
+Recommendations that need a person are `human-decision` items; the person's answer is a `human.decision` event (`recommendationId`, `outcome`: `approved` or `rejected`, `role`, `comment`). In scenarios a `decision:` step stands in for the safety officer:
+
+```yaml
+  - at: "T+15:00"
+    decision: approved
+    recommendation: rec-section-4-orange-sim-0007
+    role: safety-officer
+```
+
+Only the simulated world acts on it: `CrewSimulator` withdraws every crew in the recommendation's zone to the muster zone (section-1, by the decline), or else to the nearest open zone, reachable without entering a locked or orange zone. Nothing moves without an approval. After a rejection, Safety Risk does not recommend again for that zone at that level, only on escalation (decision 0004). Live, the inbox (increment 12) will publish these decisions; until then the simulator plays the scripted one.
+
 ## Maintenance
 
 `MaintenanceAgent` (L3) uses the same signals as Safety Risk differently. Rising vibration on a fan proposes a two-hour window at the next shift change (shifts start every 8 simulated hours from T+00:00). If the fan's zone is at orange or above and nobody is in it, production there is stopped anyway, so the window is brought forward to now, once per fan; the new proposal names the one it replaces (`supersedes`). It re-checks on every vibration, `risk.zone` and `crew.position` event. Windows are `human-decision` proposals on `maint.window.proposed` (maintenance in an orange zone needs clearance for re-entry), with a rationale from `Prompts/maintenance.prompt.txt`.
@@ -163,6 +176,7 @@ Each proposal and recommendation carries evidence (trigger and rejections) and a
 | T+11:30 | Vibration on fan-4b rising | – | Score 0.55 · yellow |
 | T+12:00 | Seismic event M1.8 near section-4 | **Halt autonomous vehicles in section-4** (≥ M1.5) | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
 | T+12:00 | Act 3: fleet dispatch re-plans `truck-a` to section-2 | Envelope **rejects** decline → ramp → section-2 (**E3**), **approves** decline → section-1 → section-2 | – |
+| T+15:00 | Act 4: the safety officer **approves** the withdrawal | – | crew-a moves to section-1 (by `crew-sim`); section-4 stays orange (0.70) |
 | T+11:30 / T+15:00 | Maintenance on fan-4b | – | Window proposed for the next shift change (T+08:00); after crew-a withdraws, section-4 is orange and empty, so the window is **brought forward** to T+15:00 |
 
 Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. At T+12:00 `truck-a` is at the decline, outside section-4, so the halt finds no truck there; fleet dispatch then moves it to section-2 (section-1 has crew-b, section-3 is locked, section-4 is orange). It never enters section-4.
@@ -176,12 +190,13 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
 - **Stale loading point:** after a re-plan, `FleetState.LoadingPoint` still names the original loading point (decision 0003).
-- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt` or returns a truck from manual dispatch yet.
+- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt` or returns a truck from manual dispatch yet. A rejected recommendation also suppresses its zone at that level for the rest of the run.
+- **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation or a maintenance window has no effect yet (decision 0004).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
 
 ## Next steps
 
 1. Shift Planning (fatigue rule)
-2. Human decision flow and control/resilience (kill switch for dispatch, cloud disconnect)
+2. Control and resilience (kill switch for dispatch, cloud disconnect)
 3. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
 4. Methane scenario for follow-up questions

@@ -45,12 +45,13 @@ steps:
     pause: true
     note: "Act 2: Safety Risk fuses the signals and recommends withdrawing crew-a"
 
-  # Act 4 - after the safety officer approves, crew-a withdraws to section-1
+  # Act 4 - the safety officer approves the withdrawal; the simulator moves crew-a to the
+  # muster zone (section-1). Live, this decision comes from the inbox instead.
   - at: "T+15:00"
-    event: crew.position
-    crew: crew-a
-    zone: section-1
-    headcount: 6
+    decision: approved
+    recommendation: rec-section-4-orange-sim-0007
+    role: safety-officer
+    comment: Withdraw crew-a as recommended
 
   # Act 5 - disruption: cloud link drops, then the dispatch kill-switch
   - at: "T+20:00"
