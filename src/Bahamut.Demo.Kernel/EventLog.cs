@@ -69,6 +69,7 @@ public static class EventLog
         Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => $"HALT autonomous vehicles in {h.Zone} ({h.Reason})",
         Subjects.FleetCommandProposed or Subjects.FleetCommandApproved when evt.Read<FleetCommand>() is var c =>
             $"{c.Id}: {c.TruckId} via {string.Join(" > ", c.Route)} (by {c.ProposedBy})",
+        Subjects.FleetRecommendation when evt.Read<FleetRecommendation>() is var r => $"{r.TruckId}: {r.Recommendation} [{Kebab(r.DecisionType)}]",
         Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved
             ? $"{v.CommandId} APPROVED"
             : $"{v.CommandId} REJECTED: {string.Join("; ", v.Violations.Select(x => $"{x.Rule} {x.Detail}"))}",
@@ -79,8 +80,13 @@ public static class EventLog
         _ => evt.Payload.GetRawText(),
     };
 
-    private static Rationale? RationaleOf(BusEvent evt) =>
-        evt.Subject == Subjects.RiskRecommendation ? evt.Read<RiskRecommendation>().Rationale : null;
+    private static Rationale? RationaleOf(BusEvent evt) => evt.Subject switch
+    {
+        Subjects.RiskRecommendation => evt.Read<RiskRecommendation>().Rationale,
+        Subjects.FleetCommandProposed => evt.Read<FleetCommand>().Rationale,
+        Subjects.FleetRecommendation => evt.Read<FleetRecommendation>().Rationale,
+        _ => null,
+    };
 
     private static string ShortSubject(string subject) =>
         subject.StartsWith(Subjects.Prefix + ".", StringComparison.Ordinal) ? subject[(Subjects.Prefix.Length + 1)..] : subject;

@@ -1,0 +1,259 @@
+using System.Collections.Immutable;
+using Bahamut.Agents.Core;
+using Bahamut.Contracts;
+
+namespace Bahamut.Agents.FleetDispatch;
+
+/// <summary>An open re-plan for one truck: the routes still to try and what was rejected so far.</summary>
+public sealed record DispatchPlan(
+    string TruckId,
+    string Destination,
+    string Trigger,
+    ImmutableList<string> Evidence,
+    int Attempt,
+    string CommandId,
+    ImmutableList<IReadOnlyList<string>> RemainingRoutes,
+    ImmutableList<string> Rejections);
+
+public sealed record FleetDispatchState(
+    ImmutableSortedDictionary<string, FleetState> Trucks,
+    ImmutableSortedDictionary<string, (TarpLevel Level, string EventId)> Levels,
+    ImmutableSortedDictionary<string, string> Locks,
+    ImmutableSortedDictionary<string, CrewPosition> Crews,
+    ImmutableSortedDictionary<string, DispatchPlan> Pending,
+    ImmutableSortedSet<string> Manual,
+    int Commands)
+{
+    public TarpLevel LevelOf(string zone) => Levels.TryGetValue(zone, out var l) ? l.Level : TarpLevel.Green;
+
+    public bool IsClosed(string zone) => Locks.ContainsKey(zone) || LevelOf(zone) >= TarpLevel.Orange;
+}
+
+/// <summary>
+/// Fleet Dispatch Agent (autonomy L3: acts within the envelope). When a zone turns orange or above or
+/// gets locked, every autonomous truck whose remaining route enters a closed zone is re-planned:
+/// <list type="number">
+/// <item>Destination: kept if still open, otherwise the nearest loading zone that is not locked, below
+/// orange and free of crews (autonomous trucks do not load where people work).</item>
+/// <item>Routes: the fixed routes to it, shortest first. Dispatch does not judge them; the safety
+/// envelope does. On rejection the next route is proposed.</item>
+/// <item>After <see cref="MaxAttempts"/> rejections (or with no route or destination left) it proposes a
+/// stop where the truck is and recommends manual dispatch; a person decides.</item>
+/// </list>
+/// Deterministic: fixed rules, simulated time, ids from a counter in the state.
+/// </summary>
+public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
+{
+    public const string AgentName = "fleet-dispatch";
+    public const int MaxAttempts = 3;
+    public const string ManualDispatch = "Manual dispatch";
+
+    /// <summary>Versioned rationale prompt (Prompts/fleet-dispatch.prompt.txt), loaded once so <see cref="Decide"/> stays free of I/O.</summary>
+    public static PromptTemplate RationalePrompt { get; } =
+        PromptTemplate.FromEmbeddedResource(typeof(FleetDispatchAgent).Assembly, "fleet-dispatch.prompt.txt");
+
+    public string Name => AgentName;
+
+    public string Version => "0.1.0";
+
+    public IReadOnlyList<string> Subscriptions { get; } =
+    [
+        Subjects.RiskZone,
+        Subjects.ZoneLock,
+        Subjects.FleetState,
+        Subjects.CrewPosition,
+        Subjects.EnvelopeVerdict,
+    ];
+
+    public FleetDispatchState InitialState { get; } = new(
+        ImmutableSortedDictionary.Create<string, FleetState>(StringComparer.Ordinal),
+        ImmutableSortedDictionary.Create<string, (TarpLevel, string)>(StringComparer.Ordinal),
+        ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal),
+        ImmutableSortedDictionary.Create<string, CrewPosition>(StringComparer.Ordinal),
+        ImmutableSortedDictionary.Create<string, DispatchPlan>(StringComparer.Ordinal),
+        ImmutableSortedSet.Create<string>(StringComparer.Ordinal),
+        Commands: 0);
+
+    public AgentStep<FleetDispatchState> Decide(FleetDispatchState state, BusEvent evt)
+    {
+        switch (evt.Subject)
+        {
+            case Subjects.FleetState:
+                var truck = evt.Read<FleetState>();
+                return AgentStep<FleetDispatchState>.Unchanged(state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) });
+
+            case Subjects.CrewPosition:
+                var crew = evt.Read<CrewPosition>();
+                return AgentStep<FleetDispatchState>.Unchanged(state with { Crews = state.Crews.SetItem(crew.CrewId, crew) });
+
+            case Subjects.RiskZone:
+                var risk = evt.Read<RiskZone>();
+                state = state with { Levels = state.Levels.SetItem(risk.Zone, (risk.Level, evt.Id)) };
+                return risk.Level >= TarpLevel.Orange
+                    ? Replan(state, $"{risk.Zone} is at {Level(risk.Level)}", evt.Id)
+                    : AgentStep<FleetDispatchState>.Unchanged(state);
+
+            case Subjects.ZoneLock:
+                var zoneLock = evt.Read<ZoneLock>();
+                state = state with { Locks = zoneLock.Locked ? state.Locks.SetItem(zoneLock.Zone, evt.Id) : state.Locks.Remove(zoneLock.Zone) };
+                return zoneLock.Locked
+                    ? Replan(state, $"{zoneLock.Zone} is locked ({zoneLock.Reason})", evt.Id)
+                    : AgentStep<FleetDispatchState>.Unchanged(state);
+
+            case Subjects.EnvelopeVerdict:
+                return OnVerdict(state, evt.Read<EnvelopeVerdict>(), evt.Id);
+
+            default:
+                return AgentStep<FleetDispatchState>.Unchanged(state);
+        }
+    }
+
+    // ---- Re-planning -----------------------------------------------------------------------------
+
+    /// <summary>Starts a re-plan for every autonomous truck whose remaining route enters a closed zone.</summary>
+    private AgentStep<FleetDispatchState> Replan(FleetDispatchState state, string trigger, string triggerId)
+    {
+        var outputs = new List<AgentOutput>();
+        foreach (var truck in state.Trucks.Values)
+        {
+            if (truck is not { Type: TruckType.Autonomous, Status: TruckStatus.EnRoute } ||
+                state.Pending.ContainsKey(truck.TruckId) ||
+                state.Manual.Contains(truck.TruckId) ||
+                !Remaining(truck).Any(state.IsClosed))
+            {
+                continue;
+            }
+
+            var evidence = ImmutableList.Create(triggerId);
+            var destination = state.IsClosed(truck.Route[^1]) ? NewDestination(state, truck.Node) : truck.Route[^1];
+            var routes = destination is null ? [] : MineLayout.Routes(truck.Node, destination).ToImmutableList();
+            var plan = new DispatchPlan(truck.TruckId, destination ?? "none", trigger, evidence, 0, "", routes, []);
+            (state, var output) = Next(state, plan);
+            outputs.AddRange(output);
+        }
+
+        return new AgentStep<FleetDispatchState>(state, outputs);
+    }
+
+    private AgentStep<FleetDispatchState> OnVerdict(FleetDispatchState state, EnvelopeVerdict verdict, string verdictId)
+    {
+        var plan = state.Pending.Values.FirstOrDefault(p => p.CommandId == verdict.CommandId);
+        if (plan is null)
+        {
+            return AgentStep<FleetDispatchState>.Unchanged(state);
+        }
+
+        if (verdict.Approved)
+        {
+            return AgentStep<FleetDispatchState>.Unchanged(state with { Pending = state.Pending.Remove(plan.TruckId) });
+        }
+
+        var reasons = string.Join("; ", verdict.Violations.Select(v => $"{v.Rule} {v.Detail}"));
+        var rejected = plan with
+        {
+            Evidence = plan.Evidence.Add(verdictId),
+            Rejections = plan.Rejections.Add($"attempt {plan.Attempt} rejected ({reasons})"),
+        };
+        var (next, outputs) = Next(state, rejected);
+        return new AgentStep<FleetDispatchState>(next, outputs);
+    }
+
+    /// <summary>Proposes the next route of the plan, or gives up: stop where the truck is, recommend manual dispatch.</summary>
+    private (FleetDispatchState State, IReadOnlyList<AgentOutput> Outputs) Next(FleetDispatchState state, DispatchPlan plan)
+    {
+        var truck = state.Trucks[plan.TruckId];
+        var number = state.Commands + 1;
+        var commandId = $"{AgentName}-cmd-{number:D4}";
+        state = state with { Commands = number };
+
+        if (plan.Attempt < MaxAttempts && plan.RemainingRoutes.Count > 0)
+        {
+            var route = plan.RemainingRoutes[0];
+            var attempt = plan.Attempt + 1;
+            var step = $"propose route {Path(route)} to {plan.Destination} (attempt {attempt} of {MaxAttempts})";
+            var reason = $"{plan.Trigger}; new route to {plan.Destination}, attempt {attempt} of {MaxAttempts}";
+            var proposal = Proposal(commandId, truck, route, reason, plan, step);
+            var pending = plan with { Attempt = attempt, CommandId = commandId, RemainingRoutes = plan.RemainingRoutes.RemoveAt(0) };
+            return (state with { Pending = state.Pending.SetItem(plan.TruckId, pending) }, [proposal]);
+        }
+
+        // Give up: stop on the spot (a single-node route) and hand the truck to a person.
+        var stopStep = $"stop {truck.TruckId} at {truck.Node} and recommend manual dispatch";
+        var stop = Proposal(commandId, truck, [truck.Node], $"{plan.Trigger}; no approved route, stop and hand over to manual dispatch", plan, stopStep);
+        var recommendation = Recommend(truck, plan, stopStep);
+        state = state with { Pending = state.Pending.Remove(plan.TruckId), Manual = state.Manual.Add(plan.TruckId) };
+        return (state, [stop, recommendation]);
+    }
+
+    private AgentOutput Proposal(string commandId, FleetState truck, IReadOnlyList<string> route, string reason, DispatchPlan plan, string step)
+    {
+        var draft = new FleetCommand(commandId, truck.TruckId, route, AgentName, reason, plan.Evidence);
+        var inputHash = Hashing.Sha256Of(draft);
+        var fallback = Fallback(truck, plan, step);
+        return new AgentOutput(
+            Subjects.FleetCommandProposed,
+            draft,
+            new RationaleRequest(inputHash, Render(truck, plan, step), fallback),
+            rationale => draft with { Rationale = rationale });
+    }
+
+    private AgentOutput Recommend(FleetState truck, DispatchPlan plan, string step)
+    {
+        var draft = new FleetRecommendation(
+            Id: $"rec-{truck.TruckId}-manual-{plan.Evidence[^1]}",
+            Agent: AgentName,
+            AgentVersion: Version,
+            TruckId: truck.TruckId,
+            Recommendation: $"{ManualDispatch} for {truck.TruckId} at {truck.Node}: no route was approved by the safety envelope.",
+            DecisionType: DecisionType.HumanDecision,
+            Evidence: plan.Evidence,
+            InputHash: "");
+        draft = draft with { InputHash = Hashing.Sha256Of(draft) };
+        var final = draft;
+        return new AgentOutput(
+            Subjects.FleetRecommendation,
+            final,
+            new RationaleRequest(final.InputHash, Render(truck, plan, step), Fallback(truck, plan, step)),
+            rationale => final with { Rationale = rationale });
+    }
+
+    private static RenderedPrompt Render(FleetState truck, DispatchPlan plan, string step) =>
+        RationalePrompt.Render(
+        [
+            new("truck", truck.TruckId),
+            new("node", truck.Node),
+            new("trigger", plan.Trigger),
+            new("step", step),
+            new("previous", plan.Rejections.IsEmpty ? "none" : string.Join("; ", plan.Rejections)),
+        ]);
+
+    private static string Fallback(FleetState truck, DispatchPlan plan, string step)
+    {
+        var previous = plan.Rejections.IsEmpty ? "" : $" Earlier: {string.Join("; ", plan.Rejections)}.";
+        return $"{Capitalise(truck.TruckId)} at {truck.Node} is re-planned because {plan.Trigger}. Next step: {step}.{previous} The safety envelope decides whether the route may be driven.";
+    }
+
+    /// <summary>The nearest open loading zone without crews, or null if there is none.</summary>
+    private static string? NewDestination(FleetDispatchState state, string from) =>
+        MineLayout.LoadingZones
+            .Where(z => z != from && !state.IsClosed(z) && !state.Crews.Values.Any(c => c.Zone == z && c.Headcount > 0))
+            .Select(z => (Zone: z, Length: MineLayout.Routes(from, z).Select(r => MineLayout.RouteLength(r)).FirstOrDefault()))
+            .Where(x => x.Length is not null)
+            .OrderBy(x => x.Length)
+            .ThenBy(x => x.Zone, StringComparer.Ordinal)
+            .Select(x => x.Zone)
+            .FirstOrDefault();
+
+    /// <summary>Nodes the truck has yet to enter on its current route.</summary>
+    private static IEnumerable<string> Remaining(FleetState truck)
+    {
+        var at = truck.Route.ToList().IndexOf(truck.Node);
+        return at < 0 ? truck.Route : truck.Route.Skip(at + 1);
+    }
+
+    private static string Path(IReadOnlyList<string> route) => string.Join(" > ", route);
+
+    private static string Level(TarpLevel level) => level.ToString().ToLowerInvariant();
+
+    private static string Capitalise(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+}

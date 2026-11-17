@@ -183,7 +183,6 @@ public class FleetTests
     [Theory]
     [InlineData("truck-a", "decline,section-1")]               // does not start where the truck is
     [InlineData("truck-a", "crusher,section-1")]               // no road between the two
-    [InlineData("truck-a", "crusher")]                         // no movement
     [InlineData("truck-z", "crusher,decline")]                 // unknown truck
     public async Task Invalid_approved_commands_are_ignored(string truckId, string route)
     {
@@ -194,6 +193,19 @@ public class FleetTests
 
         Assert.Empty(outputs);
         Assert.Same(before, fleet.Trucks["truck-a"]);
+    }
+
+    [Fact]
+    public async Task An_approved_stop_command_keeps_the_truck_where_it_is()
+    {
+        var (fleet, ct) = await StartedFleet();
+        await Tick(fleet, "T+11:00", ct);
+
+        var output = Assert.Single(await fleet.HandleAsync(Event(Subjects.FleetCommandApproved, "T+12:00", "safety-envelope", Command("stop-1", "truck-a", [MineLayout.Decline])), ct));
+        var stopped = output.Read<FleetState>();
+        Assert.Equal((MineLayout.Decline, TruckStatus.Idle, "stop-1"), (stopped.Node, stopped.Status, stopped.CommandId));
+        Assert.Empty(stopped.Route);
+        Assert.Equal(MineLayout.Decline, (await Tick(fleet, "T+40:00", ct))["truck-a"].Node);
     }
 
     [Fact]

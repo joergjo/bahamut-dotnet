@@ -1,0 +1,12 @@
+# Rationale prompt of the Fleet Dispatch agent. Bump the version whenever anything below the
+# --- line changes; the version is part of the rationale cache key.
+# Placeholders: truck, node, trigger, step, previous.
+name: fleet-dispatch
+version: 1
+---
+Explain to the mine controller, in at most two sentences of plain text, why fleet dispatch takes the step below for autonomous truck {{truck}}. Use only the facts given; do not add events, numbers, places or actions. The safety envelope, not fleet dispatch, decides whether a route may be driven.
+
+Truck: {{truck}}, now at {{node}}
+Trigger: {{trigger}}
+Step: {{step}}
+Earlier attempts: {{previous}}

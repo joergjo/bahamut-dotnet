@@ -9,9 +9,9 @@ namespace Bahamut.Scenario;
 /// drives them along their routes at <see cref="MineLayout.TruckMetresPerMinute"/>. Positions are
 /// brought up to date whenever an event arrives (no clock ticks), and every change is published as
 /// <c>fleet.state</c>, stamped with the time of that event.
-/// <para>It executes only two things: <c>fleet.cmd.approved</c> (a new route, if valid and the truck
-/// is not halted) and <c>fleet.halt</c> (stop autonomous trucks in the zone). Proposals and anything
-/// else are never executed.</para>
+/// <para>It executes only two things: <c>fleet.cmd.approved</c> (a new route, or a stop when the route
+/// is just the truck's node; only if valid and the truck is not halted) and <c>fleet.halt</c> (stop
+/// autonomous trucks in the zone). Proposals and anything else are never executed.</para>
 /// </summary>
 public sealed class FleetSimulator : IEventComponent
 {
@@ -103,14 +103,17 @@ public sealed class FleetSimulator : IEventComponent
     {
         if (!trucks.TryGetValue(command.TruckId, out var truck) ||
             truck.State.Status == TruckStatus.Halted ||
-            command.Route.Count < 2 ||
+            command.Route.Count == 0 ||
             command.Route[0] != truck.State.Node ||
             MineLayout.RouteLength(command.Route) is null)
         {
             return;
         }
 
-        var next = truck.State with { Status = TruckStatus.EnRoute, Route = [.. command.Route], CommandId = command.Id };
+        // A single-node route is a stop command: the truck stays where it is.
+        var next = command.Route.Count == 1
+            ? truck.State with { Status = TruckStatus.Idle, Route = [], CommandId = command.Id }
+            : truck.State with { Status = TruckStatus.EnRoute, Route = [.. command.Route], CommandId = command.Id };
         trucks = trucks.SetItem(command.TruckId, new Truck(next, now));
         changed.Add(next);
     }
