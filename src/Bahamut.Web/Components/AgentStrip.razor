@@ -1,0 +1,32 @@
+@* One chip per agent: what it did last, whether it is the active one, and its kill switch. *@
+
+<ul class="agent-strip">
+    @foreach (var agent in Agents)
+    {
+        <li @key="agent.Name" class="agent-chip @StateOf(agent)">
+            <span class="agent-name">@agent.Name</span>
+            <span class="agent-state">@StateOf(agent)</span>
+            <span class="agent-detail">
+                @if (agent.LastSimTimeMs is { } last)
+                {
+                    @($"{agent.Outputs} outputs, last at {SimClock.Format(last)}")
+                }
+                else
+                {
+                    @("no output yet")
+                }
+            </span>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<AgentActivity> Agents { get; set; } = [];
+
+    [Parameter]
+    public string? ActiveAgent { get; set; }
+
+    private string StateOf(AgentActivity agent) =>
+        agent.Killed ? "killed" : agent.Name == ActiveAgent ? "active" : agent.Outputs == 0 ? "waiting" : "idle";
+}

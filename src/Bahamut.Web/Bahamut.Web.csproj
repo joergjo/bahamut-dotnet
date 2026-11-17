@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Blazor Server UI (global Interactive Server). Presentation logic lives in Bahamut.Presentation (package-free). -->
+  <PropertyGroup>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Bus.Nats\Bahamut.Bus.Nats.csproj" />
+    <ProjectReference Include="..\Bahamut.Presentation\Bahamut.Presentation.csproj" />
+  </ItemGroup>
+</Project>
