@@ -8,16 +8,21 @@ namespace Bahamut.Llm;
 /// <summary>
 /// Shared setup for agent hosts: configuration (appsettings.json next to the host, overridden by
 /// environment variables such as <c>Llm__Model</c>), the rationale provider chain
-/// (cache, Agent Framework, template fallback) and the run loop. <c>--no-llm</c> uses template text only.
+/// (cache, template now and Agent Framework in the background, decision 0007) and the run loop.
+/// <c>--no-llm</c> uses template text only.
 /// </summary>
 public sealed class AgentHosting : IDisposable
 {
     private readonly IChatClient? chatClient;
+    private readonly BackgroundRationaleProvider? background;
+    private readonly TimeSpan shutdownTimeout;
 
-    private AgentHosting(IRationaleProvider rationale, IChatClient? chatClient, string description)
+    private AgentHosting(IRationaleProvider rationale, IChatClient? chatClient, string description, TimeSpan shutdownTimeout = default)
     {
         Rationale = rationale;
         this.chatClient = chatClient;
+        background = rationale as BackgroundRationaleProvider;
+        this.shutdownTimeout = shutdownTimeout;
         Description = description;
     }
 
@@ -45,16 +50,31 @@ public sealed class AgentHosting : IDisposable
         var llm = LlmOptions.FromConfiguration(configuration);
         var cacheDir = Environment.GetEnvironmentVariable("BAHAMUT_RATIONALE_CACHE") ?? "rationale-cache";
         var chatClient = ChatClientFactory.Create(llm);
-        var rationale = new CachedRationaleProvider(
+        var cache = new CachedRationaleProvider(
             cacheDir,
             llm.Model,
             new AgentFrameworkRationaleProvider(chatClient, llm.Model, llm.Seed),
             template,
             log);
-        return new AgentHosting(rationale, chatClient, $"{llm.Provider} model {llm.Model} at {llm.Endpoint} (seed {llm.Seed}), cache {cacheDir}");
+        var rationale = new BackgroundRationaleProvider(cache, template, log);
+        return new AgentHosting(
+            rationale,
+            chatClient,
+            $"{llm.Provider} model {llm.Model} at {llm.Endpoint} (seed {llm.Seed}), cache {cacheDir}; cache misses publish template text and fill the cache in the background",
+            llm.ShutdownTimeout);
     }
 
-    /// <summary>Runs the agent on the bus until Ctrl+C.</summary>
+    /// <summary>
+    /// Waits up to the configured shutdown timeout (<c>Llm:ShutdownTimeoutSeconds</c>) for model calls
+    /// still filling the cache and returns the cache files that were not written.
+    /// </summary>
+    public Task<IReadOnlyList<string>> DrainAsync() =>
+        background?.DrainAsync(shutdownTimeout) ?? Task.FromResult<IReadOnlyList<string>>([]);
+
+    /// <summary>
+    /// Runs the agent on the bus until Ctrl+C, then waits for pending background rationale calls
+    /// (a second Ctrl+C ends the process at once).
+    /// </summary>
     public static async Task RunAsync<TState>(IAgent<TState> agent, string[] args, Func<CancellationToken, Task<IEventBus>> connect)
     {
         ArgumentNullException.ThrowIfNull(connect);
@@ -64,6 +84,11 @@ public sealed class AgentHosting : IDisposable
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
             e.Cancel = true;
             cts.Cancel();
         };
@@ -77,7 +102,13 @@ public sealed class AgentHosting : IDisposable
         {
             // Ctrl+C
         }
+
+        await hosting.DrainAsync();
     }
 
-    public void Dispose() => chatClient?.Dispose();
+    public void Dispose()
+    {
+        background?.Dispose();
+        chatClient?.Dispose();
+    }
 }

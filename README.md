@@ -9,7 +9,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 
 - **Agents are pure functions:** `IAgent<TState>.Decide(state, event) → (state, outputs)`. No system time, no randomness, no I/O.
 - **Simulated clock:** All times are `SimTimeMs` relative to T+0. Real time only sets the simulator's pace.
-- **The LLM explains, it never decides:** After the decision, the host fetches a rationale through a Microsoft Agent Framework agent (stateless, no tools, temperature 0, fixed seed, reasoning off) and caches it under model, prompt version and `InputHash`. Without a model, a deterministic template text is used.
+- **The LLM explains, it never decides:** After the decision, the host takes the rationale from a cache keyed by model, prompt version and `InputHash`. On a cache miss the agent publishes at once with a deterministic template text, and a Microsoft Agent Framework agent (stateless, no tools, temperature 0, fixed seed, reasoning off) writes the model's text into the cache in the background for the next run (decision 0007). Without a model, the template text is used.
 - **Swappable LLM provider:** `ChatClientFactory` in `Bahamut.Llm` is the only code that knows the provider (Ollama today); everything else sees `IChatClient`. See `docs/decisions/0001-agent-framework-for-rationales.md`.
 - **One bus, one audit trail:** Everything runs under `bahamut.>` into the JetStream stream `BAHAMUT`.
 - **Kill switch per agent:** `bahamut.control.killswitch.<agent>` with `{"action":"kill"}` or `"resume"`. The agent goes silent, the envelope rejects its proposals (E6), and killing fleet dispatch puts autonomous trucks into manual dispatch (see "Control and resilience").
@@ -20,19 +20,19 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | --- | --- |
 | `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
 | `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet and crew simulators, cloud link stub (no packages) |
-| `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache, versioned prompt templates, rationale rubric (no packages) |
+| `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers (cache, template, model in the background), versioned prompt templates, rationale rubric (no packages) |
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses, and runs the fleet simulator live (YamlDotNet) |
 | `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows; `ShiftPlanningAgent` (L2) reassigns withdrawn crews and flags fatigue violations |
 | `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
-| `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM (no packages) |
+| `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM; rationale cache check (no packages) |
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E6, approves or rejects (no packages) |
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
 | `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity) (no packages) |
 | `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed from the bus |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, cache, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
@@ -42,6 +42,7 @@ dotnet test
 
 # Whole scenario in one process, no NATS, no model: prints every event as a table
 dotnet run --project src/Bahamut.Demo.Kernel                  # or: -- --jsonl
+dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache # is every rationale cached for the show?
 
 docker compose up -d          # NATS with JetStream on :4222, monitoring on :8222
 ollama pull gemma4:26b        # optional; without a model: --no-llm
@@ -58,7 +59,7 @@ dotnet run --project src/Bahamut.Agents.ShiftPlanning         # or: -- --no-llm
 # Terminal 4: web UI, then open http://localhost:5080
 dotnet run --project src/Bahamut.Web
 
-# Terminal 5: scenario (press Enter at the pauses; avoid --fast here, dispatch needs the pause at T+12)
+# Terminal 5: scenario (press Enter at the pauses; avoid --fast, it outruns the agents)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 ```
 
@@ -76,14 +77,14 @@ BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"
 
 ### Pre-generating rationales (for the stage)
 
-Start all hosts from the repository root without `--no-llm`, warm the model, and play the scenario **with its pauses**; the texts land in `rationale-cache/` and are then reused with no latency and byte-identical:
+Agents never wait for the model (decision 0007): on a cache miss they publish at once with the template text, and the model writes its text into `rationale-cache/` in the background. The show then plays the model's texts from the cache, with no latency and byte-identical. To fill the cache, start all hosts from the repository root without `--no-llm`, play the scenario once at normal pace (press Enter at the pauses right away; no waiting needed), then check:
 
 ```bash
-curl -s http://localhost:11434/api/generate -d '{"model":"gemma4:26b","prompt":"ok","stream":false,"think":false}' > /dev/null
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
+dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache   # exit code 0: complete, 2: entries missing
 ```
 
-At the "Act 2" pause (T+12:00) wait until Safety Risk has logged `risk.recommendation` and Fleet Dispatch two `fleet.cmd.proposed` before pressing Enter. An agent publishes all outputs for an event only after the model has written their rationale, so without the wait (or with `--no-pause`/`--fast`) the run diverges from the show: dispatch hears of orange only after `truck-a` passed the ramp, and the scripted approval at T+15:00 can arrive before the recommendation, so nobody is withdrawn. Expected result: six files (`safety-risk_v2` ×1, `fleet-dispatch_v1` ×2, `maintenance_v1` ×2, `shift-planning_v1` ×1). Any change to the scenario or a prompt version invalidates cached texts.
+The check runs the kernel to find every rationale the scenario needs (six for the main scenario: `safety-risk/v2` ×1, `fleet-dispatch/v1` ×2, `maintenance/v1` ×2, `shift-planning/v1` ×1) and lists the missing cache files. It reads `BAHAMUT_RATIONALE_CACHE` and `Llm__Model` (or `--cache=dir`, `--model=tag`; defaults `rationale-cache` and `gemma4:26b`). If entries are missing, let the hosts finish (on Ctrl+C a host waits for pending model calls, up to `Llm__ShutdownTimeoutSeconds`, and logs what it could not write) and play once more. Any change to the scenario or a prompt version invalidates cached texts; the check notices that.
 
 Configuration via environment variables: `NATS_URL`, `BAHAMUT_RATIONALE_CACHE`.
 
@@ -96,13 +97,14 @@ LLM settings live in the `Llm` section of `src/Bahamut.Agents.SafetyRisk/appsett
 | Endpoint | `Llm__Endpoint` | `http://localhost:11434/` |
 | Seed | `Llm__Seed` | `42` |
 | Request timeout | `Llm__TimeoutSeconds` | `120` |
+| Wait for pending model calls on shutdown | `Llm__ShutdownTimeoutSeconds` | `120` |
 
-If the model is unreachable, times out, or returns an empty or truncated answer, the agent uses the template text and caches nothing.
+If the model is unreachable, times out, or returns an empty or truncated answer, nothing is cached and the next run shows the template text again.
 
 ### Rationale prompts and quality
 
 - **Versioned prompts:** each agent's rationale prompt lives in a template file, e.g. `src/Bahamut.Agents/Prompts/safety-risk.prompt.txt` (embedded in the assembly). Its header carries `name` and `version`; bump the version whenever the text changes. A test pins the hash of each released prompt text, so an edit without a version bump fails CI.
-- **Cache key:** `rationale-cache/{model}-{promptVersion}-{inputHash}.json`. A new prompt version never serves text written for an older prompt; regenerate the cache with `--fast` after a bump.
+- **Cache key:** `rationale-cache/{model}-{promptVersion}-{inputHash}.json`. A new prompt version never serves text written for an older prompt; after a bump, play the scenario once and run `--check-cache`.
 - **Rubric** (`RationaleRubric`, deterministic): at most three sentences and 90 words; no numbers, times or identifiers that are not in the facts; no safety actions beyond the recommendation; no directive wording ("should", "must"); names at least two signals and links them with an interaction cue.
 - **Evaluation set:** the main scenario's recommendation plus two variants (strong seismic event without blast; all signals at TARP red). In CI, recorded gemma4:26b reference rationales run through the rubric via Agent Framework's `LocalEvaluator`. Against the live model (opt-in):
 
@@ -231,7 +233,7 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation or a maintenance window has no effect yet (decision 0004).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
-- **Live with a model, pacing matters:** an agent publishes an event's outputs only after their rationale is written, so the scripted run only matches the kernel when the presenter waits at T+12:00 or the cache is full (see pre-generating rationales).
+- **First run shows template text:** with an empty cache, every rationale is the template text; the model's text appears from the next run on (decision 0007).
 
 ## Next steps
 

@@ -28,19 +28,17 @@ public sealed class CachedRationaleProvider(
     IRationaleProvider fallback,
     TextWriter? log = null) : IRationaleProvider
 {
+    /// <summary>Model tag in the cache key.</summary>
+    public string ModelTag => modelTag;
+
     public async Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken)
     {
-        var file = CacheFile(request);
-        if (File.Exists(file))
+        if (await TryReadAsync(request, cancellationToken) is { } cached)
         {
-            await using var stream = File.OpenRead(file);
-            var cached = await JsonSerializer.DeserializeAsync<Rationale>(stream, BahamutJson.Options, cancellationToken);
-            if (cached is not null)
-            {
-                return cached;
-            }
+            return cached;
         }
 
+        var file = CacheFile(request);
         Rationale result;
         try
         {
@@ -50,13 +48,34 @@ public sealed class CachedRationaleProvider(
         {
             // Any model failure (unreachable, timeout, unknown model, empty answer) falls back to
             // the template; only a cancellation requested by the caller propagates.
-            log?.WriteLine($"[rationale] {modelTag} unavailable ({ex.GetType().Name}); using template text");
+            log?.WriteLine($"[rationale] {modelTag} unavailable ({ex.GetType().Name}); template text, nothing cached");
             return await fallback.GetAsync(request, cancellationToken);
         }
 
         Directory.CreateDirectory(cacheDirectory);
         await File.WriteAllTextAsync(file, JsonSerializer.Serialize(result, BahamutJson.Options), cancellationToken);
         return result;
+    }
+
+    /// <summary>The cached rationale for <paramref name="request"/>, or null if there is none (or it is unreadable or empty).</summary>
+    public async Task<Rationale?> TryReadAsync(RationaleRequest request, CancellationToken cancellationToken)
+    {
+        var file = CacheFile(request);
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var stream = File.OpenRead(file);
+            var cached = await JsonSerializer.DeserializeAsync<Rationale>(stream, BahamutJson.Options, cancellationToken);
+            return string.IsNullOrWhiteSpace(cached?.Text) ? null : cached;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Cache file for <paramref name="request"/>: <c>{model}-{promptVersion}-{inputHash}.json</c>.</summary>
