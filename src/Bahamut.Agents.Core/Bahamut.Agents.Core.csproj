@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Agent contract, host loop, replay and rationale providers. No external packages. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Contracts\Bahamut.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared event types, subjects and the bus abstraction. No external packages. -->
+</Project>

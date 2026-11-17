@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Scenario model and compiler. Pure, no I/O, no external packages. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Contracts\Bahamut.Contracts.csproj" />
+  </ItemGroup>
+</Project>

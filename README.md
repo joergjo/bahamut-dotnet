@@ -1,0 +1,71 @@
+# Bahamut – Agentic Mine Safety Demo
+
+Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–5).
+.NET 10, NATS JetStream as the bus, a local LLM (gemma4:26b via Ollama) used only for rationale text.
+
+## Guiding principles in the code
+
+- **Agents are pure functions:** `IAgent<TState>.Decide(state, event) → (state, outputs)`. No system time, no randomness, no I/O.
+- **Simulated clock:** All times are `SimTimeMs` relative to T+0. Real time only sets the simulator's pace.
+- **The LLM explains, it never decides:** After the decision, the host fetches a rationale (temperature 0, fixed seed) and caches it under the `InputHash`. Without a model, a deterministic template text is used.
+- **One bus, one audit trail:** Everything runs under `bahamut.>` into the JetStream stream `BAHAMUT`.
+- **Kill switch per agent:** `bahamut.control.killswitch.<agent>` with `{"action":"kill"}` or `"resume"`.
+
+## Projects
+
+| Project | Contents |
+| --- | --- |
+| `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
+| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence (no packages) |
+| `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers with cache (no packages) |
+| `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
+| `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses (YamlDotNet) |
+| `Bahamut.Agents.SafetyRisk` | First agent (L2): fuses seismic, ventilation, blast and crew data → TARP level + recommendation |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch, cache |
+
+## Getting started
+
+```bash
+dotnet build
+dotnet test
+
+docker compose up -d          # NATS with JetStream on :4222, monitoring on :8222
+ollama pull gemma4:26b        # optional; without a model: --no-llm
+
+# Terminal 1: agent
+dotnet run --project src/Bahamut.Agents.SafetyRisk            # or: -- --no-llm
+
+# Terminal 2: scenario (press Enter at the pauses)
+dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
+```
+
+To watch the bus (with the `nats` CLI): `nats sub "bahamut.>"`.
+
+### Pre-generating rationales (for the stage)
+
+Run once with the model and `--fast`; the texts land in `rationale-cache/` and are then reused with no latency and byte-identical:
+
+```bash
+dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --fast
+```
+
+Configuration via environment variables: `NATS_URL`, `OLLAMA_URL`, `BAHAMUT_MODEL`, `BAHAMUT_RATIONALE_CACHE`.
+
+## Expected flow in the main scenario
+
+| Simulated time | Event | Safety Risk for `section-4` |
+| --- | --- | --- |
+| T−05:00 | crew-a (6 people) in section-4 | Score 0.20 · green |
+| T+00:00 | Blast in section-3 (adjacent zone) | Score 0.35 · **yellow** |
+| T+11:30 | Vibration on fan-4b rising | Score 0.55 · yellow |
+| T+12:00 | Seismic event M1.8 near section-4 | Score 0.90 · **orange** → recommendation: withdraw the crew (decision rests with a person) |
+
+Weights and thresholds are demo values (`SafetyRiskAgent.Assess`), not real TARP values.
+
+## Next steps
+
+1. Exclusion Zone Controller and Safety Envelope (deterministic, restrict-only)
+2. Fleet Dispatch with fixed routes, including the rejected route via `section-5-ramp` (act 3)
+3. Maintenance (fan-4b) and Shift Planning (fatigue rule)
+4. Blazor Server UI: mine map, agent feed, safety officer inbox, presenter panel
+5. Methane scenario for follow-up questions

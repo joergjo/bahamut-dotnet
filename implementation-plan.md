@@ -1,0 +1,175 @@
+# Bahamut implementation plan
+
+As of: 2026-11-17 · Target: management cut of the demo (acts 2–5, English, about 10 minutes)
+
+The plan splits the demo into small increments. Each increment builds, has its own tests and ends with something that can be shown. The order makes act 3 (agents coordinate, the envelope rejects a proposal) work early and leaves the UI for last.
+
+## Workflow per increment
+
+1. Pick the next open increment in the status list and check its dependencies.
+2. Put logic in package-free projects first (`Contracts`, `Scenario`, `Agents.Core`, agent logic). Only hosts, bus and UI depend on packages.
+3. Write tests: unit tests for the logic, and extend the golden-log test from increment 1.
+4. Verify:
+    - With NuGet access: `dotnet build && dotnet test`.
+    - Without NuGet (Claude cloud workspace): build the package-free projects and run the test files through the offline runner (see `CLAUDE.md`). CI on GitHub covers the rest.
+5. Tick the increment in the status list, update `README.md` and its scenario table.
+6. Do not change weights, thresholds or scenario timings without updating the golden log and noting it in the commit message.
+
+### Guardrails for every increment
+
+- Decisions are deterministic only: rules, fixed routes, simulated time. The LLM only writes `Rationale` text.
+- The safety layer (exclusion zone controller, safety envelope) is not an agent, uses no LLM and can only restrict.
+- Evacuation and stop-work remain `DecisionType.HumanDecision`; no code triggers them automatically.
+- New subjects only in `Subjects.cs`, new payloads only in `Payloads.cs`.
+- Everything in English: code, identifiers, output, UI text, tests, commit messages and documentation. `README.md` is the README to maintain; `README.de.md` is maintained by the user.
+
+## Overview
+
+| No. | Increment | Result | Depends on | Act |
+| --- | --- | --- | --- | --- |
+| 0 | Baseline and CI | Build and tests pass on the Mac and in GitHub Actions | – | – |
+| 1 | Deterministic demo kernel | All components in one process, golden-log test | 0 | all |
+| 2 | Exclusion zone controller | Blast locks section-3, vehicles halt | 1 | 1, 2 |
+| 3 | Fleet and routes in the simulator | Trucks on fixed routes, `fleet.state` events | 1 | 3 |
+| 4 | Safety envelope | Checks proposals, rejects or approves | 2, 3 | 3 |
+| 5 | Fleet dispatch agent | Re-plans; first route rejected, second approved | 4 | 3 |
+| 6 | Maintenance trigger agent | Brings forward maintenance on fan-4b | 1 | 3 |
+| 7 | Human decision flow | Approving the recommendation moves crew-a (replaces the script line) | 1 | 4 |
+| 8 | Shift planning agent | Reassigns crew-a, flags a fatigue violation | 7 | 3, 4 |
+| 9 | Control and resilience | Cloud disconnect, dispatch kill switch, fallback to manual | 5 | 5 |
+| 10 | Blazor scaffold and agent feed | Live feed of all bus events in the browser | 1 | all |
+| 11 | Mine map | SVG plan with zone colours, vehicles, crews | 10, 3 | all |
+| 12 | Safety officer inbox | Approve or reject recommendations | 10, 7 | 4 |
+| 13 | Presenter panel | Start scenario, pauses, kill switch, cloud disconnect | 10, 9 | all |
+| 14 | Stage operation | One start command, rationale cache, fallback-video checklist | 13 | – |
+| 15 | Methane scenario | Second script for follow-up questions | 4 | reserve |
+
+## Increments in detail
+
+### 0 · Baseline and CI
+
+- **Goal:** The existing scaffold builds everywhere; Claude can verify results without NuGet access.
+- **Scope:** Git repository on GitHub, workflow `.github/workflows/ci.yml` (`dotnet build`, `dotnet test` on .NET 10), fix any errors from the first build on the Mac.
+- **Acceptance:** CI green; `dotnet run` of the simulator and Safety Risk against local NATS produces the recommendation for section-4.
+- **Note:** With the repo on GitHub, Claude can attach it in later sessions and read CI results.
+
+### 1 · Deterministic demo kernel
+
+- **Goal:** One process that runs the scenario and all components synchronously through a FIFO queue. It is the basis for all later tests, independent of NATS.
+- **Scope:** `Bahamut.Demo.Kernel` (package-free): registers components (`IAgent<T>` and the safety layer), processes events strictly in order, writes the log. Rationales via `TemplateRationaleProvider`.
+- **Acceptance:** Golden-log test: the full event log of the main scenario is compared against a JSON Lines file under `tests/golden/`; two runs are byte-identical.
+- **Demo evidence:** `dotnet run --project src/Bahamut.Demo.Kernel` prints the complete run as a table.
+
+### 2 · Exclusion zone controller
+
+- **Goal:** The deterministic safety layer from acts 1 and 2, explicitly not an agent.
+- **Scope:** Component `Bahamut.Safety.ExclusionZone`. Rules:
+    - X1: `blast.fired` → `zone.lock` for the zone (reason "blast re-entry"), released only after a time window (demo: 30 minutes simulated time).
+    - X2: Seismic magnitude 1.5 or higher → `fleet.halt` for autonomous vehicles in the zone, immediately.
+    - X3: No dependency on agent events; works only on sensor and blast data.
+- **Acceptance:** Tests for X1–X3; in the golden log, lock and halt appear before any agent output at the same simulated time.
+
+### 3 · Fleet and routes in the simulator
+
+- **Goal:** Vehicles that dispatch can re-plan.
+- **Scope:**
+    - Extend `MineLayout` with a fixed route graph (nodes: zones, `decline`, `crusher`; fixed edges).
+    - Scenario section `trucks:` with id, type (`autonomous` or `manned`), start zone, loading point.
+    - The simulator publishes `fleet.state` per truck at start and on every state change; it only executes `fleet.cmd.approved` and `fleet.halt`.
+- **Acceptance:** Compiler tests for `trucks:`; simulator logic ignores unapproved commands (test).
+
+### 4 · Safety envelope
+
+- **Goal:** The central component of act 3: agents propose, the envelope decides.
+- **Scope:** Component `Bahamut.Safety.Envelope`; reads `zone.lock`, `risk.zone`, `crew.position`, `fleet.state` and checks `fleet.cmd.proposed`. Rules:
+    - E1: No route through locked zones.
+    - E2: No autonomous vehicle into a zone at orange or above.
+    - E3: No autonomous route through zones adjacent to a zone at orange or above (demo rule, hits `section-5-ramp`).
+    - E4: Fail-safe: reject when current zone data is missing.
+    - E5: The envelope never issues its own driving commands; it only publishes `envelope.verdict` (with the violated rule) and, on approval, `fleet.cmd.approved`.
+- **Acceptance:** One test per rule; a property test over all routes of the graph: no approval violates E1–E3.
+
+### 5 · Fleet dispatch agent (L3)
+
+- **Goal:** Visible coordination: dispatch reacts to the risk assessment and re-plans within the envelope.
+- **Scope:** Agent `fleet-dispatch`. On `risk.zone` at orange or above, or on `zone.lock`, affected autonomous trucks are re-planned. Route choice: shortest fixed route first; on an `envelope.verdict` rejection, the next route. Rationale text for re-plans.
+- **Acceptance:** The golden log shows in act 3: proposal via `section-5-ramp` → rejection (E3) → second proposal → approval. At most three attempts, then the truck halts and dispatch recommends "manual dispatch".
+
+### 6 · Maintenance trigger agent (L3)
+
+- **Goal:** A second agent that uses the same situation differently.
+- **Scope:** Agent `maintenance`. Rule: rising vibration on a fan → propose a maintenance window; if the zone is at orange or above and empty, bring the window forward to now. Output `maint.window.proposed` with rationale.
+- **Acceptance:** Tests for the normal and the brought-forward window; the golden log contains the proposal after crew-a has withdrawn.
+
+### 7 · Human decision flow
+
+- **Goal:** Act 4 becomes real: the safety officer's approval triggers the withdrawal.
+- **Scope:** Payload `HumanDecision` (recommendation id, `approved` or `rejected`, role, comment). The simulator responds to approved withdrawal recommendations with `crew.position`. In the scenario, a `decision:` step replaces the current script line so kernel runs stay deterministic; live, the decision comes from the inbox (increment 12).
+- **Acceptance:** Test: no withdrawal without approval; a rejected recommendation is logged and Safety Risk does not recommend again at the same level.
+
+### 8 · Shift planning agent (L2)
+
+- **Goal:** The conflict from act 3: re-planning runs into a fatigue rule.
+- **Scope:** Scenario section with people per crew (id, qualification, hours worked so far). Agent `shift-planning` proposes a reassignment after the withdrawal and flags violations (demo rule: at most 10 hours per shift). Recommendation only.
+- **Acceptance:** Tests for the reassignment and exactly one flagged violation in the main scenario.
+
+### 9 · Control and resilience
+
+- **Goal:** Act 5: failures do not change safety.
+- **Scope:**
+    - `cloud.disconnect` and `cloud.reconnect`: a "cloud sync" stub that only reports its status; no agent depends on it.
+    - Kill switch for `fleet-dispatch`: the envelope discards this agent's open proposals; trucks stay halted, status "manual dispatch".
+    - Kill switch as a scenario step (`action: kill`, `target: fleet-dispatch`) so the kernel replays it deterministically.
+- **Acceptance:** Test: after the kill switch, no more approvals for dispatch proposals; exclusion zone and envelope work unchanged.
+
+### 10 · Blazor scaffold and agent feed
+
+- **Goal:** First visible interface.
+- **Scope:** Project `Bahamut.Web` (Blazor Server); a background service subscribes to `bahamut.>` and fans events out to the pages. Feed: time, source, subject, short text, expandable rationale; filter for sensor noise; active agent highlighted.
+- **Acceptance:** The feed shows the complete scenario run live; presentation logic (short texts, filters) as package-free classes with tests.
+
+### 11 · Mine map
+
+- **Scope:** Static SVG of the route graph; zones in TARP colours, locked zones hatched, trucks (autonomous and manned distinguishable), crews with headcount; rejected route briefly shown in red. Bahamut logo in the header.
+- **Acceptance:** Map state model (package-free) with tests driven by the golden log; manual visual check at 1920×1080.
+
+### 12 · Safety officer inbox
+
+- **Scope:** Open recommendations with TARP level, evidence (linked into the feed), rationale; buttons Approve, Reject, Ask; publishes `human.decision`.
+- **Acceptance:** A decision appears exactly once on the bus; handled recommendations leave the inbox.
+
+### 13 · Presenter panel
+
+- **Scope:** Simulator controllable over the bus (`bahamut.sim.control`: start, continue, speed); panel with scenario start, continue at pauses, cloud disconnect, kill switch per agent, reset.
+- **Acceptance:** A complete run of acts 2–5 using only the panel, no terminal.
+
+### 14 · Stage operation
+
+- **Scope:** One start command for NATS, agents, simulator and UI (script or .NET Aspire); a pre-run that fills the rationale cache with gemma4:26b; checklist for rehearsals and the fallback video.
+- **Acceptance:** Cold start to demo-ready in under 2 minutes on the MacBook; the demo runs fully offline.
+
+### 15 · Methane scenario
+
+- **Scope:** `scenarios/methane-section-2.yaml`, gas payload and rules in Safety Risk and the exclusion zone controller, TARP levels as in the schema from the earlier design work.
+- **Acceptance:** Its own golden log; the main scenario is unchanged.
+
+## Status
+
+- [ ] 0 Baseline and CI
+- [ ] 1 Deterministic demo kernel
+- [ ] 2 Exclusion zone controller
+- [ ] 3 Fleet and routes in the simulator
+- [ ] 4 Safety envelope
+- [ ] 5 Fleet dispatch agent
+- [ ] 6 Maintenance trigger agent
+- [ ] 7 Human decision flow
+- [ ] 8 Shift planning agent
+- [ ] 9 Control and resilience
+- [ ] 10 Blazor scaffold and agent feed
+- [ ] 11 Mine map
+- [ ] 12 Safety officer inbox
+- [ ] 13 Presenter panel
+- [ ] 14 Stage operation
+- [ ] 15 Methane scenario
+
+Done before this plan: contracts, scenario compiler, agent core with rationale cache, NATS bus, simulator, Safety Risk agent, 23 tests.

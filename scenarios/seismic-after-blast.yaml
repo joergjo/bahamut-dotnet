@@ -1,0 +1,48 @@
+# Main demo scenario: seismic event after a blast (acts 0-5 of the storyboard).
+# All values are fictional demo values. Times are simulated (T+mm:ss or T+hh:mm:ss).
+scenario: seismic-after-blast
+seed: 4711
+timeScale: 30          # 1 s real time = 30 s simulated
+start: "T-05:00"
+
+crews:
+  - id: crew-a
+    zone: section-4
+    headcount: 6
+  - id: crew-b
+    zone: section-1
+    headcount: 4
+
+steps:
+  # Act 1 - blast; the deterministic exclusion zone layer locks section-3 (no agent involved)
+  - at: "T+00:00"
+    event: blast.fired
+    zone: section-3
+
+  # Act 2 - signals that would not alarm on their own
+  - at: "T+11:30"
+    event: sensor.vent.vibration
+    fan: fan-4b
+    zone: section-4
+    trend: rising
+  - at: "T+12:00"
+    event: sensor.seismic
+    near: section-4
+    magnitude: 1.8
+  - at: "T+12:00"
+    pause: true
+    note: "Act 2: Safety Risk fuses the signals and recommends withdrawing crew-a"
+
+  # Act 4 - after the safety officer approves, crew-a withdraws to section-1
+  - at: "T+15:00"
+    event: crew.position
+    crew: crew-a
+    zone: section-1
+    headcount: 6
+
+  # Act 5 - disruption: cloud link drops, then the dispatch kill-switch
+  - at: "T+20:00"
+    action: cloud.disconnect
+  - at: "T+20:30"
+    pause: true
+    note: "Act 5: presenter engages the dispatch kill-switch from the control panel"

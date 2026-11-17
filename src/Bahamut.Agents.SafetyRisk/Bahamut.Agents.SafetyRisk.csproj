@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Bahamut.Agents.Core\Bahamut.Agents.Core.csproj" />
+    <ProjectReference Include="..\Bahamut.Bus.Nats\Bahamut.Bus.Nats.csproj" />
+  </ItemGroup>
+</Project>

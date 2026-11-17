@@ -1,0 +1,95 @@
+using Bahamut.Contracts;
+
+namespace Bahamut.Scenario;
+
+/// <summary>A compiled line of the script: either an event to publish or a presenter pause.</summary>
+public sealed record ScheduledItem(long SimTimeMs, BusEvent? Event, string? PauseNote)
+{
+    public bool IsPause => Event is null;
+}
+
+/// <summary>
+/// Turns a scenario into an ordered, fully deterministic list of bus events.
+/// Ids are sequence numbers ("sim-0001"), times are simulated, ordering is stable.
+/// </summary>
+public static class ScenarioCompiler
+{
+    public const string Source = "simulator";
+
+    public static IReadOnlyList<ScheduledItem> Compile(ScenarioDefinition scenario)
+    {
+        var start = SimClock.Parse(scenario.Start);
+        var lines = new List<(long At, int Order, Func<string, ScheduledItem> Build)>();
+        var order = 0;
+
+        foreach (var crew in scenario.Crews)
+        {
+            RequireZone(crew.Zone, $"crew '{crew.Id}'");
+            var payload = new CrewPosition(crew.Id, crew.Zone, crew.Headcount);
+            lines.Add((start, order++, id => Event(id, Subjects.CrewPosition, start, payload)));
+        }
+
+        for (var i = 0; i < scenario.Steps.Count; i++)
+        {
+            var step = scenario.Steps[i];
+            var at = SimClock.Parse(step.At);
+            var where = $"step {i + 1} ({step.At})";
+
+            if (step.Pause)
+            {
+                lines.Add((at, order++, _ => new ScheduledItem(at, null, step.Note ?? "Presenter pause")));
+                continue;
+            }
+
+            if (step.Action is { } action)
+            {
+                var command = new ControlCommand(action, step.Target);
+                lines.Add((at, order++, id => Event(id, Subjects.Control, at, command)));
+                continue;
+            }
+
+            var (subject, eventPayload) = BuildEvent(step, where);
+            lines.Add((at, order++, id => Event(id, subject, at, eventPayload)));
+        }
+
+        var seq = 0;
+        var items = new List<ScheduledItem>(lines.Count);
+        foreach (var line in lines.OrderBy(l => l.At).ThenBy(l => l.Order))
+        {
+            var item = line.Build($"sim-{seq + 1:D4}");
+            if (!item.IsPause)
+            {
+                seq++;
+            }
+
+            items.Add(item);
+        }
+
+        return items;
+    }
+
+    private static (string Subject, object Payload) BuildEvent(ScenarioStep step, string where) =>
+        step.Event switch
+        {
+            "blast.fired" => (Subjects.BlastFired, new BlastFired(RequireZone(step.Zone, where))),
+            "sensor.seismic" => (Subjects.SensorSeismic,
+                new SeismicEvent(RequireZone(step.Near, where), step.Magnitude ?? throw Missing("magnitude", where))),
+            "sensor.vent.vibration" => (Subjects.SensorVentVibration,
+                new VentVibration(step.Fan ?? throw Missing("fan", where), RequireZone(step.Zone, where), step.Trend ?? "rising")),
+            "crew.position" => (Subjects.CrewPosition,
+                new CrewPosition(step.Crew ?? throw Missing("crew", where), RequireZone(step.Zone, where), step.Headcount ?? throw Missing("headcount", where))),
+            null => throw new InvalidOperationException($"{where}: needs 'event', 'action' or 'pause'."),
+            var other => throw new InvalidOperationException($"{where}: unknown event '{other}'."),
+        };
+
+    private static ScheduledItem Event(string id, string subject, long at, object payload) =>
+        new(at, BusEvent.Create(id, subject, at, Source, payload), null);
+
+    private static string RequireZone(string? zone, string where) =>
+        zone is not null && MineLayout.IsKnown(zone)
+            ? zone
+            : throw new InvalidOperationException($"{where}: unknown or missing zone '{zone}'. Known: {string.Join(", ", MineLayout.Zones)}.");
+
+    private static InvalidOperationException Missing(string field, string where) =>
+        new($"{where}: missing '{field}'.");
+}
