@@ -16,5 +16,12 @@ Act 4: the safety officer's approval, not the script, must move crew-a out of se
 ## Consequences
 
 - The main scenario's T+15:00 step is now the safety officer's approval; crew-a's move is published by `crew-sim`, so later evidence ids (e.g. the maintenance window brought forward) refer to `crew-sim-0001`.
-- Approving a `fleet.recommendation` ("Manual dispatch") or a `maint.window.proposed` has no effect yet; the inbox (increment 12) has to decide what those approvals do.
+- Approving a `fleet.recommendation` ("Manual dispatch"), a `maint.window.proposed` or a `shift.roster.proposed` has no effect yet; decision 0008 and increment 12 state this per item.
 - A rejected zone stays suppressed for the rest of the run at that level; a reset (e.g. after green for some time or a new shift) would be a later rule.
+- Live, the scripted `decision:` step and the inbox are reconciled by decision 0008 (`--live-inbox`, gates at the scripted time).
+
+## Implementation notes (increment 8, shift planning)
+
+- The shift pattern lives in `ShiftCalendar` (Contracts): 8-hour shifts from T+00:00, used by maintenance and shift planning.
+- `ShiftPlanningAgent` treats a withdrawal as a crew leaving a zone at orange or above. Target: the nearest open mining section with no autonomous truck in it or heading to it. Fatigue: hours worked at the scenario start (`members:` on the initial `crew.position`) plus the time since the crew was first seen, projected to the next shift change; above 10 hours is flagged.
+- Main scenario: crew-a works in section-1 until T+08:00; exactly one violation (the fitter, 10.6 h). The roster is a `HumanDecision` proposal; approving it does nothing yet.
