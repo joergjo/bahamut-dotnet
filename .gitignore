@@ -484,3 +484,5 @@ rationale-cache/
 
 # Direnv
 .envrc
+# Stage operation: logs, process ids and recordings of scripts/demo.sh
+.demo/

@@ -36,6 +36,14 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 
 ## Getting started
 
+For the stage, one command starts everything (NATS, safety layer, agents, web UI, simulator in panel mode) and checks the rationale cache; see [Stage operation](#stage-operation):
+
+```bash
+scripts/demo.sh start --open   # then run the show from http://localhost:5080/panel; scripts/demo.sh stop ends it
+```
+
+Step by step, for development:
+
 ```bash
 dotnet build
 dotnet test
@@ -81,7 +89,7 @@ BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"
 
 ### Pre-generating rationales (for the stage)
 
-Agents never wait for the model (decision 0007): on a cache miss they publish at once with the template text, and the model writes its text into `rationale-cache/` in the background. The show then plays the model's texts from the cache, with no latency and byte-identical. To fill the cache, start all hosts from the repository root without `--no-llm`, play the scenario once at normal pace (press Enter at the pauses right away; no waiting needed), then check:
+Agents never wait for the model (decision 0007): on a cache miss they publish at once with the template text, and the model writes its text into `rationale-cache/` in the background. The show then plays the model's texts from the cache, with no latency and byte-identical. To fill the cache, `scripts/demo.sh prerun` starts the hosts with the model, plays the scenario once at normal pace, lets the agents finish their model calls and runs the check (about a minute with gemma4:26b). By hand: start all hosts from the repository root without `--no-llm`, play the scenario once at normal pace (press Enter at the pauses right away; no waiting needed), then check:
 
 ```bash
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
@@ -104,6 +112,22 @@ LLM settings live in the `Llm` section of `src/Bahamut.Agents.SafetyRisk/appsett
 | Wait for pending model calls on shutdown | `Llm__ShutdownTimeoutSeconds` | `120` |
 
 If the model is unreachable, times out, or returns an empty or truncated answer, nothing is cached and the next run shows the template text again.
+
+### Stage operation
+
+`scripts/demo.sh` runs the demo on the presenter's Mac with one command (decision 0010; bash, Docker, .NET SDK):
+
+| Command | What it does |
+| --- | --- |
+| `start [--no-build] [--no-llm] [--open]` | Starts NATS (Docker) if needed, builds, checks the rationale cache (warns if incomplete), then the safety host, the four agents, the web UI on :5080 and the simulator with `--live-panel --live-inbox`, each after the previous one is listening. About 8 s from cold. |
+| `prerun` | Fills the rationale cache with the model (needs Ollama with `gemma4:26b`), then runs the check. |
+| `check` | The rationale cache check only. |
+| `status` | Which demo processes run, and whether NATS, the web UI and Ollama answer. |
+| `stop [--nats]` | Stops the processes the script started (agents wait for pending model calls); `--nats` also stops NATS. |
+
+It refuses to start while other `Bahamut.*` processes run or port 5080 is taken (they would share the bus). Logs and process ids are in `.demo/` (not in git). The show runs offline: everything talks to localhost only, and with a complete cache the model is not called.
+
+`node scripts/stage-run.mjs` plays acts 2–5 in headless Chrome the way the presenter does (start, continue after act 3, approve at the inbox gate, disconnect and kill at the act 5 gates) and fails unless every rationale in the feed and inbox is the model's text. With `--record=file.mp4` it records the run as the fallback video (1920×1080, about three minutes, no narration); `--shots=dir` saves screenshots of the pages at acts 2, 4 (inbox), 5 and the end. Rehearsal steps and what to do when something goes wrong: [docs/rehearsal-checklist.md](docs/rehearsal-checklist.md).
 
 ### Rationale prompts and quality
 
@@ -279,6 +303,5 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Stage operation (one start command, rationale cache pre-run with the real model, rehearsal checklist)
-2. Methane scenario for follow-up questions
-3. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks
+1. Methane scenario for follow-up questions
+2. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks

@@ -188,12 +188,12 @@ public class PanelTests
     // ---- Acceptance: a whole live run driven by people ----------------------------------------------
 
     [Fact]
-    public async Task A_live_run_with_the_inbox_and_the_panel_at_the_gates_matches_the_kernel()
+    public async Task Two_live_runs_in_a_row_with_the_inbox_and_the_panel_at_the_gates_match_the_kernel()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var bus = new InMemoryEventBus();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(60));
+        cts.CancelAfter(TimeSpan.FromSeconds(90));
 
         // Safety layer and agents as separate hosts (fresh per run), the simulator in panel mode.
         var hosts = Enumerable.Range(3, 6)
@@ -204,31 +204,52 @@ public class PanelTests
         var directing = director.RunAsync(cts.Token);
         await WaitUntil(() => bus.SubscriberCount == 7, cts.Token);
 
-        var panel = new LiveControl();
-        var inbox = new Inbox();
-        await Send(bus, panel, p => p.Command(SimControl.Start), cts.Token);
+        // One web UI for both runs, as on stage: the second run starts after the first finished, without a reset
+        // (a stale latest time in the panel once moved the second run's world clock forward, increment 14).
+        var web = new WebModels(bus);
+        var first = await PlayAsync(bus, web, cts.Token);
+        var second = await PlayAsync(bus, web, cts.Token);
+        Assert.Equal(2, web.Panel.Snapshot.Run);
+
+        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003", "presenter-panel-0004"]);
+        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0007", "presenter-panel-0008"]);
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
+    }
+
+    /// <summary>One run as on stage: start, continue after act 3, approve at the inbox gate, then the act 5 gates. Returns its events.</summary>
+    private static async Task<IReadOnlyList<BusEvent>> PlayAsync(InMemoryEventBus bus, WebModels web, CancellationToken ct)
+    {
+        var from = bus.Log.Count;
+        await web.SendAsync(p => p.Command(SimControl.Start), ct);
 
         // Act 2 pause at T+12:00: the presenter waits until act 3 has played out, then continues.
-        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, cts.Token);
-        await WaitFor(bus, e => e.Id == "fleet-sim-0003", cts.Token);
-        await Send(bus, panel, p => p.Command(SimControl.Continue), cts.Token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, ct, from);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0003", ct, from);
+        await web.SendAsync(p => p.Command(SimControl.Continue), ct);
 
         // Act 4: the safety officer approves in the inbox at the gate.
-        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Recommendation }, cts.Token);
-        FillInbox(inbox, bus);
-        await bus.PublishAsync(inbox.Decide(Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!, cts.Token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Recommendation }, ct, from);
+        web.CatchUp();
+        await bus.PublishAsync(web.Inbox.Decide(Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!, ct);
 
         // Act 5: the presenter drops the cloud link and kills fleet dispatch at their gates.
-        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: ControlCommand.CloudDisconnect }, cts.Token);
-        await Send(bus, panel, p => p.CloudLink(disconnect: true), cts.Token);
-        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, cts.Token);
-        await Send(bus, panel, p => p.KillSwitch("fleet-dispatch", off: true), cts.Token);
-        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, cts.Token);
-        await WaitFor(bus, e => e.Id == "fleet-sim-0006", cts.Token);
-        await Task.Delay(200, cts.Token); // let late output (if any) arrive
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: ControlCommand.CloudDisconnect }, ct, from);
+        await web.SendAsync(p => p.CloudLink(disconnect: true), ct);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);
+        await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), ct);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct, from);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0006", ct, from);
+        await Task.Delay(200, ct); // let late output (if any) arrive
+        web.CatchUp();
+        return [.. bus.Log.Skip(from)];
+    }
 
+    private static void AssertMatchesTheKernel(IReadOnlyList<BusEvent> run, string[] panelIds)
+    {
         // Every event of the kernel's run, except the three steps people took, is on the bus unchanged.
-        var live = bus.Log.ToDictionary(e => e.Id);
+        var live = run.ToDictionary(e => e.Id);
         foreach (var expected in Golden.Value.Where(e => !PeoplesSteps.Contains(e.Id)))
         {
             Assert.True(live.TryGetValue(expected.Id, out var actual), $"missing {expected.Id}");
@@ -237,16 +258,17 @@ public class PanelTests
 
         // Nothing else happened, apart from the people's events and the simulator's status.
         string[] extraSources = [Presentation.Inbox.Source, LiveControl.Source];
-        var others = bus.Log.Where(e => e.Subject != Subjects.SimStatus && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
+        var others = run.Where(e => e.Subject != Subjects.SimStatus && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
         Assert.Equal(Golden.Value.Select(e => e.Id).Except(PeoplesSteps).Order(StringComparer.Ordinal), others);
         Assert.Equal(
-            [$"inbox-{Recommendation}", "presenter-panel-0003", "presenter-panel-0004"],
-            bus.Log.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl).Select(e => e.Id));
-        Assert.All(bus.Log.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl),
+            [$"inbox-{Recommendation}", .. panelIds],
+            run.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl).Select(e => e.Id));
+        Assert.All(run.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl),
             e => Assert.Equal(Golden.Value.Single(g => ScenarioHandover.KeyOf(g) == ScenarioHandover.KeyOf(e)).SimTimeMs, e.SimTimeMs));
 
-        await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
+        // The panel's commands carry this run's time, never the previous run's end (the world's clock follows them).
+        var start = run.Single(e => e.Subject == Subjects.SimControl && e.Read<SimControl>().Action == SimControl.Start);
+        Assert.All(run.Where(e => e.Subject == Subjects.SimControl && e != start), e => Assert.InRange(e.SimTimeMs, 0, SimClock.Parse("T+12:00")));
     }
 
     // ---- Helpers -------------------------------------------------------------------------------------
@@ -273,13 +295,39 @@ public class PanelTests
         }
     }
 
-    private static async Task<BusEvent> WaitFor(InMemoryEventBus bus, Func<BusEvent, bool> match, CancellationToken ct)
+    /// <summary>The web UI's panel and inbox, fed from the bus in order exactly once, as the web listener does.</summary>
+    private sealed class WebModels(InMemoryEventBus bus)
+    {
+        private int seen;
+
+        public LiveControl Panel { get; } = new();
+
+        public Inbox Inbox { get; } = new();
+
+        public void CatchUp()
+        {
+            var log = bus.Log;
+            for (; seen < log.Count; seen++)
+            {
+                Panel.Add(log[seen]);
+                Inbox.Add(log[seen]);
+            }
+        }
+
+        public async Task SendAsync(Func<LiveControl, BusEvent> command, CancellationToken ct)
+        {
+            CatchUp();
+            await bus.PublishAsync(command(Panel), ct);
+        }
+    }
+
+    private static async Task<BusEvent> WaitFor(InMemoryEventBus bus, Func<BusEvent, bool> match, CancellationToken ct, int from = 0)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         while (true)
         {
-            if (bus.Log.FirstOrDefault(match) is { } found)
+            if (bus.Log.Skip(from).FirstOrDefault(match) is { } found)
             {
                 return found;
             }
