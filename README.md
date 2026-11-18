@@ -279,6 +279,7 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Retrospective of increments 10a–13
-2. Stage operation (one start command, rationale cache pre-run)
+1. Stage polish: no stale values on the stage pages
+2. Stage operation (one start command, rationale cache pre-run with the real model, rehearsal checklist)
 3. Methane scenario for follow-up questions
+4. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks
