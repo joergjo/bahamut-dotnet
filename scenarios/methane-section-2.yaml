@@ -1,0 +1,88 @@
+# Reserve scenario for follow-up questions: methane builds up in section-2 behind a failing fan.
+# All values are fictional demo values (methane TARP: README "Methane scenario").
+# Times are simulated (T+mm:ss or T+hh:mm:ss).
+scenario: methane-section-2
+seed: 4712
+timeScale: 30          # 1 s real time = 30 s simulated
+start: "T-05:00"
+
+crews:
+  - id: crew-c
+    zone: section-2
+    headcount: 3
+    members:
+      - { id: c-supervisor, qualification: supervisor, hoursWorked: 0.5 }
+      - { id: c-miner-1, qualification: miner, hoursWorked: 0.5 }
+      - { id: c-miner-2, qualification: miner, hoursWorked: 0.5 }
+  - id: crew-b
+    zone: section-1
+    headcount: 4
+    members:
+      - { id: b-supervisor, qualification: supervisor, hoursWorked: 0.5 }
+      - { id: b-miner-1, qualification: miner, hoursWorked: 0.5 }
+      - { id: b-miner-2, qualification: miner, hoursWorked: 0.5 }
+      - { id: b-electrician, qualification: electrician, hoursWorked: 0.5 }
+
+# truck-a drives crusher > decline > ramp > section-2 and passes the decline at T+10:00.
+trucks:
+  - id: truck-a
+    type: autonomous
+    start: crusher
+    loadingPoint: section-2
+  - id: truck-b
+    type: manned
+    start: crusher
+    loadingPoint: section-1
+
+steps:
+  # The auxiliary fan of section-2 starts to fail; methane is still low.
+  - at: "T+04:00"
+    event: sensor.vent.vibration
+    fan: fan-2a
+    zone: section-2
+    trend: rising
+  - at: "T+05:00"
+    event: sensor.gas
+    sensor: gas-2
+    zone: section-2
+    gas: methane
+    percent: 0.3
+
+  # Methane at the yellow level: no alarm on its own, but with the failing fan and people present
+  # Safety Risk fuses it to orange and recommends withdrawing crew-c.
+  - at: "T+06:00"
+    event: sensor.gas
+    sensor: gas-2
+    zone: section-2
+    gas: methane
+    percent: 0.6
+  - at: "T+06:00"
+    pause: true
+    note: "Safety Risk recommends withdrawing crew-c before methane reaches the limit"
+
+  # The safety officer approves; crew-c withdraws to the muster zone. Live, the inbox decides.
+  - at: "T+08:00"
+    decision: approved
+    recommendation: rec-section-2-orange-sim-0007
+    role: safety-officer
+    comment: Withdraw crew-c as recommended
+
+  # Methane passes the limit: the exclusion zone controller locks section-2 and halts autonomous
+  # vehicles there on its own (X4); no agent is involved.
+  - at: "T+10:00"
+    event: sensor.gas
+    sensor: gas-2
+    zone: section-2
+    gas: methane
+    percent: 1.3
+  - at: "T+10:00"
+    pause: true
+    note: "Methane over the limit: the safety layer locks section-2 on its own"
+
+  # Ventilation restored: methane drops below the release level and the lock is lifted.
+  - at: "T+14:00"
+    event: sensor.gas
+    sensor: gas-2
+    zone: section-2
+    gas: methane
+    percent: 0.4

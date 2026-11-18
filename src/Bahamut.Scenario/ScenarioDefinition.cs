@@ -72,6 +72,15 @@ public sealed class ScenarioStep
     public double? Magnitude { get; set; }
     public string? Fan { get; set; }
     public string? Trend { get; set; }
+
+    /// <summary>For a <c>sensor.gas</c> step: the detector's id.</summary>
+    public string? Sensor { get; set; }
+
+    /// <summary>For a <c>sensor.gas</c> step: the gas measured (default "methane").</summary>
+    public string? Gas { get; set; }
+
+    /// <summary>For a <c>sensor.gas</c> step: the reading in percent by volume.</summary>
+    public double? Percent { get; set; }
     public string? Crew { get; set; }
     public int? Headcount { get; set; }
     public string? Target { get; set; }

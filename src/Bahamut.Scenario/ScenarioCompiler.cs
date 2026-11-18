@@ -181,6 +181,11 @@ public static class ScenarioCompiler
                 new SeismicEvent(RequireZone(step.Near, where), step.Magnitude ?? throw Missing("magnitude", where))),
             "sensor.vent.vibration" => (Subjects.SensorVentVibration,
                 new VentVibration(step.Fan ?? throw Missing("fan", where), RequireZone(step.Zone, where), step.Trend ?? "rising")),
+            "sensor.gas" => (Subjects.SensorGas, new GasReading(
+                step.Sensor ?? throw Missing("sensor", where),
+                RequireZone(step.Zone, where),
+                step.Gas ?? GasReading.Methane,
+                step.Percent is { } percent and >= 0 ? percent : throw Missing("percent (0 or more)", where))),
             "crew.position" => (Subjects.CrewPosition,
                 new CrewPosition(step.Crew ?? throw Missing("crew", where), RequireZone(step.Zone, where), step.Headcount ?? throw Missing("headcount", where))),
             null => throw new InvalidOperationException($"{where}: needs 'event', 'action', 'decision' or 'pause'."),

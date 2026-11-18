@@ -20,15 +20,19 @@ public class DemoKernelTests
     // ---- Golden log ------------------------------------------------------------------------------
 
     /// <summary>
-    /// The complete event log of the main scenario must match tests/golden/seismic-after-blast.jsonl.
+    /// The complete event log of each built-in scenario must match tests/golden/&lt;scenario&gt;.jsonl.
     /// After an intended change, regenerate with BAHAMUT_UPDATE_GOLDEN=1 dotnet test, review the diff
     /// and mention it in the commit message.
     /// </summary>
-    [Fact]
-    public async Task Main_scenario_matches_the_golden_log()
+    [Theory]
+    [InlineData(BuiltInScenarios.SeismicAfterBlastName)]
+    [InlineData(BuiltInScenarios.MethaneSection2Name)]
+    public async Task Scenario_matches_its_golden_log(string scenario)
     {
-        var actual = EventLog.ToJsonLines(await RunMainScenario());
-        var path = GoldenFile(BuiltInScenarios.SeismicAfterBlastName);
+        var events = await new DemoKernel(DemoComponents.Create())
+            .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.ByName(scenario)), TestContext.Current.CancellationToken);
+        var actual = EventLog.ToJsonLines(events);
+        var path = GoldenFile(scenario);
 
         if (Environment.GetEnvironmentVariable("BAHAMUT_UPDATE_GOLDEN") == "1")
         {

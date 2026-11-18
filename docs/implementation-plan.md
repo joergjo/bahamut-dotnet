@@ -42,6 +42,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
 | 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
 | 0010 | Stage operation: `scripts/demo.sh`, browser-driven stage run, fallback video | 14 |
+| 0011 | Methane scenario: gas payload, methane TARP, rule X4, `--scenario` | 15 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -50,7 +51,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 ### Working notes
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`; a new node or zone needs a position in `MapLayout`.
-- **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
+- **Golden log:** one per built-in scenario (`tests/golden/<scenario>.jsonl`; a new scenario also needs a `BuiltInScenarios` entry and an `InlineData` line in the golden-log and YAML tests, decision 0011). Regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
 - **Prompts:** each agent's prompt is `src/Bahamut.Agents/Prompts/<agent>.prompt.txt` (embedded). Any text change needs a version bump and a new pinned hash in `RationaleQualityTests.PinnedPromptHashes`.
 - **Rationale cache:** `dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache` lists missing entries (exit code 2); it derives the keys from a kernel run, so new rationale-producing outputs need nothing extra (decision 0007).
 - **Tests:** run one test with `dotnet test -- --filter-method "*Name"`; TRX via xUnit's `--report-xunit-trx` (`--report-trx` needs an extra package). The live LLM evaluation is opt-in (`BAHAMUT_LIVE_LLM=1`). Records compare list members by reference; assert fields, not whole records with lists. Verify key rules with a quick mutation check (break the rule, see the intended test fail, restore). Tests with background work must not assume a call is still pending when they look (a fast failure may already be done).
@@ -64,23 +65,17 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–14 | Finished | See "Finished increments" | – | – |
-| 15 | Methane scenario | Second script for follow-up questions | 4 | reserve |
+| 0–15 | Finished | See "Finished increments" | – | – |
 | 16 | Effects and clock ticks | Approvals with an effect, a person's dispatch command, lifting halts, clock ticks | 14 | reserve |
 
 ## Open increments
-
-### 15 · Methane scenario
-
-- **Scope:** `scenarios/methane-section-2.yaml`, gas payload and rules in Safety Risk and the exclusion zone controller, TARP levels as in the schema from the earlier design work.
-- **Acceptance:** Its own golden log; the main scenario is unchanged.
 
 ### 16 · Effects and clock ticks (reserve)
 
 - **Goal:** Close the open debts of both retrospectives (10a–13, action 8) once the show is safe.
 - **Scope (to be cut down when picked up):**
     - Approvals with an effect: fleet recommendation ("Manual dispatch") needs a person's dispatch command (subject and payload, an approved `FleetCommand` not proposed by `fleet-dispatch`, decision 0005); maintenance windows and shift rosters could change the simulated world or stay logged.
-    - Lifting a `fleet.halt` (today permanent, decision 0003).
+    - Lifting a `fleet.halt` (today permanent, decision 0003), for example when a gas lock is released (rule X4, decision 0011).
     - Clock ticks in the live simulator so trucks move and locks release without scripted events (decision 0002); keep them out of the kernel's golden log or change it on purpose.
 - **Acceptance:** to be set with the scope; the inbox's effect table (decision 0008) updated for every item that gains an effect.
 
@@ -110,6 +105,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | 13a | Retrospective of 10a–13 | `docs/retros/increments-10a-13.md`; actions in this plan |
 | 13b | Stage polish | 0006 (implementation notes), README (mine map) |
 | 14 | Stage operation | 0010, README (stage operation), `docs/rehearsal-checklist.md` |
+| 15 | Methane scenario | 0011, README (methane scenario, stage operation) |
 
 ## Status
 
@@ -135,5 +131,5 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 - [x] 13a Retrospective
 - [x] 13b Stage polish
 - [x] 14 Stage operation
-- [ ] 15 Methane scenario
+- [x] 15 Methane scenario
 - [ ] 16 Effects and clock ticks

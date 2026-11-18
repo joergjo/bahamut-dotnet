@@ -30,6 +30,15 @@ public sealed record SeismicEvent(string NearZone, double Magnitude);
 
 public sealed record VentVibration(string Fan, string Zone, string Trend);
 
+/// <summary>
+/// A gas detector's reading in <paramref name="Zone"/>, in percent by volume. Only <see cref="Methane"/>
+/// is evaluated so far (<see cref="MethaneTarp"/>); readings of other gases are logged only.
+/// </summary>
+public sealed record GasReading(string Sensor, string Zone, string Gas, double Percent)
+{
+    public const string Methane = "methane";
+}
+
 /// <summary>One person in a crew. <paramref name="HoursWorked"/>: hours worked in the current shift at the scenario start.</summary>
 public sealed record CrewMember(string Id, string Qualification, double HoursWorked);
 

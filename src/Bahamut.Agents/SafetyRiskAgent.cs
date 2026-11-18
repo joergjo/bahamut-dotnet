@@ -10,6 +10,7 @@ public sealed record ZoneFacts(
     Evidence<double>? Seismic = null,
     Evidence<string>? VentAnomaly = null,
     Evidence<string>? Blast = null,
+    Evidence<double>? Methane = null,
     TarpLevel Level = TarpLevel.Green,
     TarpLevel RecommendedAt = TarpLevel.Green,
     TarpLevel RejectedAt = TarpLevel.Green);
@@ -28,13 +29,17 @@ public sealed record SafetyRiskState(
 
 /// <summary>
 /// Safety Risk Agent (autonomy L2: recommends, a person decides).
-/// Fuses seismic, ventilation, blast and crew data per zone into a score and a TARP level.
+/// Fuses seismic, ventilation, blast, methane and crew data per zone into a score and a TARP level.
 /// All scoring is fixed rules on simulated time. The LLM only explains the result.
 /// A recommendation is issued once per zone and level; after a person rejects it, the agent does not
 /// recommend again for that zone at that level or below (even if the level drops and rises again),
 /// only on escalation.
 /// </summary>
-/// <remarks>Weights and thresholds are demo values, not taken from any real TARP.</remarks>
+/// <remarks>
+/// Weights and thresholds are demo values, not taken from any real TARP. A methane reading counts
+/// with the weight of its own level in <see cref="MethaneTarp"/>, so methane alone reaches at least that
+/// level, and other signals can raise it further.
+/// </remarks>
 public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 {
     public const string AgentName = "safety-risk";
@@ -50,6 +55,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         new("blast", ["blast", "detonation", "explosive"]),
         new("ventilation", ["ventilation", "vibration", "fan"]),
         new("people", ["people", "crew", "workers", "miners", "personnel", "persons"]),
+        new("methane", ["methane", "gas", "firedamp"]),
     ];
 
     private static readonly long SeismicWindow = SimClock.Minutes(30);
@@ -65,6 +71,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         Subjects.SensorSeismic,
         Subjects.SensorVentVibration,
         Subjects.BlastFired,
+        Subjects.SensorGas,
         Subjects.CrewPosition,
         Subjects.HumanDecision,
     ];
@@ -170,6 +177,16 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 
                 break;
 
+            case Subjects.SensorGas:
+                // The latest methane reading of a zone stands until the next one; other gases are not scored.
+                var gas = evt.Read<GasReading>();
+                if (gas.Gas == GasReading.Methane)
+                {
+                    Update(gas.Zone, f => f with { Methane = new(gas.Percent, evt.Id, evt.SimTimeMs) });
+                }
+
+                break;
+
             case Subjects.CrewPosition:
                 var crew = evt.Read<CrewPosition>();
                 if (crews.TryGetValue(crew.CrewId, out var previous))
@@ -222,6 +239,13 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
             reasons.Add($"blast in {blast.Value} at {SimClock.Format(blast.SimTimeMs)}");
         }
 
+        if (facts.Methane is { } m && MethaneTarp.Level(m.Value) is var gasLevel and > TarpLevel.Green)
+        {
+            score += gasLevel switch { TarpLevel.Red => 0.95, TarpLevel.Orange => 0.60, _ => 0.30 };
+            evidence.Add(m.EventId);
+            reasons.Add(Inv($"methane at {m.Value:0.0#}% at {SimClock.Format(m.SimTimeMs)} (methane TARP {Lower(gasLevel)} from {MethaneTarp.Threshold(gasLevel):0.0}%)"));
+        }
+
         var crewHere = state.Crews.Where(c => c.Value.Zone == zone && c.Value.Headcount > 0).ToList();
         if (crewHere.Count > 0)
         {
@@ -242,7 +266,8 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 
     private (AgentOutput Output, string Id) Recommend(string zone, Assessment assessment, int headcount, SafetyRiskState state, BusEvent trigger)
     {
-        var tarpId = state.Zones[zone].Seismic is not null ? "TARP-SEIS-002" : "TARP-GEN-001";
+        var methane = MethaneLevel(state.Zones[zone]);
+        var tarpId = methane > TarpLevel.Green ? MethaneTarp.Id : state.Zones[zone].Seismic is not null ? "TARP-SEIS-002" : "TARP-GEN-001";
         var action = assessment.Level == TarpLevel.Red
             ? $"Evacuate {zone} and adjacent zones now; stop all work until written clearance."
             : $"Withdraw all {headcount} people from {zone}; keep re-entry closed until the area is inspected.";
@@ -260,10 +285,13 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         var inputHash = Hashing.Sha256Of(draft);
         draft = draft with { InputHash = inputHash };
 
-        var level = assessment.Level.ToString().ToLowerInvariant();
+        var level = Lower(assessment.Level);
         var facts = string.Join("; ", assessment.Reasons);
+        var closing = methane >= assessment.Level
+            ? $"Methane alone reaches TARP {level}, and with people in the area there is no margin left."
+            : "No single system would have alarmed on its own; together they indicate elevated risk while people are in the area.";
         var fallback = Inv(
-            $"{Capitalise(zone)} is at TARP {level} (score {assessment.Score:0.00}) because of: {facts}. No single system would have alarmed on its own; together they indicate elevated risk while people are in the area.");
+            $"{Capitalise(zone)} is at TARP {level} (score {assessment.Score:0.00}) because of: {facts}. {closing}");
         var prompt = RationalePrompt.Render(
         [
             new("zone", zone),
@@ -282,6 +310,11 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
             rationale => final with { Rationale = rationale });
         return (output, final.Id);
     }
+
+    /// <summary>The methane TARP level of the zone's latest reading (green without one).</summary>
+    private static TarpLevel MethaneLevel(ZoneFacts facts) => facts.Methane is { } m ? MethaneTarp.Level(m.Value) : TarpLevel.Green;
+
+    private static string Lower(TarpLevel level) => level.ToString().ToLowerInvariant();
 
     private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 

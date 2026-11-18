@@ -24,15 +24,15 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
 | `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses and gates for people's steps (`--live-inbox`, `--live-panel`), reports `sim.status`, runs the simulated world live, and in panel mode stays up and takes start, continue, speed and reset from the panel (YamlDotNet) |
-| `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows; `ShiftPlanningAgent` (L2) reassigns withdrawn crews and flags fatigue violations |
+| `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast, methane and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows; `ShiftPlanningAgent` (L2) reassigns withdrawn crews and flags fatigue violations |
 | `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM; rationale cache check (no packages) |
-| `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
+| `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt, methane ≥ 1.0 % → zone lock and fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E6, approves or rejects (no packages) |
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
 | `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity), the mine map model and layout (`MineMap`, `MapLayout`), the safety officer inbox (`Inbox`), the presenter panel (`LiveControl`) (no packages) |
 | `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed, mine map, safety officer inbox and presenter panel; publishes the inbox's and the panel's events |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, mine map model and layout (driven by the golden log), inbox model, step actors, gates and kernel equivalence of an inbox decision, presenter panel, run reset in hosts, simulator director and a fully live run against the golden log, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, mine map model and layout (driven by the golden log), inbox model, step actors, gates and kernel equivalence of an inbox decision, presenter panel, run reset in hosts, methane TARP, rule X4 and the methane scenario, simulator director and a fully live run against the golden log, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
@@ -50,6 +50,7 @@ dotnet test
 
 # Whole scenario in one process, no NATS, no model: prints every event as a table
 dotnet run --project src/Bahamut.Demo.Kernel                  # or: -- --jsonl
+dotnet run --project src/Bahamut.Demo.Kernel -- methane-section-2   # the reserve scenario
 dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache # is every rationale cached for the show?
 
 docker compose up -d          # NATS with JetStream on :4222, monitoring on :8222
@@ -81,7 +82,7 @@ To watch the bus without the UI (with the `nats` CLI): `nats sub "bahamut.>"`. A
 
 `Bahamut.Demo.Kernel` runs a built-in scenario (`BuiltInScenarios`, kept identical to `scenarios/*.yaml` by a test) with all components in one process. Each scenario event goes to every component in registration order (safety layer first, from increment 2, then agents); their outputs join a FIFO queue that is drained before the next scenario event. Agents run through the same `AgentComponent` as the live `AgentHost`, with template rationales.
 
-The full event log of the main scenario is pinned in `tests/golden/seismic-after-blast.jsonl` (JSON Lines, LF). The golden-log test fails on any change to decisions, ids, order or payloads. After an intended change (weights, thresholds, timings, new components), regenerate it, review the diff and mention it in the commit message:
+The full event log of each built-in scenario is pinned in `tests/golden/<scenario>.jsonl` (JSON Lines, LF): `seismic-after-blast.jsonl` for the main scenario, `methane-section-2.jsonl` for the reserve scenario. The golden-log test fails on any change to decisions, ids, order or payloads. After an intended change (weights, thresholds, timings, new components), regenerate it, review the diff and mention it in the commit message:
 
 ```bash
 BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"
@@ -119,13 +120,13 @@ If the model is unreachable, times out, or returns an empty or truncated answer,
 
 | Command | What it does |
 | --- | --- |
-| `start [--no-build] [--no-llm] [--open]` | Starts NATS (Docker) if needed, builds, checks the rationale cache (warns if incomplete), then the safety host, the four agents, the web UI on :5080 and the simulator with `--live-panel --live-inbox`, each after the previous one is listening. About 8 s from cold. |
-| `prerun` | Fills the rationale cache with the model (needs Ollama with `gemma4:26b`), then runs the check. |
-| `check` | The rationale cache check only. |
+| `start [--no-build] [--no-llm] [--open] [--scenario=name]` | Starts NATS (Docker) if needed, builds, checks the rationale cache (warns if incomplete), then the safety host, the four agents, the web UI on :5080 and the simulator with `--live-panel --live-inbox`, each after the previous one is listening. About 8 s from cold. |
+| `prerun [--no-build] [--scenario=name]` | Fills the rationale cache with the model (needs Ollama with `gemma4:26b`), then runs the check. |
+| `check [--scenario=name]` | The rationale cache check only. |
 | `status` | Which demo processes run, and whether NATS, the web UI and Ollama answer. |
 | `stop [--nats]` | Stops the processes the script started (agents wait for pending model calls); `--nats` also stops NATS. |
 
-It refuses to start while other `Bahamut.*` processes run or port 5080 is taken (they would share the bus). Logs and process ids are in `.demo/` (not in git). The show runs offline: everything talks to localhost only, and with a complete cache the model is not called.
+`--scenario=name` plays `scenarios/<name>.yaml` (default `seismic-after-blast`); for the reserve scenario use `--scenario=methane-section-2` with `start`, and fill its cache once with `prerun --scenario=methane-section-2` (both scenarios share the cache directory). It refuses to start while other `Bahamut.*` processes run or port 5080 is taken (they would share the bus). Logs and process ids are in `.demo/` (not in git). The show runs offline: everything talks to localhost only, and with a complete cache the model is not called.
 
 `node scripts/stage-run.mjs` plays acts 2–5 in headless Chrome the way the presenter does (start, continue after act 3, approve at the inbox gate, disconnect and kill at the act 5 gates) and fails unless every rationale in the feed and inbox is the model's text. With `--record=file.mp4` it records the run as the fallback video (1920×1080, about three minutes, no narration); `--shots=dir` saves screenshots of the pages at acts 2, 4 (inbox), 5 and the end. Rehearsal steps and what to do when something goes wrong: [docs/rehearsal-checklist.md](docs/rehearsal-checklist.md).
 
@@ -287,11 +288,51 @@ In the kernel, the simulated world (fleet) comes first, then the safety layer, t
 
 Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZoneRules`), not real TARP or mine-standard values.
 
+## Methane scenario
+
+`scenarios/methane-section-2.yaml` is the reserve script for follow-up questions about gas (decision 0011). A gas detector reports `sensor.gas` (`GasReading`: sensor, zone, gas, percent by volume); only methane is evaluated. Scenario step:
+
+```yaml
+  - at: "T+10:00"
+    event: sensor.gas
+    sensor: gas-2
+    zone: section-2
+    gas: methane      # the default
+    percent: 1.3
+```
+
+**Methane TARP** (`MethaneTarp`, `TARP-GAS-001`, demo values), used by Safety Risk and the exclusion zone controller alike:
+
+| Methane | Level | Safety Risk score | Exclusion zone controller (X4) |
+| --- | --- | --- | --- |
+| below 0.5 % | green | – | releases a gas lock |
+| from 0.5 % | yellow | +0.30 | – (holds an existing gas lock) |
+| from 1.0 % | orange | +0.60 | **locks the zone** ("flammable gas") and **halts autonomous vehicles** there |
+| from 2.0 % | red | +0.95 | as orange |
+
+The latest reading of a zone counts until the next one. Its score equals its level's threshold, so methane alone reaches at least its own level, and the other signals add to it. A zone locked by a blast and by gas is released only when both have ended.
+
+Expected flow (`dotnet run --project src/Bahamut.Demo.Kernel -- methane-section-2`):
+
+| Simulated time | Event | Exclusion zone controller | Safety Risk for `section-2` and the other agents |
+| --- | --- | --- | --- |
+| T−05:00 | crew-c (3 people) in section-2; `truck-a` (autonomous) heads for section-2 via the ramp | – | Score 0.20 · green |
+| T+04:00 | Vibration on fan-2a rising | – | Score 0.40 · **yellow**; maintenance proposes a window at the shift change (T+08:00) |
+| T+05:00 | Methane 0.3 % | – | (below the TARP) |
+| T+06:00 | Methane 0.6 % (yellow on its own) | – | Score 0.70 · **orange** → recommendation `TARP-GAS-001`: withdraw crew-c; fleet dispatch re-plans `truck-a` to section-4 (envelope approves) |
+| T+06:00 | Presenter pause | | |
+| T+08:00 | The safety officer **approves** (inbox gate live) | – | crew-c moves to section-1; score 0.50 · yellow; maintenance brings the window forward; shift planning places crew-c in section-1 |
+| T+10:00 | Methane 1.3 % | **section-2 locked** (flammable gas), **halt autonomous vehicles in section-2** | Score 0.80 · orange; no recommendation, nobody is left |
+| T+10:00 | Presenter pause | | |
+| T+14:00 | Methane 0.4 % | **section-2 released** (below 0.5 %) | Score 0.20 · green |
+
+For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five rationales), then `scripts/demo.sh start --scenario=methane-section-2`. The panel and inbox work as in the main scenario; `scripts/stage-run.mjs` plays the main scenario only.
+
 ## Known limitations
 
 - **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
-- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
+- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt` (also not when a gas lock is released), and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
 - **No replay in the UI:** the feed and the map start empty and show only events received while they run.
 - **Map shows the last report:** trucks sit at the last node passed (at the end, `truck-a` is drawn in section-1 while it stopped on the way to section-2).
 - **Reset aborts the simulator only:** output an agent was still producing for the aborted run may appear after the reset; the next start begins a fresh run everywhere (decision 0009).
@@ -303,5 +344,4 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Methane scenario for follow-up questions
-2. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks
+1. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks
