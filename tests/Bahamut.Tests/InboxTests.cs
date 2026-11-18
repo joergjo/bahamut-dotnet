@@ -205,7 +205,8 @@ public class InboxTests
     {
         var inbox = Fill(Golden.Value).Snapshot;
 
-        Assert.Equal(["maint-fan-4b-crew-sim-0001", "roster-crew-a-crew-sim-0001"], inbox.Open.Select(i => i.Id));
+        // truck-a waits in manual dispatch after the act 5 kill switch, so a person may dispatch it (increment 16).
+        Assert.Equal(["maint-fan-4b-crew-sim-0001", "roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0006"], inbox.Open.Select(i => i.Id));
         var roster = inbox.Open[1];
         Assert.Equal((InboxItemKind.ShiftRoster, 1, false), (roster.Kind, roster.Flags.Count, roster.Effect.ApproveHasEffect));
 
@@ -261,10 +262,11 @@ public class InboxTests
     [Fact]
     public void Every_kind_says_whether_approving_has_an_effect()
     {
+        // Withdraw crew, manual dispatch, maintenance window, shift roster, dispatch truck.
         Assert.Equal(
-            [true, false, false, false],
+            [true, true, false, false, true],
             Enum.GetValues<InboxItemKind>().Select(k => Inbox.EffectOf(k).ApproveHasEffect));
-        Assert.All(Enum.GetValues<InboxItemKind>().Skip(1), k => Assert.StartsWith("Logged only", Inbox.EffectOf(k).OnApprove, StringComparison.Ordinal));
+        Assert.All([InboxItemKind.MaintenanceWindow, InboxItemKind.ShiftRoster], k => Assert.StartsWith("Logged only", Inbox.EffectOf(k).OnApprove, StringComparison.Ordinal));
 
         var inbox = new Inbox();
         inbox.Add(BusEvent.Create("fleet-dispatch-0009", Subjects.FleetRecommendation, 0, "fleet-dispatch",

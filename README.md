@@ -27,7 +27,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast, methane and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows; `ShiftPlanningAgent` (L2) reassigns withdrawn crews and flags fatigue violations |
 | `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM; rationale cache check (no packages) |
-| `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt, methane ≥ 1.0 % → zone lock and fleet halt (no packages) |
+| `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt, methane ≥ 1.0 % → zone lock and fleet halt, halt lifted once its causes have cleared (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E6, approves or rejects (no packages) |
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
 | `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity), the mine map model and layout (`MineMap`, `MapLayout`), the safety officer inbox (`Inbox`), the presenter panel (`LiveControl`) (no packages) |
@@ -174,15 +174,17 @@ http://localhost:5080/map (decision 0006) draws the mine as a schematic plan, no
 http://localhost:5080/inbox lists every item only a person may decide (`human-decision`), oldest first, and the navigation shows how many are open (red and pulsing while the simulator waits for one).
 
 - **Each item** shows its kind, TARP level, agent, summary, flagged violations, the rationale and its evidence (each id links into the feed). "Ask" opens the feed at the item with its evidence chain highlighted; it publishes nothing and calls no model.
+- **Dispatch truck** items (decision 0012): every autonomous truck waiting in manual dispatch (after the kill switch, or after a "Manual dispatch" approval) gets an item with its fixed routes to the other loading zones, shortest first. "Dispatch" publishes one person's command (`fleet.cmd.proposed`, proposed by `controller`), stamped with the simulator's time; the safety envelope judges it like any proposal. A rejection re-opens the item with the broken rules, so another route can be chosen; the item is done when the truck reports driving the command. After act 5, `truck-a` waits here.
 - **Approve / Reject** (with an optional comment) publishes one `human.decision` (`inbox-<item id>`, role `safety-officer`), stamped with the simulator's current time; a second click or another browser cannot send it again. The item leaves the open list when its decision comes back from the bus, or when a newer maintenance window replaces it.
 - **What a decision does** is printed on every item:
 
 | Item | Approve | Reject |
 | --- | --- | --- |
 | Withdraw crew (`risk.recommendation`) | Crews in the zone are withdrawn to the muster zone | Logged; Safety Risk does not recommend again at that level |
-| Manual dispatch (`fleet.recommendation`) | Logged only (no command for a person to dispatch a truck yet) | Logged only |
+| Manual dispatch (`fleet.recommendation`) | The truck stops where it is in manual dispatch and appears as a dispatch item | Logged only |
 | Maintenance window (`maint.window.proposed`) | Logged only | Logged only |
 | Shift roster (`shift.roster.proposed`) | Logged only; flagged violations stay on record | Logged only |
+| Dispatch truck (`fleet.state` in manual dispatch) | Dispatch: a person's command on the chosen route, judged by the envelope, driven by the fleet | – (the truck waits) |
 
 - While the simulator waits at a gate, a banner names the recommendation and the time the decision will carry.
 
@@ -210,7 +212,7 @@ crusher ─3000─ decline ─1000─ section-1 ─900─ section-2 ─900─ se
 
 Lengths are metres (demo values). `MineLayout.Routes(from, to)` lists every route that visits no node twice, shortest first. From the decline to section-2 the ramp is shortest (1,600 m), section-1 next (1,900 m); act 3 builds on that.
 
-Scenarios declare trucks under `trucks:` (`id`, `type`: `autonomous` or `manned`, `start` node, `loadingPoint` zone). Each starts at the scenario start on the shortest route to its loading point. The `FleetSimulator` drives trucks at 200 m/min, brings positions up to date whenever an event arrives, and publishes `fleet.state` on every change. It executes only `fleet.cmd.approved` (if the route starts where the truck is, follows the roads, and the truck is not halted) and `fleet.halt` (stops autonomous trucks in the zone). Proposals are never executed. An approved route that ends in a loading zone becomes the truck's new `loadingPoint` (after the re-plan in act 3, `truck-a` reports section-2); stop commands keep it.
+Scenarios declare trucks under `trucks:` (`id`, `type`: `autonomous` or `manned`, `start` node, `loadingPoint` zone). Each starts at the scenario start on the shortest route to its loading point. The `FleetSimulator` drives trucks at 200 m/min, brings positions up to date whenever an event arrives, and publishes `fleet.state` on every change. It executes only `fleet.cmd.approved` (if the route starts where the truck is, follows the roads, and the truck is not halted), `fleet.halt` (stops autonomous trucks in the zone) and `fleet.halt.lifted` (those trucks become idle, or wait in manual dispatch again if people own them). Proposals are never executed. An approved route that ends in a loading zone becomes the truck's new `loadingPoint` (after the re-plan in act 3, `truck-a` reports section-2); stop commands keep it.
 
 ## Safety envelope
 
@@ -264,7 +266,7 @@ Act 5: failures do not change safety (decision 0005).
 
 - **Cloud link:** `cloud.disconnect` and `cloud.reconnect` (on `bahamut.control`) switch the `cloud-link` stub, which reports `cloud.status` on change. No agent, safety rule or simulator reads it; a test shows the run is otherwise identical with or without a cloud outage.
 - **Kill switch:** a script step `action: kill` (or `resume`) with `target: <agent>` publishes on that agent's kill-switch subject, the same message the presenter panel will send. The agent publishes nothing while killed. The envelope rejects every proposal of a switched-off agent (E6), so a proposal still in flight is discarded.
-- **Fallback to manual dispatch:** when `fleet-dispatch` is switched off, the simulated fleet stops every autonomous truck that is idle or en route where it is, with status `manual-dispatch`. Halted trucks stay halted, manned trucks carry on. A truck in manual dispatch ignores dispatch's commands, even after `resume`; only an approved command from someone else moves it again.
+- **Fallback to manual dispatch:** when `fleet-dispatch` is switched off, the simulated fleet stops every autonomous truck that is idle or en route where it is, with status `manual-dispatch`. Halted trucks stay halted, manned trucks carry on. A truck in manual dispatch belongs to people: it ignores dispatch's commands for the rest of the run, even after `resume` and after a person dispatched it. A person dispatches it from the inbox (decision 0012); approving a "Manual dispatch" recommendation hands a truck over in the same way.
 - The exclusion zone controller and the envelope work unchanged: a kernel test with a blast and a seismic event after the kill switch gets the same locks and halts as without it.
 
 ## Expected flow in the main scenario
@@ -324,7 +326,7 @@ Expected flow (`dotnet run --project src/Bahamut.Demo.Kernel -- methane-section-
 | T+08:00 | The safety officer **approves** (inbox gate live) | – | crew-c moves to section-1; score 0.50 · yellow; maintenance brings the window forward; shift planning places crew-c in section-1 |
 | T+10:00 | Methane 1.3 % | **section-2 locked** (flammable gas), **halt autonomous vehicles in section-2** | Score 0.80 · orange; no recommendation, nobody is left |
 | T+10:00 | Presenter pause | | |
-| T+14:00 | Methane 0.4 % | **section-2 released** (below 0.5 %) | Score 0.20 · green |
+| T+14:00 | Methane 0.4 % | **section-2 released** (below 0.5 %) and its **halt lifted** (X5) | Score 0.20 · green |
 
 For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five rationales), then `scripts/demo.sh start --scenario=methane-section-2`. The panel and inbox work as in the main scenario. Rehearsal and fallback video: `node scripts/stage-run.mjs --scenario=methane-section-2 [--record=file.mp4]` (about three and a half minutes with the default holds).
 
@@ -332,16 +334,17 @@ For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five 
 
 - **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
-- **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt` (also not when a gas lock is released), and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
+- **Halts are lifted lazily:** a seismic halt is lifted with the first world event 30 simulated minutes after the last strong event (rule X5), so the main scenario, which ends at T+20:30, never lifts its halt. A truck handed to people stays manual for the rest of the run. A rejected recommendation suppresses its zone at that level for the rest of the run.
 - **No replay in the UI:** the feed and the map start empty and show only events received while they run.
 - **Map shows the last report:** trucks sit at the last node passed (at the end, `truck-a` is drawn in section-1 while it stopped on the way to section-2).
 - **Reset aborts the simulator only:** output an agent was still producing for the aborted run may appear after the reset; the next start begins a fresh run everywhere (decision 0009).
 - **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
-- **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation, a maintenance window or a shift roster is only logged (decisions 0004, 0008).
+- **Crews move at once:** a withdrawal has no travel time. Approving a maintenance window or a shift roster is only logged (decisions 0004, 0008).
+- **Dispatched trucks do not drive on live after the script:** without clock ticks, positions change only with events, and the script has none after its end; a truck dispatched from the inbox shows its route but stays at its node.
 - **Decisions before the gate:** an inbox decision made before the simulator reaches the scripted time carries the earlier time, so that run differs from the kernel (and may miss the rationale cache).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
 - **First run shows template text:** with an empty cache, every rationale is the template text; the model's text appears from the next run on (decision 0007).
 
 ## Next steps
 
-1. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks
+1. Reserve: clock ticks in the live simulator (decision 0012 explains why they were left out of increment 16)

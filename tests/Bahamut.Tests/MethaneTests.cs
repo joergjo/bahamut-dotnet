@@ -72,7 +72,7 @@ public class MethaneTests
     }
 
     [Fact]
-    public void X4_locks_once_and_releases_only_below_0_5_percent()
+    public void X4_locks_once_and_releases_only_below_0_5_percent_which_also_lifts_the_halt()
     {
         var outputs = Payloads(Safety(
             Gas("T+10:00", 1.3),
@@ -86,6 +86,7 @@ public class MethaneTests
                 new ZoneLock("section-2", true, ExclusionZoneRules.FlammableGas),
                 new FleetHalt("section-2", "methane 1.3%, threshold 1.0%"),
                 new ZoneLock("section-2", false, "methane 0.4%, below 0.5%"),
+                new FleetHaltLifted("section-2", "methane 0.4%, below 0.5%"),
             ],
             outputs);
     }

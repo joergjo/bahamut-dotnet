@@ -20,6 +20,9 @@ public static class Subjects
     // Deterministic safety layer
     public const string ZoneLock = "bahamut.zone.lock";
     public const string FleetHalt = "bahamut.fleet.halt";
+
+    /// <summary>A halt's cause has cleared; halted autonomous vehicles in the zone may be dispatched again (rule X5).</summary>
+    public const string FleetHaltLifted = "bahamut.fleet.halt.lifted";
     public const string EnvelopeVerdict = "bahamut.envelope.verdict";
     public const string FleetCommandApproved = "bahamut.fleet.cmd.approved";
 

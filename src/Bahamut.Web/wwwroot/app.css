@@ -234,6 +234,8 @@ h1:focus { outline: none; }
 .decide button.approve { background: var(--ok); color: #0b1016; }
 .decide button.reject { background: var(--alert); color: #ffffff; }
 .decide button:disabled { opacity: 0.4; cursor: default; }
+.decide select { flex: 1 1 0; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 0.45rem 0.6rem; font-size: 1rem; }
+.decide button { flex: none; }
 
 .decided .state-approved .outcome { color: var(--ok); }
 .decided .state-rejected .outcome { color: var(--alert); }

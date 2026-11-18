@@ -6,15 +6,29 @@ namespace Bahamut.Safety.ExclusionZone;
 
 /// <summary>
 /// Locked zones: blast locks with the simulated time from which each may be released, and gas locks,
-/// held until the methane reading drops. A zone is locked while it holds either.
+/// held until the methane reading drops. A zone is locked while it holds either. <see cref="Halts"/>: the
+/// zones whose autonomous vehicles are halted, with what still holds each halt (rule X5).
 /// </summary>
-public sealed record ExclusionZoneState(ImmutableSortedDictionary<string, long> LockedUntil, ImmutableSortedSet<string> GasLocked)
+public sealed record ExclusionZoneState(
+    ImmutableSortedDictionary<string, long> LockedUntil,
+    ImmutableSortedSet<string> GasLocked,
+    ImmutableSortedDictionary<string, HaltCauses> Halts)
 {
     public static ExclusionZoneState Initial { get; } = new(
         ImmutableSortedDictionary.Create<string, long>(StringComparer.Ordinal),
-        ImmutableSortedSet.Create<string>(StringComparer.Ordinal));
+        ImmutableSortedSet.Create<string>(StringComparer.Ordinal),
+        ImmutableSortedDictionary.Create<string, HaltCauses>(StringComparer.Ordinal));
 
     public bool IsLocked(string zone) => LockedUntil.ContainsKey(zone) || GasLocked.Contains(zone);
+}
+
+/// <summary>
+/// What holds a zone's halt: a seismic event (until <paramref name="SeismicUntil"/>, the end of its quiet
+/// window) and/or flammable gas (until the gas lock is released). The halt is lifted when neither holds.
+/// </summary>
+public sealed record HaltCauses(long? SeismicUntil, bool Gas)
+{
+    public bool Holds => SeismicUntil is not null || Gas;
 }
 
 /// <summary>Something the controller publishes: a subject and its payload.</summary>
@@ -34,6 +48,11 @@ public sealed record SafetyOutput(string Subject, object Payload);
 /// <item>X4: a methane reading of <see cref="GasLockPercent"/> or more locks its zone ("flammable gas") and
 /// halts autonomous vehicles there, once until released; a reading below <see cref="GasReleasePercent"/>
 /// releases it (hysteresis, so a reading hovering at the limit does not toggle the lock).</item>
+/// <item>X5: a halt is lifted (<c>fleet.halt.lifted</c>) once all its causes have cleared: a seismic halt
+/// after <see cref="SeismicQuietWindow"/> without another seismic event of <see cref="HaltMagnitude"/> or more
+/// in the zone (published with the first world event at or after the end of the window, like X1), a gas
+/// halt when the zone's gas lock is released. Lifting only allows a person or dispatch to move the
+/// vehicles again; it moves nothing itself.</item>
 /// </list>
 /// A zone held by both a blast lock and a gas lock is released only when both have ended.
 /// </summary>
@@ -43,6 +62,9 @@ public static class ExclusionZoneRules
     public static readonly long ReentryWindow = SimClock.Minutes(30);
 
     public const double HaltMagnitude = 1.5;
+
+    /// <summary>X5: a seismic halt is lifted after this long without another seismic event of <see cref="HaltMagnitude"/> or more in its zone.</summary>
+    public static readonly long SeismicQuietWindow = SimClock.Minutes(30);
 
     /// <summary>X4: methane in percent by volume from which a zone is locked (the methane TARP's orange level).</summary>
     public const double GasLockPercent = MethaneTarp.Orange;
@@ -80,6 +102,8 @@ public static class ExclusionZoneRules
         var now = evt.SimTimeMs;
         var blastZone = evt.Subject == Subjects.BlastFired ? evt.Read<BlastFired>().Zone : null;
         var methane = evt.Subject == Subjects.SensorGas && evt.Read<GasReading>() is { Gas: GasReading.Methane } reading ? reading : null;
+        var seismic = evt.Subject == Subjects.SensorSeismic ? evt.Read<SeismicEvent>() : null;
+        var haltingZone = seismic is { Magnitude: >= HaltMagnitude } ? seismic.NearZone : null;
         var next = state;
         var outputs = new List<SafetyOutput>();
 
@@ -101,11 +125,23 @@ public static class ExclusionZoneRules
             }
         }
 
-        // X4: release a gas lock once methane in its zone has dropped below the release level.
+        // X5: a seismic halt's quiet window has ended, except in a zone shaking again right now.
+        foreach (var (zone, causes) in state.Halts)
+        {
+            if (causes.SeismicUntil is { } until && until <= now && zone != haltingZone)
+            {
+                Clear(zone, c => c with { SeismicUntil = null }, Inv($"no seismic event of M{HaltMagnitude:0.0} or more for {SeismicQuietWindow / 60_000} min"));
+            }
+        }
+
+        // X4: release a gas lock once methane in its zone has dropped below the release level; X5: that also
+        // clears the zone's gas halt.
         if (methane is not null && methane.Percent < GasReleasePercent && next.GasLocked.Contains(methane.Zone))
         {
+            var reason = Inv($"methane {methane.Percent:0.0#}%, below {GasReleasePercent:0.0}%");
             next = next with { GasLocked = next.GasLocked.Remove(methane.Zone) };
-            Release(methane.Zone, Inv($"methane {methane.Percent:0.0#}%, below {GasReleasePercent:0.0}%"));
+            Release(methane.Zone, reason);
+            Clear(methane.Zone, c => c with { Gas = false }, reason);
         }
 
         // X1: lock (or extend the lock on) the blast zone.
@@ -116,11 +152,12 @@ public static class ExclusionZoneRules
             outputs.Add(new SafetyOutput(Subjects.ZoneLock, new ZoneLock(blastZone, Locked: true, BlastReentry, until)));
         }
 
-        // X2: halt autonomous vehicles near a strong enough seismic event.
-        if (evt.Subject == Subjects.SensorSeismic && evt.Read<SeismicEvent>() is { Magnitude: >= HaltMagnitude } seismic)
+        // X2: halt autonomous vehicles near a strong enough seismic event; X5: it holds for the quiet window.
+        if (haltingZone is not null)
         {
-            var reason = Inv($"seismic event M{seismic.Magnitude:0.0}, threshold M{HaltMagnitude:0.0}");
-            outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(seismic.NearZone, reason)));
+            var reason = Inv($"seismic event M{seismic!.Magnitude:0.0}, threshold M{HaltMagnitude:0.0}");
+            outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(haltingZone, reason)));
+            Hold(haltingZone, c => c with { SeismicUntil = now + SeismicQuietWindow });
         }
 
         // X4: lock the zone and halt autonomous vehicles there when methane reaches the lock level.
@@ -131,9 +168,32 @@ public static class ExclusionZoneRules
             outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(
                 methane.Zone,
                 Inv($"methane {methane.Percent:0.0#}%, threshold {GasLockPercent:0.0}%"))));
+            Hold(methane.Zone, c => c with { Gas = true });
         }
 
         return (next, outputs);
+
+        void Hold(string zone, Func<HaltCauses, HaltCauses> change) =>
+            next = next with { Halts = next.Halts.SetItem(zone, change(next.Halts.GetValueOrDefault(zone) ?? new HaltCauses(null, false))) };
+
+        // Removes one cause of a zone's halt; lifts the halt when it was the last.
+        void Clear(string zone, Func<HaltCauses, HaltCauses> change, string reason)
+        {
+            if (!next.Halts.TryGetValue(zone, out var causes))
+            {
+                return;
+            }
+
+            var remaining = change(causes);
+            if (remaining.Holds)
+            {
+                next = next with { Halts = next.Halts.SetItem(zone, remaining) };
+                return;
+            }
+
+            next = next with { Halts = next.Halts.Remove(zone) };
+            outputs.Add(new SafetyOutput(Subjects.FleetHaltLifted, new FleetHaltLifted(zone, reason)));
+        }
     }
 
     private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);

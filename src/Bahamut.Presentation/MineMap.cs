@@ -227,6 +227,9 @@ public sealed class MineMap
             case Subjects.FleetHalt:
                 return UpdateZone(evt.Read<FleetHalt>().Zone, z => z with { Halted = true });
 
+            case Subjects.FleetHaltLifted:
+                return UpdateZone(evt.Read<FleetHaltLifted>().Zone, z => z with { Halted = false });
+
             case Subjects.FleetState:
                 var state = evt.Read<FleetState>();
                 trucks = trucks.SetItem(state.TruckId, new TruckView(state.TruckId, state.Type, state.Node, state.Status, state.LoadingPoint, [.. state.Route]));

@@ -9,13 +9,16 @@ namespace Bahamut.Scenario;
 /// drives them along their routes at <see cref="MineLayout.TruckMetresPerMinute"/>. Positions are
 /// brought up to date whenever an event arrives (no clock ticks), and every change is published as
 /// <c>fleet.state</c>, stamped with the time of that event.
-/// <para>It executes only two things: <c>fleet.cmd.approved</c> (a new route, or a stop when the route
-/// is just the truck's node; only if valid and the truck is not halted) and <c>fleet.halt</c> (stop
-/// autonomous trucks in the zone). Proposals and anything else are never executed.</para>
+/// <para>It executes only <c>fleet.cmd.approved</c> (a new route, or a stop when the route is just the
+/// truck's node; only if valid and the truck is not halted), <c>fleet.halt</c> (stop autonomous trucks in
+/// the zone) and <c>fleet.halt.lifted</c> (those trucks may be dispatched again: idle, or back in manual
+/// dispatch). Proposals and anything else are never executed.</para>
 /// <para>Fallback to manual: autonomous trucks take their jobs from <see cref="Dispatcher"/>. When its
 /// kill switch is engaged, every autonomous truck that is not halted stops where it is with status
-/// <see cref="TruckStatus.ManualDispatch"/> and from then on ignores commands proposed by that agent,
-/// even after a resume; only a person can dispatch it again. Manned trucks carry on.</para>
+/// <see cref="TruckStatus.ManualDispatch"/>. A person's approval of a "Manual dispatch" recommendation
+/// (<c>fleet.recommendation</c>) does the same for its truck. A truck in manual dispatch belongs to people:
+/// it ignores commands proposed by the dispatcher from then on, even after a resume or after a person
+/// dispatched it (<see cref="FleetCommand.Controller"/>). Manned trucks carry on.</para>
 /// </summary>
 public sealed class FleetSimulator : IEventComponent
 {
@@ -25,6 +28,7 @@ public sealed class FleetSimulator : IEventComponent
     public const string Dispatcher = "fleet-dispatch";
 
     private ImmutableSortedDictionary<string, Truck> trucks = ImmutableSortedDictionary.Create<string, Truck>(StringComparer.Ordinal);
+    private ImmutableSortedDictionary<string, string> recommendations = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
     private long now = long.MinValue;
     private int sequence;
 
@@ -56,6 +60,25 @@ public sealed class FleetSimulator : IEventComponent
 
             case Subjects.FleetHalt:
                 Halt(evt.Read<FleetHalt>(), changed);
+                break;
+
+            case Subjects.FleetHaltLifted:
+                Lift(evt.Read<FleetHaltLifted>(), changed);
+                break;
+
+            case Subjects.FleetRecommendation:
+                var recommendation = evt.Read<FleetRecommendation>();
+                recommendations = recommendations.SetItem(recommendation.Id, recommendation.TruckId);
+                break;
+
+            case Subjects.HumanDecision:
+                var decision = evt.Read<HumanDecision>();
+                if (decision.Outcome == DecisionOutcome.Approved && recommendations.TryGetValue(decision.RecommendationId, out var truckId))
+                {
+                    recommendations = recommendations.Remove(decision.RecommendationId);
+                    HandOver(truckId, changed);
+                }
+
                 break;
 
             case var subject when Subjects.IsKillSwitch(subject, out var agent) && agent == Dispatcher && evt.Read<ControlCommand>().SwitchesOff:
@@ -114,7 +137,7 @@ public sealed class FleetSimulator : IEventComponent
     {
         if (!trucks.TryGetValue(command.TruckId, out var truck) ||
             truck.State.Status == TruckStatus.Halted ||
-            (truck.State.Status == TruckStatus.ManualDispatch && command.ProposedBy == Dispatcher) ||
+            (truck.Manual && command.ProposedBy == Dispatcher) ||
             command.Route.Count == 0 ||
             command.Route[0] != truck.State.Node ||
             MineLayout.RouteLength(command.Route) is null)
@@ -133,7 +156,7 @@ public sealed class FleetSimulator : IEventComponent
                 CommandId = command.Id,
                 LoadingPoint = MineLayout.LoadingZones.Contains(command.Route[^1]) ? command.Route[^1] : truck.State.LoadingPoint,
             };
-        trucks = trucks.SetItem(command.TruckId, new Truck(next, now));
+        trucks = trucks.SetItem(command.TruckId, truck with { State = next, DepartedSimTimeMs = now });
         changed.Add(next);
     }
 
@@ -150,19 +173,49 @@ public sealed class FleetSimulator : IEventComponent
         }
     }
 
-    /// <summary>The dispatcher is gone: autonomous trucks stop where they are and wait for a person.</summary>
-    private void FallBackToManual(List<FleetState> changed)
+    /// <summary>The halt's causes have cleared: trucks it stopped may be dispatched again.</summary>
+    private void Lift(FleetHaltLifted lift, List<FleetState> changed)
     {
         foreach (var (id, truck) in trucks)
         {
-            if (truck.State is { Type: TruckType.Autonomous, Status: TruckStatus.Idle or TruckStatus.EnRoute } state)
+            if (truck.State is { Status: TruckStatus.Halted } state && state.Node == lift.Zone)
             {
-                var next = state with { Status = TruckStatus.ManualDispatch, Route = [] };
+                var next = state with { Status = truck.Manual ? TruckStatus.ManualDispatch : TruckStatus.Idle };
                 trucks = trucks.SetItem(id, truck with { State = next });
                 changed.Add(next);
             }
         }
     }
 
-    private sealed record Truck(FleetState State, long DepartedSimTimeMs);
+    /// <summary>The dispatcher is gone: autonomous trucks stop where they are and wait for a person.</summary>
+    private void FallBackToManual(List<FleetState> changed)
+    {
+        foreach (var id in trucks.Keys)
+        {
+            HandOver(id, changed);
+        }
+    }
+
+    /// <summary>A person takes the truck over: if autonomous and not halted, it stops where it is and waits in manual dispatch.</summary>
+    private void HandOver(string truckId, List<FleetState> changed)
+    {
+        if (!trucks.TryGetValue(truckId, out var truck) || truck.State.Type != TruckType.Autonomous)
+        {
+            return;
+        }
+
+        if (truck.State.Status is TruckStatus.Idle or TruckStatus.EnRoute)
+        {
+            var next = truck.State with { Status = TruckStatus.ManualDispatch, Route = [] };
+            trucks = trucks.SetItem(truckId, truck with { State = next, Manual = true });
+            changed.Add(next);
+        }
+        else if (truck.State.Status == TruckStatus.Halted)
+        {
+            trucks = trucks.SetItem(truckId, truck with { Manual = true });
+        }
+    }
+
+    /// <param name="Manual">People dispatch this truck; the dispatcher's commands are ignored.</param>
+    private sealed record Truck(FleetState State, long DepartedSimTimeMs, bool Manual = false);
 }

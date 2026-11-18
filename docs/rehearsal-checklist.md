@@ -28,7 +28,8 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 2. **Act 3 happens on its own** at T+12:00, before the pause: the envelope rejects the ramp route (red on the map), fleet dispatch re-plans via section-1. Then the simulator pauses. Talk, then press **Continue**.
 3. **Act 4: approve in the inbox at the gate.** Wait until the inbox badge lights up and the banner says the simulator waits for the safety officer (T+15:00). Approve only then. A decision made earlier (during the act 2 pause) carries the earlier time, so the withdrawal and everything after it differ from the rehearsed run and two rationales show template text (decision 0008).
 4. **Act 5:** at T+20:00 press **Disconnect** (highlighted), then at T+20:30 **Kill** for fleet dispatch (highlighted). The truck stops in manual dispatch.
-5. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.
+5. Follow-up, if asked who moves the truck now: in the inbox, "Dispatch truck-a by hand" offers its routes. A route into section-4 is rejected by the envelope (E2, E3); section-2 via section-1 is approved. It does not change the rehearsed run.
+6. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.
 
 ## Follow-up questions: the methane scenario
 
