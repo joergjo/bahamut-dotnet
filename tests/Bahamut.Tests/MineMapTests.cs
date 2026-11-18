@@ -41,10 +41,12 @@ public class MineMapTests
         var section3 = map.Zone("section-3");
         Assert.Equal((true, "blast re-entry", SimClock.Parse("T+30:00")), (section3.Locked, section3.LockReason, section3.LockedUntilSimTimeMs));
 
-        // Safety Risk reports on level changes only, so the map shows the last reported score.
+        // Safety Risk reports on level changes only: the map shows the level and since when, never a score that may be stale.
         var section4 = map.Zone("section-4");
-        Assert.Equal((TarpLevel.Orange, 0.9, false, true), (section4.Level, section4.Score, section4.Locked, section4.Halted));
-        Assert.All(["section-1", "section-2", "section-5-ramp"], z => Assert.Equal((TarpLevel.Green, (double?)null, false), (map.Zone(z).Level, map.Zone(z).Score, map.Zone(z).Locked)));
+        Assert.Equal((TarpLevel.Orange, SimClock.Parse("T+12:00"), false, true), (section4.Level, section4.LevelSinceSimTimeMs, section4.Locked, section4.Halted));
+        Assert.Equal("orange since T+00:12:00", section4.LevelText);
+        Assert.DoesNotContain("0.9", section4.LevelText, StringComparison.Ordinal);
+        Assert.All(["section-1", "section-2", "section-5-ramp"], z => Assert.Equal((TarpLevel.Green, (long?)null, false, "green"), (map.Zone(z).Level, map.Zone(z).LevelSinceSimTimeMs, map.Zone(z).Locked, map.Zone(z).LevelText)));
 
         Assert.Equal([("crew-a", 6), ("crew-b", 4)], map.CrewsIn("section-1").Select(c => (c.CrewId, c.Headcount)));
         Assert.Empty(map.CrewsIn("section-4"));
@@ -68,6 +70,11 @@ public class MineMapTests
 
         var approved = Replay(Until("safety-envelope-0002")).Snapshot;
         Assert.True(Assert.Single(approved.Rejections).Superseded);
+
+        // Red while act 3 happens; old news (faded) once simulated time has moved on, also for a page opened later.
+        Assert.True(approved.IsRecent(approved.Rejections[0]));
+        var later = Replay(Golden.Value).Snapshot;
+        Assert.False(later.IsRecent(later.Rejections[0]));
     }
 
     [Fact]

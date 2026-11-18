@@ -97,7 +97,7 @@ h1:focus { outline: none; }
 .feed-row .toggle { color: var(--muted); margin-right: 0.35rem; }
 .feed-row.cat-agent .source { color: var(--agent); }
 .feed-row.cat-safety .source { color: var(--accent); }
-.feed-row.cat-sensor, .feed-row.cat-telemetry { color: var(--muted); }
+.feed-row.cat-sensor, .feed-row.cat-telemetry, .feed-row.noise { color: var(--muted); }
 .feed-row.active-agent { background: rgba(167, 139, 250, 0.10); }
 .feed-row.active-agent td:first-child { box-shadow: inset 4px 0 0 var(--agent); }
 .feed-row.tone-notice .text { color: var(--notice); }
@@ -134,7 +134,9 @@ h1:focus { outline: none; }
 .mine-map .route { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12 8; }
 .mine-map .route-autonomous { stroke: var(--accent); }
 .mine-map .route-manned { stroke: var(--muted); }
-.mine-map .rejected-route { fill: none; stroke: var(--alert); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; animation: rejected-fade 8s ease-out forwards; }
+.mine-map .rejected-route { fill: none; stroke: var(--alert); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.mine-map .rejected-route.recent { animation: rejected-fade 8s ease-out forwards; }
+.mine-map .rejected-route.old { opacity: 0.18; }
 
 @keyframes rejected-fade {
     0%, 50% { opacity: 1; }
@@ -267,6 +269,7 @@ h1:focus { outline: none; }
 .panel-card button.selected { border-color: var(--accent); color: var(--accent); }
 .panel-card button.expected { box-shadow: 0 0 0 3px var(--alert); animation: badge-pulse 1.4s ease-in-out infinite; }
 .panel-card button:disabled { opacity: 0.35; cursor: default; animation: none; }
+.panel-card button.primary:disabled { background: #24303d; color: var(--muted); border-color: var(--line); }
 .kill-switches { width: 100%; border-collapse: collapse; }
 .kill-switches td { padding: 0.4rem 0.3rem; border-bottom: 1px solid var(--line); }
 .kill-switches .agent-name { font-weight: 600; }

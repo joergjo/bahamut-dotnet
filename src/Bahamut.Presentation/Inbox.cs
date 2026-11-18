@@ -240,7 +240,7 @@ public sealed class Inbox
                 var offered = Offer(new InboxItem(
                     window.Id, InboxItemKind.MaintenanceWindow, evt.Id, window.Agent, evt.SimTimeMs,
                     $"Maintenance on {window.Equipment} in {window.Zone}",
-                    $"{SimClock.Format(window.StartSimTimeMs)} to {SimClock.Format(window.EndSimTimeMs)}{(window.BroughtForward ? ", brought forward" : "")}. {window.Reason}",
+                    $"{SimClock.Format(window.StartSimTimeMs)} to {SimClock.Format(window.EndSimTimeMs)}{(window.BroughtForward ? ", brought forward" : "")} — {window.Reason}",
                     null, [], window.Evidence, window.Rationale), window.DecisionType);
                 return Supersede(window.Supersedes) | offered;
 

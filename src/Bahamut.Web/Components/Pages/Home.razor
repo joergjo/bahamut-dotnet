@@ -162,6 +162,7 @@ else
             $"cat-{entry.Category.ToString().ToLowerInvariant()}",
             entry.Source == snapshot.ActiveAgent ? "active-agent" : "",
             entry.HasDetails ? "expandable" : "",
+            entry.IsSensorNoise ? "noise" : "",
             entry.Id == Focus ? "focused" : focusChain.Contains(entry.Id) ? "focus-evidence" : "",
         }.Where(c => c.Length > 0));
 

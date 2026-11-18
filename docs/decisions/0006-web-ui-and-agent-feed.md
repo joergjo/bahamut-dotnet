@@ -29,3 +29,11 @@ Increments 10–13 add a browser UI: agent feed, mine map, safety officer inbox 
 - **Page.** `/map` renders inline SVG from a snapshot; coordinates are written with the invariant culture. A rejected route fades through a CSS animation; the `<polyline>` is keyed by command id, so the animation runs once per rejection and again only on page load. Razor treats a bare `<text>` inside `@if` as its own tag, so conditional SVG text sits in a `<g>`.
 - **Header.** The Bahamut mark (a headframe in a hexagon, `Logo.razor`) is inline SVG, so it works offline.
 - **Visual check.** Done at 1920×1080 with headless Chrome over the DevTools protocol against a live run (`--no-llm`, `--no-pause`): T+12:00 shows the rejected ramp route in red and the approved route via section-1; the end shows both crews and both trucks in section-1, `truck-a` marked stopped. With the time scale of 30, T+12:00 is about 35 s after the simulator starts.
+
+## Implementation notes (increment 13b, stage polish)
+
+- **No stale score on the map.** `ZoneView` carries the level and since when (`LevelSinceSimTimeMs`, "orange since T+00:12:00"), no score: Safety Risk publishes `risk.zone` on level change only, so the level is always current but the last score is not (after the withdrawal it would read 0.90 while the agent's score is 0.70). The feed keeps every reported score with its time.
+- **Old rejections stay faded.** `MapSnapshot.IsRecent`: a rejected route animates in red only while simulated time is still at the rejection; afterwards (and when the page is opened later) it is drawn faded.
+- **Routine rows muted.** Feed rows that count as noise (sensor readings, `fleet.state`, routine `sim.status`) are drawn muted even when the noise filter is off; the "waiting" status stays prominent.
+- **Readable state from a distance.** A disabled primary button on the panel is grey, not a dim blue; the inbox's maintenance summary uses a dash before the agent's reason.
+- **Review.** A browser-only run (decision 0009) with screenshots of feed, map, inbox and panel at acts 2, 4 and 5 and at the end found nothing else misleading. Accepted as is: at the end `truck-a` is drawn inside section-1 with the crews (last node passed, marked STOP; decision 0003).
