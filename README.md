@@ -138,10 +138,10 @@ Package versions live only in `Directory.Packages.props`; `dotnet outdated` shou
 
 http://localhost:5080/map (decision 0006) draws the mine as a schematic plan, not to scale: the crusher on the surface, the decline, sections 1–4 on the level drive and the ramp below them, with the fixed roads between them.
 
-- **Zones** in their TARP colour with the last reported level and score; a locked zone is hatched and shows the lock's reason; "HALT" marks a zone where the exclusion zone controller halted autonomous vehicles.
+- **Zones** in their TARP colour with their level and since when ("orange since T+00:12:00"); no score, because Safety Risk reports only level changes and a score could be stale (the feed lists every reported score with its time); a locked zone is hatched and shows the lock's reason; "HALT" marks a zone where the exclusion zone controller halted autonomous vehicles.
 - **Trucks** at the last node they passed (◆ autonomous, ● manned), never animated along a road: positions change only when `fleet.state` arrives. A stopped truck (halted or waiting for manual dispatch) is marked "STOP". The route a truck is driving is dashed; the side panel says where it is heading and its loading point.
 - **Crews** with their headcount in the zone they are in.
-- **Rejected routes:** a route the envelope rejected is drawn in red and fades within a few seconds; the side panel lists it with the broken rules and whether another route was approved.
+- **Rejected routes:** a route the envelope rejected is drawn in red and fades within a few seconds; once simulated time has moved on it stays faded, also when the page is opened later; the side panel lists it with the broken rules and whether another route was approved.
 - A new scenario run clears the map, as it clears the feed.
 
 ### Safety officer inbox
@@ -269,7 +269,7 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
 - **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
 - **No replay in the UI:** the feed and the map start empty and show only events received while they run.
-- **Map shows the last report:** Safety Risk publishes `risk.zone` only when a level changes, so after crew-a's withdrawal the map still shows section-4 at its last reported score (0.90), although the agent's internal score is 0.70; trucks sit at the last node passed (at the end, `truck-a` is drawn in section-1 while it stopped on the way to section-2).
+- **Map shows the last report:** trucks sit at the last node passed (at the end, `truck-a` is drawn in section-1 while it stopped on the way to section-2).
 - **Reset aborts the simulator only:** output an agent was still producing for the aborted run may appear after the reset; the next start begins a fresh run everywhere (decision 0009).
 - **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation, a maintenance window or a shift roster is only logged (decisions 0004, 0008).
@@ -279,7 +279,6 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Stage polish: no stale values on the stage pages
-2. Stage operation (one start command, rationale cache pre-run with the real model, rehearsal checklist)
-3. Methane scenario for follow-up questions
-4. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks
+1. Stage operation (one start command, rationale cache pre-run with the real model, rehearsal checklist)
+2. Methane scenario for follow-up questions
+3. Reserve: approvals with an effect, a person's dispatch command, lifting halts, clock ticks

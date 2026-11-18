@@ -84,8 +84,20 @@ public static class MapLayout
 }
 
 /// <summary>One zone as the map shows it.</summary>
+/// <param name="LevelSinceSimTimeMs">When Safety Risk reported the current level; null if it never reported the zone (green).</param>
 /// <param name="Halted">The exclusion zone controller halted autonomous vehicles here (decision 0002).</param>
-public sealed record ZoneView(string Zone, TarpLevel Level, double? Score, bool Locked, string? LockReason, long? LockedUntilSimTimeMs, bool Halted);
+/// <remarks>
+/// No score: Safety Risk publishes <c>risk.zone</c> only when a level changes, so the level is always current but the
+/// last reported score may not be (after crew-a's withdrawal it would still say 0.90 while the agent's score is 0.70).
+/// The feed shows every reported score with its time.
+/// </remarks>
+public sealed record ZoneView(string Zone, TarpLevel Level, long? LevelSinceSimTimeMs, bool Locked, string? LockReason, long? LockedUntilSimTimeMs, bool Halted)
+{
+    /// <summary>"orange since T+00:12:00", or just "green" for a zone never reported.</summary>
+    public string LevelText => LevelSinceSimTimeMs is { } since
+        ? $"{Level.ToString().ToLowerInvariant()} since {SimClock.Format(since)}"
+        : Level.ToString().ToLowerInvariant();
+}
 
 /// <summary>One truck: where it was last reported (the last node passed, decision 0003) and what it does.</summary>
 public sealed record TruckView(string TruckId, TruckType Type, string Node, TruckStatus Status, string LoadingPoint, IReadOnlyList<string> Route)
@@ -122,6 +134,16 @@ public sealed record MapSnapshot(
 
     /// <summary>Trucks last reported at <paramref name="node"/>, by id.</summary>
     public IReadOnlyList<TruckView> TrucksAt(string node) => [.. Trucks.Where(t => t.Node == node)];
+
+    /// <summary>
+    /// A rejection from the current simulated time (act 3 while it happens) is drawn in red; once time has moved on
+    /// it is old news and drawn faded, also when the page is opened later.
+    /// </summary>
+    public bool IsRecent(RejectedRoute rejection)
+    {
+        ArgumentNullException.ThrowIfNull(rejection);
+        return LatestSimTimeMs is not { } now || rejection.SimTimeMs >= now;
+    }
 }
 
 /// <summary>
@@ -192,7 +214,9 @@ public sealed class MineMap
         {
             case Subjects.RiskZone:
                 var risk = evt.Read<RiskZone>();
-                return UpdateZone(risk.Zone, z => z with { Level = risk.Level, Score = risk.Score });
+                return UpdateZone(risk.Zone, z => z.Level == risk.Level && z.LevelSinceSimTimeMs is not null
+                    ? z
+                    : z with { Level = risk.Level, LevelSinceSimTimeMs = evt.SimTimeMs });
 
             case Subjects.ZoneLock:
                 var zoneLock = evt.Read<ZoneLock>();
@@ -282,7 +306,7 @@ public sealed class MineMap
     private static ImmutableSortedDictionary<string, ZoneView> InitialZones() =>
         MineLayout.Zones.ToImmutableSortedDictionary(
             z => z,
-            z => new ZoneView(z, TarpLevel.Green, Score: null, Locked: false, LockReason: null, LockedUntilSimTimeMs: null, Halted: false),
+            z => new ZoneView(z, TarpLevel.Green, LevelSinceSimTimeMs: null, Locked: false, LockReason: null, LockedUntilSimTimeMs: null, Halted: false),
             StringComparer.Ordinal);
 
     private static ImmutableSortedDictionary<string, T> Empty<T>() => ImmutableSortedDictionary.Create<string, T>(StringComparer.Ordinal);
