@@ -173,7 +173,7 @@ Recommendations that need a person are `human-decision` items; the person's answ
     role: safety-officer
 ```
 
-Only the simulated world acts on it: `CrewSimulator` withdraws every crew in the recommendation's zone to the muster zone (section-1, by the decline), or else to the nearest open zone, reachable without entering a locked or orange zone. Nothing moves without an approval. After a rejection, Safety Risk does not recommend again for that zone at that level, only on escalation (decision 0004). Live, the inbox (increment 12) will publish these decisions; until then the simulator plays the scripted one.
+Only the simulated world acts on it: `CrewSimulator` withdraws every crew in the recommendation's zone to the muster zone (section-1, by the decline), or else to the nearest open zone, reachable without entering a locked or orange zone. Nothing moves without an approval. After a rejection, Safety Risk does not recommend again for that zone at that level, only on escalation (decision 0004). Live, the inbox (increment 12) will publish these decisions; until then the simulator plays the scripted one. Decision 0008 settles how the two coexist: a simulator switch (`--live-inbox`, later `--live-panel` for the presenter's steps) hands a person's scripted steps over to the UI, and the simulator waits at the step's scripted time until the person acts.
 
 ## Maintenance
 

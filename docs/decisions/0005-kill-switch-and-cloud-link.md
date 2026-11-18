@@ -19,4 +19,4 @@ Act 5 shows that failures do not change safety: the cloud link drops and the pre
 - At T+20:30 `truck-a` is between section-1 and section-2 but is shown at section-1 (no position along a road; decision 0003). The map (increment 11) should show it as stopped, not as being in the crews' zone.
 - A killed agent's `AgentComponent` skips events entirely, so after `resume` the agent works from stale state (e.g. dispatch still thinks a manual truck is en route until its next `fleet.state`). If it re-plans such a truck, the envelope may approve, but the truck ignores the command because it came from the dispatcher.
 - Nothing returns a truck from manual dispatch yet; that needs a person's command, which the inbox or the presenter panel has to provide (no subject or payload for it yet).
-- Live, the scripted kill step will compete with the panel's kill switch (increment 13), as the scripted decision does with the inbox.
+- Live, the scripted kill and cloud steps and the panel are reconciled by decision 0008 (`--live-panel`, gates at the scripted time).
