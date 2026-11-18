@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+# Bahamut stage operation (increment 14): one command to start, check and stop the whole demo.
+#
+#   scripts/demo.sh start     NATS, safety layer, four agents, web UI, then the simulator in panel mode
+#                             (--live-panel --live-inbox). Checks the rationale cache first and warns if incomplete.
+#   scripts/demo.sh prerun    fills the rationale cache: one scripted run at normal pace with the model, the agents
+#                             wait for their model calls, then the cache check. Needs Ollama with the model.
+#   scripts/demo.sh check     the rationale cache check only (exit code 0: complete, 2: entries missing)
+#   scripts/demo.sh status    which demo processes run, and whether NATS, the web UI and Ollama answer
+#   scripts/demo.sh stop      stops the processes this script started (NATS keeps running; add --nats to stop it)
+#
+# Options for start: --no-llm (template text only), --no-build, --open (open the presenter panel in the browser).
+# Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
+# Logs and process ids go to .demo/ in the repository root. Works with the macOS default bash 3.2.
+set -euo pipefail
+
+# Job control: background processes get their own process group and keep SIGINT. Without it, bash starts them with
+# SIGINT ignored, .NET keeps that, and the hosts never run their Ctrl+C shutdown (agents waiting for model calls).
+set -m
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE="$ROOT/.demo"
+LOGS="$STATE/logs"
+PIDS="$STATE/pids"
+CONFIG=Debug
+TFM=net10.0
+WEB_PORT="${BAHAMUT_WEB_PORT:-5080}"
+WEB_URL="http://localhost:$WEB_PORT"
+SCENARIO="scenarios/seismic-after-blast.yaml"
+export BAHAMUT_RATIONALE_CACHE="${BAHAMUT_RATIONALE_CACHE:-$ROOT/rationale-cache}"
+export NATS_URL="${NATS_URL:-nats://localhost:4222}"
+MODEL="${Llm__Model:-gemma4:26b}"
+OLLAMA_URL="http://localhost:11434"
+
+# Start order: safety layer, agents, web UI (before the simulator: the UI has no replay), simulator.
+AGENTS="Bahamut.Agents.SafetyRisk Bahamut.Agents.FleetDispatch Bahamut.Agents.Maintenance Bahamut.Agents.ShiftPlanning"
+
+say() { printf '\033[1m%s\033[0m %s\n' "[demo]" "$*"; }
+warn() { printf '\033[1;33m%s\033[0m %s\n' "[demo] WARNING:" "$*" >&2; }
+fail() { printf '\033[1;31m%s\033[0m %s\n' "[demo] ERROR:" "$*" >&2; exit 1; }
+
+binary() { echo "$ROOT/src/$1/bin/$CONFIG/$TFM/$1"; }
+
+alive() { kill -0 "$1" 2>/dev/null; }
+
+# Our own processes only: one "<pid> <name>" line per process this script started.
+our_pids() { [ -f "$PIDS" ] && cat "$PIDS" || true; }
+
+running_count() {
+    local n=0 pid name
+    while read -r pid name; do
+        [ -n "$pid" ] && alive "$pid" && n=$((n + 1))
+    done < <(our_pids)
+    echo "$n"
+}
+
+# Bahamut processes this script did not start (another stack on this machine joins the same bus).
+foreign_processes() {
+    local ours
+    ours=" $(our_pids | awk '{print $1}' | tr '\n' ' ') "
+    ps -axo pid=,command= | grep -E "Bahamut\.(Safety\.Host|Agents\.|Simulator|Web)" | grep -v grep | while read -r pid cmd; do
+        case "$ours" in *" $pid "*) ;; *) echo "$pid $cmd" ;; esac
+    done || true
+}
+
+nats_monitor_up() { curl -fsS -m 2 "http://localhost:8222/healthz" >/dev/null 2>&1; }
+
+web_up() { curl -fsS -m 2 -o /dev/null "$WEB_URL/panel" 2>/dev/null; }
+
+ollama_has_model() { curl -fsS -m 2 "$OLLAMA_URL/api/tags" 2>/dev/null | grep -q "\"name\":\"$MODEL\""; }
+
+# Waits until a log file contains a line (a host prints it once it is subscribed), or the process died.
+wait_for_log() {
+    local pid="$1" log="$2" pattern="$3" seconds="${4:-30}" i=0
+    while [ "$i" -lt $((seconds * 10)) ]; do
+        grep -q -- "$pattern" "$log" 2>/dev/null && return 0
+        alive "$pid" || { tail -n 20 "$log" >&2; fail "$(basename "$log" .log) exited during start-up (log: $log)"; }
+        sleep 0.1
+        i=$((i + 1))
+    done
+    tail -n 20 "$log" >&2
+    fail "$(basename "$log" .log) did not report ready within ${seconds}s (log: $log)"
+}
+
+# Starts a built host in the background from the repository root (relative paths such as the scenario and the
+# cache resolve there) with stdin from /dev/null, so it never waits for Enter. Prints the pid.
+launch() {
+    local name="$1"; shift
+    local bin
+    bin="$(binary "$name")"
+    [ -x "$bin" ] || fail "$name is not built ($bin); run without --no-build"
+    (cd "$ROOT" && exec "$bin" "$@" </dev/null >"$LOGS/$name.log" 2>&1) &
+    local pid=$!
+    echo "$pid $name" >>"$PIDS"
+    echo "$pid"
+}
+
+ensure_nats() {
+    if nats_monitor_up; then
+        say "NATS is up"
+        return
+    fi
+
+    command -v docker >/dev/null || fail "docker is not installed and NATS does not answer on :8222"
+    docker info >/dev/null 2>&1 || fail "Docker is not running (start Docker Desktop) and NATS does not answer on :8222"
+    say "starting NATS (docker compose)"
+    (cd "$ROOT" && docker compose up -d --wait nats >"$LOGS/nats.log" 2>&1) || { cat "$LOGS/nats.log" >&2; fail "NATS did not start (offline without the nats:2.11 image? pull it beforehand)"; }
+    local i=0
+    until nats_monitor_up; do
+        [ "$i" -ge 100 ] && fail "NATS does not answer on :8222"
+        sleep 0.1
+        i=$((i + 1))
+    done
+
+    say "NATS is up"
+}
+
+build() {
+    say "building ($CONFIG)"
+    (cd "$ROOT" && dotnet build Bahamut.slnx -c "$CONFIG" -v q -nologo >"$LOGS/build.log" 2>&1) || { tail -n 30 "$LOGS/build.log" >&2; fail "build failed (log: $LOGS/build.log)"; }
+}
+
+# The cache check (decision 0007): derives the needed keys from a kernel run. Returns its exit code.
+check_cache() {
+    local code=0
+    "$(binary Bahamut.Demo.Kernel)" --check-cache "--cache=$BAHAMUT_RATIONALE_CACHE" "--model=$MODEL" || code=$?
+    return "$code"
+}
+
+refuse_if_running() {
+    [ "$(running_count)" -eq 0 ] || fail "the demo is already running (scripts/demo.sh status; stop it with scripts/demo.sh stop)"
+    local foreign
+    foreign="$(foreign_processes)"
+    if [ -n "$foreign" ]; then
+        printf '%s\n' "$foreign" >&2
+        fail "other Bahamut processes run on this machine (above); they would join the same bus. Stop them first."
+    fi
+
+    if lsof -nP -iTCP:"$WEB_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+        fail "port $WEB_PORT is in use (lsof -iTCP:$WEB_PORT -sTCP:LISTEN)"
+    fi
+}
+
+prepare() {
+    mkdir -p "$LOGS"
+    : >"$PIDS"
+    rm -f "$LOGS"/*.log
+}
+
+start_backend() {
+    local llm_flag="$1"
+    local pid
+    pid="$(launch Bahamut.Safety.Host)"
+    wait_for_log "$pid" "$LOGS/Bahamut.Safety.Host.log" "checking"
+    for agent in $AGENTS; do
+        pid="$(launch "$agent" $llm_flag)"
+        wait_for_log "$pid" "$LOGS/$agent.log" "listening on"
+    done
+
+    say "safety layer and four agents are listening"
+}
+
+cmd_start() {
+    local no_llm="" no_build="" open_browser=""
+    for arg in "$@"; do
+        case "$arg" in
+            --no-llm) no_llm="--no-llm" ;;
+            --no-build) no_build=1 ;;
+            --open) open_browser=1 ;;
+            *) fail "unknown option for start: $arg" ;;
+        esac
+    done
+
+    local started=$SECONDS
+    refuse_if_running
+    prepare
+    ensure_nats
+    [ -n "$no_build" ] || build
+
+    local cache_ok=1
+    if [ -z "$no_llm" ]; then
+        say "checking the rationale cache"
+        check_cache || cache_ok=0
+        if [ "$cache_ok" -eq 0 ]; then
+            if ollama_has_model; then
+                warn "the rationale cache is incomplete: those rationales show the template text in this run (the model fills the cache in the background). Run scripts/demo.sh prerun before the show."
+            else
+                warn "the rationale cache is incomplete and Ollama does not answer with $MODEL: those rationales show the template text. Run scripts/demo.sh prerun before the show."
+            fi
+        fi
+    fi
+
+    start_backend "$no_llm"
+
+    local pid
+    # Development: static web assets come from the build output (decision 0006); the content root is the project.
+    pid="$(launch Bahamut.Web --urls "$WEB_URL" --environment Development --contentRoot "$ROOT/src/Bahamut.Web")"
+    local i=0
+    until web_up; do
+        alive "$pid" || { tail -n 20 "$LOGS/Bahamut.Web.log" >&2; fail "the web UI exited during start-up (log: $LOGS/Bahamut.Web.log)"; }
+        [ "$i" -ge 600 ] && fail "the web UI does not answer on $WEB_URL"
+        sleep 0.1
+        i=$((i + 1))
+    done
+
+    wait_for_log "$pid" "$LOGS/Bahamut.Web.log" "Feed listening on" 30
+    say "web UI on $WEB_URL"
+
+    pid="$(launch Bahamut.Simulator "$SCENARIO" --live-panel --live-inbox)"
+    wait_for_log "$pid" "$LOGS/Bahamut.Simulator.log" "Panel mode: waiting"
+
+    say "demo ready in $((SECONDS - started))s: presenter panel $WEB_URL/panel, feed $WEB_URL/, map $WEB_URL/map, inbox $WEB_URL/inbox"
+    [ "$cache_ok" -eq 1 ] || warn "reminder: the rationale cache is incomplete (see above)"
+    [ -z "$no_llm" ] || warn "--no-llm: every rationale is template text"
+    [ -z "$open_browser" ] || open "$WEB_URL/panel"
+}
+
+cmd_prerun() {
+    local no_build=""
+    for arg in "$@"; do
+        case "$arg" in
+            --no-build) no_build=1 ;;
+            *) fail "unknown option for prerun: $arg" ;;
+        esac
+    done
+
+    refuse_if_running
+    prepare
+    ollama_has_model || fail "Ollama does not answer with $MODEL on $OLLAMA_URL (ollama serve; ollama pull $MODEL)"
+    ensure_nats
+    [ -n "$no_build" ] || build
+
+    start_backend ""
+
+    # A scripted run at normal pace (not --fast, which outruns the agents); --no-pause because nobody presses
+    # Enter. The scripted run exits when the scenario ends.
+    say "playing the scenario once with the model (about a minute)"
+    local pid
+    pid="$(launch Bahamut.Simulator "$SCENARIO" --no-pause)"
+    while alive "$pid"; do sleep 0.5; done
+    wait "$pid" 2>/dev/null || true
+
+    # Ctrl+C makes each agent wait for its pending model calls (Llm:ShutdownTimeoutSeconds) and log what it could not write.
+    say "scenario done; letting the agents finish their model calls"
+    stop_ours
+    grep -h "not written\|not cached\|Failed\|failed" "$LOGS"/Bahamut.Agents.*.log 2>/dev/null || true
+
+    say "checking the rationale cache"
+    check_cache
+}
+
+# SIGINT to every process we started, newest first (simulator before the hosts), then wait; SIGKILL after the
+# agents' shutdown timeout. Never touches processes we did not start.
+stop_ours() {
+    local lines pid name
+    lines="$(our_pids)"
+    [ -n "$lines" ] || return 0
+    echo "$lines" | tail -r | while read -r pid name; do
+        if alive "$pid"; then
+            say "stopping $name ($pid)"
+            kill -INT "$pid" 2>/dev/null || true
+            # The simulator and the web UI must be gone before the agents stop, so no new work reaches them.
+            case "$name" in Bahamut.Simulator | Bahamut.Web) wait_gone "$pid" 15 || true ;; esac
+        fi
+    done
+
+    echo "$lines" | while read -r pid name; do
+        wait_gone "$pid" 130 || { warn "$name ($pid) did not stop; killing it"; kill -KILL "$pid" 2>/dev/null || true; }
+    done
+
+    : >"$PIDS"
+}
+
+wait_gone() {
+    local pid="$1" seconds="$2" i=0
+    while alive "$pid"; do
+        [ "$i" -ge $((seconds * 10)) ] && return 1
+        sleep 0.1
+        i=$((i + 1))
+    done
+
+    return 0
+}
+
+cmd_stop() {
+    stop_ours
+    if [ "${1:-}" = "--nats" ]; then
+        say "stopping NATS"
+        (cd "$ROOT" && docker compose stop nats)
+    fi
+
+    say "stopped"
+}
+
+cmd_status() {
+    local pid name
+    while read -r pid name; do
+        [ -n "$pid" ] || continue
+        if alive "$pid"; then echo "  running  $name ($pid)"; else echo "  STOPPED  $name ($pid, log: $LOGS/$name.log)"; fi
+    done < <(our_pids)
+
+    [ -n "$(our_pids)" ] || echo "  no demo processes started by this script"
+    local foreign
+    foreign="$(foreign_processes)"
+    [ -z "$foreign" ] || { echo "  other Bahamut processes:"; printf '    %s\n' "$foreign"; }
+    nats_monitor_up && echo "  NATS     up" || echo "  NATS     down"
+    web_up && echo "  web UI   $WEB_URL" || echo "  web UI   down"
+    ollama_has_model && echo "  Ollama   $MODEL available" || echo "  Ollama   $MODEL not available (fine for the show when the cache is complete)"
+}
+
+mkdir -p "$LOGS"
+case "${1:-}" in
+    start) shift; cmd_start "$@" ;;
+    prerun) shift; cmd_prerun "$@" ;;
+    check) [ -x "$(binary Bahamut.Demo.Kernel)" ] || build; check_cache ;;
+    status) cmd_status ;;
+    stop) shift; cmd_stop "$@" ;;
+    *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+esac

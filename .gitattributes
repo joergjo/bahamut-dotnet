@@ -1,2 +1,5 @@
 # Golden logs are compared byte for byte; keep LF on every platform.
 tests/golden/*.jsonl text eol=lf
+
+# Shell scripts run with bash, which fails on CRLF; keep LF on every platform.
+*.sh text eol=lf
