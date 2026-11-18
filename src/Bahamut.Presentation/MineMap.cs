@@ -196,8 +196,9 @@ public sealed class MineMap
                 return false;
             }
 
+            var before = latest;
             latest = latest is { } l ? Math.Max(l, evt.SimTimeMs) : evt.SimTimeMs;
-            changed = Apply(evt);
+            changed = Apply(evt) || (evt.Subject == Subjects.SimTick && before != latest); // a tick moves the clock shown
         }
 
         if (changed)

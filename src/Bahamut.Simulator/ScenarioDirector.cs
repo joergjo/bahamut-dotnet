@@ -8,7 +8,8 @@ namespace Bahamut.Simulator;
 /// The simulator in panel mode (<c>--live-panel</c>, decision 0009): it stays up and plays the scenario on the
 /// presenter's commands from <c>bahamut.sim.control</c>.
 /// <list type="bullet">
-/// <item><c>start</c> plays a new run (ignored while one is in progress): a fresh simulated world and fresh gates.
+/// <item><c>start</c> plays a new run (ignored while one is in progress; a run whose script has ended only lets
+/// its clock run on, decision 0013, and is replaced): a fresh simulated world and fresh gates.
 /// Hosts and UI models start over themselves when they see the run's first event.</item>
 /// <item><c>continue</c> continues at a pause or skips a gate (as Enter does); dropped if nothing waits.</item>
 /// <item><c>speed</c> multiplies the scenario's time scale from the next moment on.</item>
@@ -66,7 +67,7 @@ public sealed class ScenarioDirector(
         {
             switch (command.Action)
             {
-                case SimControl.Start when current?.Playing.IsCompleted == false:
+                case SimControl.Start when current?.ScriptEnded.IsCompleted == false:
                     log.WriteLine("  start ignored: a run is in progress (reset first)");
                     break;
 
@@ -111,7 +112,7 @@ public sealed class ScenarioDirector(
         var handover = new ScenarioHandover(handedOver);
         var runner = new SimulationRunner(bus, log, presenter.WaitAsync, world.FeedAsync, handover, pace, $"sim-status-r{number}-");
         var playing = PlayAsync(runner, cts.Token);
-        return new Run(cts, handover, listening, playing);
+        return new Run(cts, handover, listening, playing, runner.ScriptEnded);
     }
 
     private async Task PlayAsync(SimulationRunner runner, CancellationToken cancellationToken)
@@ -156,5 +157,5 @@ public sealed class ScenarioDirector(
             cancellationToken);
     }
 
-    private sealed record Run(CancellationTokenSource Cancellation, ScenarioHandover Handover, Task Listening, Task Playing);
+    private sealed record Run(CancellationTokenSource Cancellation, ScenarioHandover Handover, Task Listening, Task Playing, Task ScriptEnded);
 }

@@ -12,7 +12,9 @@ namespace Bahamut.Demo.Kernel;
 /// <item>Their outputs join a FIFO queue, which is drained completely before the next scenario event,
 /// just as live agents react before the next sensor reading arrives.</item>
 /// </list>
-/// The result is the full event log in processing order: the basis of the golden-log test.
+/// The result is the full event log in processing order: the basis of the golden-log test. Clock ticks
+/// (<c>sim.tick</c>, <see cref="ClockTicks"/>) are processed like any scenario event but not logged: they
+/// carry nothing but the time, and what they cause (a truck arriving, a lock released) is logged.
 /// </summary>
 public sealed class DemoKernel
 {
@@ -58,7 +60,11 @@ public sealed class DemoKernel
                         $"Scenario event {item.Event!.Id} triggered more than {MaxEventsPerScenarioEvent} events; components are feeding each other in a loop.");
                 }
 
-                log.Add(evt);
+                if (evt.Subject != Subjects.SimTick)
+                {
+                    log.Add(evt);
+                }
+
                 foreach (var component in components)
                 {
                     foreach (var output in await component.HandleAsync(evt, cancellationToken))

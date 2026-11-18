@@ -43,7 +43,7 @@ public sealed record SafetyOutput(string Subject, object Payload);
 /// a new blast extends the lock. The release is published with the first world event at or after the
 /// end of the window (the kernel has no clock ticks), never earlier.</item>
 /// <item>X2: a seismic event of magnitude <see cref="HaltMagnitude"/> or more halts autonomous vehicles in its zone, immediately.</item>
-/// <item>X3: only simulated-world events count (<see cref="WorldSubjects"/>), also for advancing time;
+/// <item>X3: only simulated-world events count (<see cref="WorldSubjects"/>, including the clock's ticks), also for advancing time;
 /// agent output, control commands and kill-switches never change what the controller does.</item>
 /// <item>X4: a methane reading of <see cref="GasLockPercent"/> or more locks its zone ("flammable gas") and
 /// halts autonomous vehicles there, once until released; a reading below <see cref="GasReleasePercent"/>
@@ -87,6 +87,7 @@ public static class ExclusionZoneRules
         Subjects.SensorGas,
         Subjects.CrewPosition,
         Subjects.FleetState,
+        Subjects.SimTick,
     ];
 
     public static (ExclusionZoneState State, IReadOnlyList<SafetyOutput> Outputs) Apply(ExclusionZoneState state, BusEvent evt)

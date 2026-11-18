@@ -210,6 +210,9 @@ public enum SimState
 /// </summary>
 public sealed record SimStatus(SimState State, string? Note = null, string? WaitingForRole = null, string? WaitingFor = null);
 
+/// <summary>A tick of the simulated clock on <c>bahamut.sim.tick</c>; the event's <c>SimTimeMs</c> is the time. Carries nothing else.</summary>
+public sealed record SimTick;
+
 /// <summary>
 /// A presenter command for the simulator in panel mode, on <c>bahamut.sim.control</c>. <paramref name="Speed"/>
 /// multiplies the scenario's time scale (only with <see cref="SetSpeed"/>).

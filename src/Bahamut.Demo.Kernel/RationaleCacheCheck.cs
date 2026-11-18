@@ -26,7 +26,7 @@ public static class RationaleCacheCheck
     public static async Task<RationaleCacheReport> RunAsync(ScenarioDefinition scenario, string cacheDirectory, string modelTag, CancellationToken cancellationToken)
     {
         var recorder = new RecordingRationaleProvider();
-        await new DemoKernel(DemoComponents.Create(recorder)).RunAsync(ScenarioCompiler.Compile(scenario), cancellationToken);
+        await new DemoKernel(DemoComponents.Create(recorder)).RunAsync(ScenarioCompiler.Schedule(scenario), cancellationToken);
 
         var template = new TemplateRationaleProvider();
         var cache = new CachedRationaleProvider(cacheDirectory, modelTag, template, template);

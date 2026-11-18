@@ -21,7 +21,7 @@ public class PanelTests
             .Where(l => l.Length > 0)
             .Select(l => JsonSerializer.Deserialize<BusEvent>(l, BahamutJson.Options)!)]);
 
-    private static IReadOnlyList<ScheduledItem> MainScript() => ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
+    private static IReadOnlyList<ScheduledItem> MainScript() => ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast());
 
     private static IReadOnlyList<IEventComponent> World() => [.. DemoComponents.Create().Take(3)];
 
@@ -241,6 +241,9 @@ public class PanelTests
         await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct, from);
         await WaitFor(bus, e => e.Id == "fleet-sim-0006", ct, from);
+
+        // The clock runs on for an hour after the script (decision 0013): the section-3 release and the halt lift follow.
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().Note == SimulationRunner.ClockStopped, ct, from);
         await Task.Delay(200, ct); // let late output (if any) arrive
         web.CatchUp();
         return [.. bus.Log.Skip(from)];
@@ -258,7 +261,7 @@ public class PanelTests
 
         // Nothing else happened, apart from the people's events and the simulator's status.
         string[] extraSources = [Presentation.Inbox.Source, LiveControl.Source];
-        var others = run.Where(e => e.Subject != Subjects.SimStatus && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
+        var others = run.Where(e => e.Subject is not (Subjects.SimStatus or Subjects.SimTick) && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
         Assert.Equal(Golden.Value.Select(e => e.Id).Except(PeoplesSteps).Order(StringComparer.Ordinal), others);
         Assert.Equal(
             [$"inbox-{Recommendation}", .. panelIds],

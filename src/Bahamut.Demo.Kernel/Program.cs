@@ -35,7 +35,7 @@ if (args.Contains("--check-cache"))
 }
 
 var kernel = new DemoKernel(DemoComponents.Create());
-var events = await kernel.RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.ByName(name)), CancellationToken.None);
+var events = await kernel.RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.ByName(name)), CancellationToken.None);
 
 if (args.Contains("--jsonl"))
 {

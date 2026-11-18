@@ -30,6 +30,10 @@ public static class ScenarioCompiler
 {
     public const string Source = ScenarioRun.Source;
 
+    /// <summary>The compiled scenario with the simulated clock's ticks (<see cref="ClockTicks"/>): what the kernel and the live simulator play.</summary>
+    public static IReadOnlyList<ScheduledItem> Schedule(ScenarioDefinition scenario, long? afterEnd = null) =>
+        ClockTicks.Insert(Compile(scenario), afterEnd);
+
     public static IReadOnlyList<ScheduledItem> Compile(ScenarioDefinition scenario)
     {
         var start = SimClock.Parse(scenario.Start);

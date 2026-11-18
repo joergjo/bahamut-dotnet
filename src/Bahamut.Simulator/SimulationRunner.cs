@@ -10,6 +10,9 @@ namespace Bahamut.Simulator;
 /// <para>Live control (decision 0008): pauses wait for the presenter and steps handed over to people
 /// (<see cref="ScenarioHandover"/>) become gates. Both are reported on <c>bahamut.sim.status</c>,
 /// stamped with the step's simulated time, so a person's event can carry that time.</para>
+/// <para>Clock ticks (<see cref="ClockTicks"/>) in the list are published like scripted events, but the
+/// script ends with its last scripted step: <see cref="SimState.Finished"/> is reported then, and again with
+/// <see cref="ClockStopped"/> as its note when the ticks after it have run out (decision 0013).</para>
 /// </summary>
 /// <param name="waitForPresenter">Completes when the presenter continues (Enter); null plays without pauses.</param>
 /// <param name="onPublished">Called after each scenario event is published (the in-process world).</param>
@@ -28,14 +31,48 @@ public sealed class SimulationRunner(
     /// <summary>Real-time slice in which a speed change takes effect.</summary>
     private static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>The note of the last <see cref="SimState.Finished"/> status, when the clock stops after the script.</summary>
+    public const string ClockStopped = "clock stopped";
+
+    private readonly TaskCompletionSource scriptEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int statusSequence;
+
+    /// <summary>Completes when the script's last step has been played (the clock may still run on), or the run was cancelled.</summary>
+    public Task ScriptEnded => scriptEnded.Task;
 
     public async Task RunAsync(IReadOnlyList<ScheduledItem> items, double timeScale, bool fast, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
+        try
+        {
+            await PlayAsync(items, timeScale, fast, cancellationToken);
+        }
+        finally
+        {
+            scriptEnded.TrySetResult();
+        }
+    }
+
+    private async Task PlayAsync(IReadOnlyList<ScheduledItem> items, double timeScale, bool fast, CancellationToken cancellationToken)
+    {
+        var lastScripted = -1;
+        for (var i = items.Count - 1; i >= 0; i--)
+        {
+            if (!ClockTicks.IsTick(items[i]))
+            {
+                lastScripted = i;
+                break;
+            }
+        }
+
         long? previous = null;
         for (var i = 0; i < items.Count; i++)
         {
+            if (i == lastScripted + 1 && i > 0)
+            {
+                await EndScriptAsync(items[lastScripted].SimTimeMs, items[^1].SimTimeMs, cancellationToken);
+            }
+
             var item = items[i];
             if (!fast && previous is { } prev && item.SimTimeMs > prev && timeScale > 0)
             {
@@ -68,17 +105,34 @@ public sealed class SimulationRunner(
             }
 
             await bus.PublishAsync(evt, cancellationToken);
-            log.WriteLine($"  {evt.SimTime}  -> {evt.Subject,-34} {evt.Payload.GetRawText()}");
+            if (!ClockTicks.IsTick(item))
+            {
+                log.WriteLine($"  {evt.SimTime}  -> {evt.Subject,-34} {evt.Payload.GetRawText()}");
+            }
+
             if (onPublished is not null)
             {
                 await onPublished(evt, cancellationToken);
             }
         }
 
-        if (previous is { } end)
+        if (lastScripted == items.Count - 1 && previous is { } end)
         {
-            await PublishStatusAsync(end, new SimStatus(SimState.Finished), cancellationToken);
+            await EndScriptAsync(end, end, cancellationToken);
         }
+        else if (previous is { } stopped)
+        {
+            log.WriteLine($"  {SimClock.Format(stopped)}  .. {ClockStopped}");
+            await PublishStatusAsync(stopped, new SimStatus(SimState.Finished, ClockStopped), cancellationToken);
+        }
+    }
+
+    private async Task EndScriptAsync(long end, long clockUntil, CancellationToken cancellationToken)
+    {
+        var note = clockUntil > end ? $"script ended; the clock runs on until {SimClock.Format(clockUntil)}" : null;
+        log.WriteLine($"  {SimClock.Format(end)}  .. script ended{(note is null ? "" : $", clock runs on until {SimClock.Format(clockUntil)}")}");
+        await PublishStatusAsync(end, new SimStatus(SimState.Finished, note), cancellationToken);
+        scriptEnded.TrySetResult();
     }
 
     /// <summary>Lets <paramref name="simulatedMs"/> pass at the time scale times the presenter's current speed.</summary>

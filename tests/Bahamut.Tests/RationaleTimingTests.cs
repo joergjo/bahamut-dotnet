@@ -27,7 +27,7 @@ public class RationaleTimingTests
 
             // The model is blocked: the run still completes, identical to the golden log (template text).
             var first = await new DemoKernel(DemoComponents.Create(rationale))
-                .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), ct);
+                .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), ct);
             var golden = await File.ReadAllTextAsync(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl"), ct);
             Assert.Equal(golden, EventLog.ToJsonLines(first));
             Assert.Equal(6, rationale.Pending);
@@ -42,7 +42,7 @@ public class RationaleTimingTests
             var callsBefore = client.Calls;
             using var replay = Background(dir, client);
             var second = await new DemoKernel(DemoComponents.Create(replay))
-                .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), ct);
+                .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), ct);
             Assert.Equal(callsBefore, client.Calls);
             Assert.Equal(first.Select(e => (e.Id, e.Subject)), second.Select(e => (e.Id, e.Subject)));
             var texts = second.Where(e => e.Payload.TryGetProperty("rationale", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.Object)

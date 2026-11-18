@@ -174,7 +174,7 @@ public class InboxTests
     public async Task An_inbox_approval_at_the_gate_gives_the_kernels_decisions_and_input_hashes()
     {
         var ct = TestContext.Current.CancellationToken;
-        var items = MainScript().ToList();
+        var items = ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()).ToList();
         var index = items.FindIndex(i => i.Event?.Id == ScriptedDecisionId);
         var gateTime = items[index].SimTimeMs;
 
@@ -218,7 +218,7 @@ public class InboxTests
         Assert.Equal("safety-risk-0003", withdraw.EventId);
         Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "maint-fan-4b-sim-0006").State);
         Assert.Null(inbox.Gate);
-        Assert.Equal(SimClock.Parse("T+20:30"), inbox.LatestSimTimeMs);
+        Assert.Equal(SimClock.Parse("T+42:00"), inbox.LatestSimTimeMs); // the clock ran on after the script (decision 0013)
     }
 
     [Fact]
