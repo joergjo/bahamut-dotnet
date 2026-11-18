@@ -10,11 +10,14 @@ public static class BuiltInScenarios
 {
     public const string SeismicAfterBlastName = "seismic-after-blast";
 
-    public static IReadOnlyList<string> Names { get; } = [SeismicAfterBlastName];
+    public const string MethaneSection2Name = "methane-section-2";
+
+    public static IReadOnlyList<string> Names { get; } = [SeismicAfterBlastName, MethaneSection2Name];
 
     public static ScenarioDefinition ByName(string name) => name switch
     {
         SeismicAfterBlastName => SeismicAfterBlast(),
+        MethaneSection2Name => MethaneSection2(),
         _ => throw new ArgumentException($"Unknown built-in scenario '{name}'. Known: {string.Join(", ", Names)}.", nameof(name)),
     };
 
@@ -71,6 +74,59 @@ public static class BuiltInScenarios
             new() { At = "T+20:00", Action = "cloud.disconnect" },
             new() { At = "T+20:30", Pause = true, Note = "Act 5" },
             new() { At = "T+20:30", Action = "kill", Target = "fleet-dispatch" },
+        ],
+    };
+
+    /// <summary>Reserve scenario for follow-up questions, mirroring scenarios/methane-section-2.yaml.</summary>
+    public static ScenarioDefinition MethaneSection2() => new()
+    {
+        Scenario = MethaneSection2Name,
+        Seed = 4712,
+        TimeScale = 30,
+        Start = "T-05:00",
+        Crews =
+        [
+            new()
+            {
+                Id = "crew-c",
+                Zone = "section-2",
+                Headcount = 3,
+                Members =
+                [
+                    new() { Id = "c-supervisor", Qualification = "supervisor", HoursWorked = 0.5 },
+                    new() { Id = "c-miner-1", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "c-miner-2", Qualification = "miner", HoursWorked = 0.5 },
+                ],
+            },
+            new()
+            {
+                Id = "crew-b",
+                Zone = "section-1",
+                Headcount = 4,
+                Members =
+                [
+                    new() { Id = "b-supervisor", Qualification = "supervisor", HoursWorked = 0.5 },
+                    new() { Id = "b-miner-1", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "b-miner-2", Qualification = "miner", HoursWorked = 0.5 },
+                    new() { Id = "b-electrician", Qualification = "electrician", HoursWorked = 0.5 },
+                ],
+            },
+        ],
+        Trucks =
+        [
+            new() { Id = "truck-a", Type = "autonomous", Start = MineLayout.Crusher, LoadingPoint = "section-2" },
+            new() { Id = "truck-b", Type = "manned", Start = MineLayout.Crusher, LoadingPoint = "section-1" },
+        ],
+        Steps =
+        [
+            new() { At = "T+04:00", Event = "sensor.vent.vibration", Fan = "fan-2a", Zone = "section-2", Trend = "rising" },
+            new() { At = "T+05:00", Event = "sensor.gas", Sensor = "gas-2", Zone = "section-2", Gas = GasReading.Methane, Percent = 0.3 },
+            new() { At = "T+06:00", Event = "sensor.gas", Sensor = "gas-2", Zone = "section-2", Gas = GasReading.Methane, Percent = 0.6 },
+            new() { At = "T+06:00", Pause = true, Note = "Methane at yellow, fused to orange" },
+            new() { At = "T+08:00", Decision = "approved", Recommendation = "rec-section-2-orange-sim-0007", Role = "safety-officer", Comment = "Withdraw crew-c as recommended" },
+            new() { At = "T+10:00", Event = "sensor.gas", Sensor = "gas-2", Zone = "section-2", Gas = GasReading.Methane, Percent = 1.3 },
+            new() { At = "T+10:00", Pause = true, Note = "Methane over the limit" },
+            new() { At = "T+14:00", Event = "sensor.gas", Sensor = "gas-2", Zone = "section-2", Gas = GasReading.Methane, Percent = 0.4 },
         ],
     };
 }

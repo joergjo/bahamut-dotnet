@@ -7,6 +7,7 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 - [ ] `git pull` on main, then `scripts/demo.sh start` once with network access: it builds, pulls nothing new, and shows whether the rationale cache is complete.
 - [ ] `docker image ls nats` lists `nats:2.11` (the show starts NATS from it offline).
 - [ ] If the cache check reports missing entries (after a scenario or prompt change): `scripts/demo.sh stop`, then `scripts/demo.sh prerun` (needs Ollama with `gemma4:26b`, about a minute), until it reports "Complete: 6 of 6".
+- [ ] Reserve scenario for follow-up questions (decision 0011): `scripts/demo.sh check --scenario=methane-section-2` must report "Complete: 5 of 5"; if not, `scripts/demo.sh prerun --scenario=methane-section-2`.
 - [ ] Back up the cache: `cp -R rationale-cache ~/bahamut-rationale-cache-$(date +%F)`. It is not in git.
 - [ ] Rehearsal run: `node scripts/stage-run.mjs` must end with "stage run passed" (model texts in the feed and inbox, no template text). Run it twice in a row: the second run must pass too.
 - [ ] Fallback video: `node scripts/stage-run.mjs --record=$HOME/Movies/bahamut-fallback.mp4` (about three minutes, no narration). Watch it once. Re-record after any UI or scenario change.
@@ -27,6 +28,10 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 3. **Act 4: approve in the inbox at the gate.** Wait until the inbox badge lights up and the banner says the simulator waits for the safety officer (T+15:00). Approve only then. A decision made earlier (during the act 2 pause) carries the earlier time, so the withdrawal and everything after it differ from the rehearsed run and two rationales show template text (decision 0008).
 4. **Act 5:** at T+20:00 press **Disconnect** (highlighted), then at T+20:30 **Kill** for fleet dispatch (highlighted). The truck stops in manual dispatch.
 5. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.
+
+## Follow-up questions: the methane scenario
+
+To show gas after the main show: `scripts/demo.sh stop`, then `scripts/demo.sh start --no-build --scenario=methane-section-2`, reload the browser tabs and press **Start**. Pauses at T+06:00 (Safety Risk recommends withdrawing crew-c at yellow methane plus a failing fan) and T+10:00 (methane over 1.0 %: the safety layer locks section-2 on its own); approve in the inbox at the T+08:00 gate. Back to the main scenario: stop, then start without `--scenario`.
 
 ## When something goes wrong
 

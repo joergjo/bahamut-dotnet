@@ -10,6 +10,8 @@
 #   scripts/demo.sh stop      stops the processes this script started (NATS keeps running; add --nats to stop it)
 #
 # Options for start: --no-llm (template text only), --no-build, --open (open the presenter panel in the browser).
+# Options for start, prerun and check: --scenario=<name> plays scenarios/<name>.yaml (default seismic-after-blast;
+# the reserve scenario is methane-section-2). Each scenario needs its own prerun; both share the cache directory.
 # Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
 # Logs and process ids go to .demo/ in the repository root. Works with the macOS default bash 3.2.
 set -euo pipefail
@@ -26,7 +28,7 @@ CONFIG=Debug
 TFM=net10.0
 WEB_PORT="${BAHAMUT_WEB_PORT:-5080}"
 WEB_URL="http://localhost:$WEB_PORT"
-SCENARIO="scenarios/seismic-after-blast.yaml"
+SCENARIO_NAME="seismic-after-blast"
 export BAHAMUT_RATIONALE_CACHE="${BAHAMUT_RATIONALE_CACHE:-$ROOT/rationale-cache}"
 export NATS_URL="${NATS_URL:-nats://localhost:4222}"
 MODEL="${Llm__Model:-gemma4:26b}"
@@ -123,7 +125,7 @@ build() {
 # The cache check (decision 0007): derives the needed keys from a kernel run. Returns its exit code.
 check_cache() {
     local code=0
-    "$(binary Bahamut.Demo.Kernel)" --check-cache "--cache=$BAHAMUT_RATIONALE_CACHE" "--model=$MODEL" || code=$?
+    "$(binary Bahamut.Demo.Kernel)" "$SCENARIO_NAME" --check-cache "--cache=$BAHAMUT_RATIONALE_CACHE" "--model=$MODEL" || code=$?
     return "$code"
 }
 
@@ -139,6 +141,13 @@ refuse_if_running() {
     if lsof -nP -iTCP:"$WEB_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
         fail "port $WEB_PORT is in use (lsof -iTCP:$WEB_PORT -sTCP:LISTEN)"
     fi
+}
+
+# The scenario file for --scenario=<name>; fails for an unknown name.
+scenario_file() {
+    local file="scenarios/$SCENARIO_NAME.yaml"
+    [ -f "$ROOT/$file" ] || fail "unknown scenario '$SCENARIO_NAME' (no $file)"
+    echo "$file"
 }
 
 prepare() {
@@ -167,11 +176,13 @@ cmd_start() {
             --no-llm) no_llm="--no-llm" ;;
             --no-build) no_build=1 ;;
             --open) open_browser=1 ;;
+            --scenario=*) SCENARIO_NAME="${arg#--scenario=}" ;;
             *) fail "unknown option for start: $arg" ;;
         esac
     done
 
-    local started=$SECONDS
+    local started=$SECONDS scenario
+    scenario="$(scenario_file)"
     refuse_if_running
     prepare
     ensure_nats
@@ -206,10 +217,10 @@ cmd_start() {
     wait_for_log "$pid" "$LOGS/Bahamut.Web.log" "Feed listening on" 30
     say "web UI on $WEB_URL"
 
-    pid="$(launch Bahamut.Simulator "$SCENARIO" --live-panel --live-inbox)"
+    pid="$(launch Bahamut.Simulator "$scenario" --live-panel --live-inbox)"
     wait_for_log "$pid" "$LOGS/Bahamut.Simulator.log" "Panel mode: waiting"
 
-    say "demo ready in $((SECONDS - started))s: presenter panel $WEB_URL/panel, feed $WEB_URL/, map $WEB_URL/map, inbox $WEB_URL/inbox"
+    say "demo ready in $((SECONDS - started))s ($SCENARIO_NAME): presenter panel $WEB_URL/panel, feed $WEB_URL/, map $WEB_URL/map, inbox $WEB_URL/inbox"
     [ "$cache_ok" -eq 1 ] || warn "reminder: the rationale cache is incomplete (see above)"
     [ -z "$no_llm" ] || warn "--no-llm: every rationale is template text"
     [ -z "$open_browser" ] || open "$WEB_URL/panel"
@@ -220,10 +231,13 @@ cmd_prerun() {
     for arg in "$@"; do
         case "$arg" in
             --no-build) no_build=1 ;;
+            --scenario=*) SCENARIO_NAME="${arg#--scenario=}" ;;
             *) fail "unknown option for prerun: $arg" ;;
         esac
     done
 
+    local scenario
+    scenario="$(scenario_file)"
     refuse_if_running
     prepare
     ollama_has_model || fail "Ollama does not answer with $MODEL on $OLLAMA_URL (ollama serve; ollama pull $MODEL)"
@@ -234,9 +248,9 @@ cmd_prerun() {
 
     # A scripted run at normal pace (not --fast, which outruns the agents); --no-pause because nobody presses
     # Enter. The scripted run exits when the scenario ends.
-    say "playing the scenario once with the model (about a minute)"
+    say "playing $SCENARIO_NAME once with the model (about a minute)"
     local pid
-    pid="$(launch Bahamut.Simulator "$SCENARIO" --no-pause)"
+    pid="$(launch Bahamut.Simulator "$scenario" --no-pause)"
     while alive "$pid"; do sleep 0.5; done
     wait "$pid" 2>/dev/null || true
 
@@ -312,8 +326,20 @@ mkdir -p "$LOGS"
 case "${1:-}" in
     start) shift; cmd_start "$@" ;;
     prerun) shift; cmd_prerun "$@" ;;
-    check) [ -x "$(binary Bahamut.Demo.Kernel)" ] || build; check_cache ;;
+    check)
+        shift
+        for arg in "$@"; do
+            case "$arg" in
+                --scenario=*) SCENARIO_NAME="${arg#--scenario=}" ;;
+                *) fail "unknown option for check: $arg" ;;
+            esac
+        done
+
+        scenario_file >/dev/null
+        [ -x "$(binary Bahamut.Demo.Kernel)" ] || build
+        check_cache
+        ;;
     status) cmd_status ;;
     stop) shift; cmd_stop "$@" ;;
-    *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac
