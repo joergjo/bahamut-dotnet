@@ -36,7 +36,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0003 | Fleet commands, safety envelope, dispatch, loading point | 3–5, 10a |
 | 0004 | Human decisions, crew withdrawal, shift planning | 7, 8 |
 | 0005 | Kill switch, manual dispatch, cloud link | 9 |
-| 0006 | Web UI and agent feed | 10 |
+| 0006 | Web UI, agent feed and mine map | 10, 11 |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status` | 10c → 12, 13 |
 
@@ -44,13 +44,13 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 
 ### Working notes
 
-- **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`.
+- **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`; a new node or zone needs a position in `MapLayout`.
 - **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
 - **Prompts:** each agent's prompt is `src/Bahamut.Agents/Prompts/<agent>.prompt.txt` (embedded). Any text change needs a version bump and a new pinned hash in `RationaleQualityTests.PinnedPromptHashes`.
 - **Rationale cache:** `dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache` lists missing entries (exit code 2); it derives the keys from a kernel run, so new rationale-producing outputs need nothing extra (decision 0007).
 - **Tests:** run one test with `dotnet test -- --filter-method "*Name"`; TRX via xUnit's `--report-xunit-trx` (`--report-trx` needs an extra package). The live LLM evaluation is opt-in (`BAHAMUT_LIVE_LLM=1`). Records compare list members by reference; assert fields, not whole records with lists. Verify key rules with a quick mutation check (break the rule, see the intended test fail, restore). Tests with background work must not assume a call is still pending when they look (a fast failure may already be done).
 - **Live checks:** start `Bahamut.Safety.Host`, the agent hosts (`--no-llm`) and the simulator. Do not use `--fast` when agents must react before the next event (act 3). File-based probe apps (`dotnet run x.cs`) need `#:property PublishAot=false` because reflection-based JSON is off by default there.
-- **Web UI:** run `dotnet run --project src/Bahamut.Web` (launch profile, Development, http://localhost:5080); with `--no-launch-profile` set `ASPNETCORE_ENVIRONMENT=Development`, or the CSS is missing. Start it before the scenario (no replay). Agent and safety hosts keep state across scenario runs: restart them before playing again. Visual checks work without a browser extension: headless Chrome with `--remote-debugging-port` driven by a small Node script over the DevTools protocol (Node 24 has `WebSocket`): open the page, wait for a selector's text, click, `Page.captureScreenshot` at 1920×1080.
+- **Web UI:** run `dotnet run --project src/Bahamut.Web` (launch profile, Development, http://localhost:5080); with `--no-launch-profile` set `ASPNETCORE_ENVIRONMENT=Development`, or the CSS is missing. Start it before the scenario (no replay). Agent and safety hosts keep state across scenario runs: restart them before playing again. Visual checks work without a browser extension: headless Chrome with `--remote-debugging-port` driven by a small Node script over the DevTools protocol (Node 24 has `WebSocket`): open the page, wait for a selector's text, click, `Page.captureScreenshot` at 1920×1080. With `--no-pause`, T+12:00 (act 3) is about 35 s after the simulator starts.
 - **This machine** converts text files to CRLF on checkout (`core.autocrlf`); keep a file's existing line endings when editing. The golden file is LF via `.gitattributes`.
 - **gemma4:26b** needs reasoning off (`think: false`, set by the provider) and is not byte-reproducible across runs on Ollama's MLX runner; stage runs rely on the rationale cache.
 
@@ -58,8 +58,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–10c | Finished | See "Finished increments" | – | – |
-| 11 | Mine map | SVG plan with zone colours, vehicles, crews | 10, 10a, 3 | all |
+| 0–11 | Finished | See "Finished increments" | – | – |
 | 12 | Safety officer inbox | Approve or reject recommendations; `--live-inbox` | 10, 7, 10c | 4 |
 | 13 | Presenter panel | Start, continue, kill switch, cloud, reset; `--live-panel` | 10, 9, 12 | all |
 | 13a | Retrospective | Review of increments 10a–13 before stage operation | 13 | – |
@@ -67,16 +66,6 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 | 15 | Methane scenario | Second script for follow-up questions | 4 | reserve |
 
 ## Open increments
-
-### 11 · Mine map
-
-- **Scope:** Static SVG of the route graph; zones in TARP colours, locked zones hatched, trucks (autonomous and manned distinguishable), crews with headcount; rejected route briefly shown in red. Bahamut logo in the header.
-- **Acceptance:** Map state model (package-free) with tests driven by the golden log; manual visual check at 1920×1080.
-- **Notes:**
-    - Put the map state model in `Bahamut.Presentation` next to `Feed`, and the page in `Bahamut.Web/Components/Pages` (global interactive; inject the singleton `Feed` or a sibling singleton fed by `FeedListener`, decision 0006).
-    - The road graph (`MineLayout.Roads`) has lengths but no coordinates; the map needs its own layout.
-    - `FleetState.Node` is the last node passed, updated only when events arrive (decision 0002). Show truck positions honestly as the last node passed rather than animating along roads. `LoadingPoint` follows a re-plan (decision 0003).
-    - Trucks can be `halted` or `manual-dispatch` (decision 0005). At the end of the main scenario `truck-a` is stopped between section-1 and section-2 but reported at section-1, where the crews are; show it as stopped, not as working among the crews.
 
 ### 12 · Safety officer inbox
 
@@ -147,6 +136,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 | 10a | Re-plan loading point | 0003 |
 | 10b | Rationale latency | 0007 |
 | 10c | Plan cleanup and decision 0008 | 0008 |
+| 11 | Mine map | 0006, README (mine map) |
 
 ## Status
 
@@ -166,7 +156,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 - [x] 10a Re-plan loading point
 - [x] 10b Rationale latency
 - [x] 10c Plan cleanup and decision 0008
-- [ ] 11 Mine map
+- [x] 11 Mine map
 - [ ] 12 Safety officer inbox
 - [ ] 13 Presenter panel
 - [ ] 13a Retrospective

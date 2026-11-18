@@ -1,0 +1,225 @@
+using System.Globalization;
+using System.Text.Json;
+using Bahamut.Contracts;
+using Bahamut.Presentation;
+using Bahamut.Scenario;
+
+namespace Bahamut.Tests;
+
+/// <summary>The mine map model (increment 11), driven by the main scenario's golden log.</summary>
+public class MineMapTests
+{
+    private static readonly Lazy<IReadOnlyList<BusEvent>> Golden = new(() =>
+        [.. File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl"))
+            .Where(l => l.Length > 0)
+            .Select(l => JsonSerializer.Deserialize<BusEvent>(l, BahamutJson.Options)!)]);
+
+    private static MineMap Replay(IEnumerable<BusEvent> events)
+    {
+        var map = new MineMap();
+        foreach (var evt in events)
+        {
+            map.Add(evt);
+        }
+
+        return map;
+    }
+
+    private static IEnumerable<BusEvent> Until(string id) =>
+        Golden.Value.TakeWhile(e => e.Id != id).Append(Golden.Value.Single(e => e.Id == id));
+
+    // ---- The main scenario ---------------------------------------------------------------------------
+
+    [Fact]
+    public void After_the_main_run_the_map_shows_locks_levels_crews_and_the_stopped_truck()
+    {
+        var map = Replay(Golden.Value).Snapshot;
+
+        Assert.Equal(1, map.Run);
+        Assert.Equal(SimClock.Parse("T+20:30"), map.LatestSimTimeMs);
+
+        var section3 = map.Zone("section-3");
+        Assert.Equal((true, "blast re-entry", SimClock.Parse("T+30:00")), (section3.Locked, section3.LockReason, section3.LockedUntilSimTimeMs));
+
+        // Safety Risk reports on level changes only, so the map shows the last reported score.
+        var section4 = map.Zone("section-4");
+        Assert.Equal((TarpLevel.Orange, 0.9, false, true), (section4.Level, section4.Score, section4.Locked, section4.Halted));
+        Assert.All(["section-1", "section-2", "section-5-ramp"], z => Assert.Equal((TarpLevel.Green, (double?)null, false), (map.Zone(z).Level, map.Zone(z).Score, map.Zone(z).Locked)));
+
+        Assert.Equal([("crew-a", 6), ("crew-b", 4)], map.CrewsIn("section-1").Select(c => (c.CrewId, c.Headcount)));
+        Assert.Empty(map.CrewsIn("section-4"));
+
+        var truckA = map.Truck("truck-a");
+        Assert.Equal(("section-1", TruckStatus.ManualDispatch, "section-2", true, (string?)null), (truckA.Node, truckA.Status, truckA.LoadingPoint, truckA.IsStopped, truckA.NextNode));
+        var truckB = map.Truck("truck-b");
+        Assert.Equal(("section-1", TruckStatus.Idle, TruckType.Manned, false), (truckB.Node, truckB.Status, truckB.Type, truckB.IsStopped));
+        Assert.Equal(["truck-a", "truck-b"], map.TrucksAt("section-1").Select(t => t.TruckId));
+    }
+
+    [Fact]
+    public void The_rejected_ramp_route_is_shown_until_another_route_is_approved()
+    {
+        var rejected = Replay(Until("safety-envelope-0001")).Snapshot;
+        var rejection = Assert.Single(rejected.Rejections);
+        Assert.Equal(("fleet-dispatch-cmd-0001", "truck-a", false), (rejection.CommandId, rejection.TruckId, rejection.Superseded));
+        Assert.Equal([MineLayout.Decline, "section-5-ramp", "section-2"], rejection.Route);
+        Assert.Equal(["E3"], rejection.Rules);
+        Assert.Equal(SimClock.Parse("T+12:00"), rejection.SimTimeMs);
+
+        var approved = Replay(Until("safety-envelope-0002")).Snapshot;
+        Assert.True(Assert.Single(approved.Rejections).Superseded);
+    }
+
+    [Fact]
+    public void After_the_replan_truck_a_drives_via_section_1_to_its_new_loading_point()
+    {
+        var map = Replay(Until("fleet-sim-0003")).Snapshot;
+
+        var truckA = map.Truck("truck-a");
+        Assert.Equal((MineLayout.Decline, TruckStatus.EnRoute, "section-1", "section-2"), (truckA.Node, truckA.Status, truckA.NextNode, truckA.LoadingPoint));
+        Assert.Equal([MineLayout.Decline, "section-1", "section-2"], truckA.Route);
+        Assert.Equal((TarpLevel.Orange, true), (map.Zone("section-4").Level, map.Zone("section-4").Halted));
+        Assert.Equal(["crew-a"], map.CrewsIn("section-4").Select(c => c.CrewId));
+    }
+
+    [Fact]
+    public void A_new_run_clears_the_map_and_redelivered_events_are_ignored()
+    {
+        var map = new MineMap();
+        var changes = 0;
+        map.Changed += () => changes++;
+        foreach (var evt in Golden.Value)
+        {
+            map.Add(evt);
+        }
+
+        var first = map.Snapshot;
+        var before = changes;
+        Assert.False(map.Add(Golden.Value.Single(e => e.Id == "crew-sim-0001")));
+        Assert.Equal(before, changes);
+
+        foreach (var evt in Golden.Value.Take(4))
+        {
+            map.Add(evt);
+        }
+
+        var second = map.Snapshot;
+        Assert.Equal(2, second.Run);
+        Assert.False(second.Zone("section-3").Locked);
+        Assert.Empty(second.Rejections);
+        Assert.Equal(["crew-a", "crew-b"], second.Crews.Select(c => c.CrewId));
+        Assert.Equal(first.Trucks.Select(t => t.TruckId), second.Trucks.Select(t => t.TruckId));
+        Assert.Equal(TruckStatus.EnRoute, second.Truck("truck-a").Status);
+    }
+
+    [Fact]
+    public void A_released_lock_is_no_longer_shown()
+    {
+        var map = new MineMap();
+        map.Add(BusEvent.Create("sim-0001", Subjects.BlastFired, 0, ScenarioCompiler.Source, new BlastFired("section-3")));
+        map.Add(BusEvent.Create("x-1", Subjects.ZoneLock, 0, "exclusion-zone", new ZoneLock("section-3", true, "blast re-entry", 1_800_000)));
+        Assert.True(map.Snapshot.Zone("section-3").Locked);
+
+        Assert.True(map.Add(BusEvent.Create("x-2", Subjects.ZoneLock, 1_800_000, "exclusion-zone", new ZoneLock("section-3", false, "window over"))));
+        Assert.Equal((false, (string?)null), (map.Snapshot.Zone("section-3").Locked, map.Snapshot.Zone("section-3").LockReason));
+    }
+
+    [Fact]
+    public void Events_the_map_does_not_show_change_nothing()
+    {
+        var map = new MineMap();
+        var changes = 0;
+        map.Changed += () => changes++;
+
+        Assert.False(map.Add(BusEvent.Create("x-1", Subjects.SensorSeismic, 0, ScenarioCompiler.Source, new SeismicEvent("section-4", 1.8))));
+        Assert.False(map.Add(BusEvent.Create("x-2", Subjects.RiskZone, 0, "safety-risk", new RiskZone("section-9", 0.5, TarpLevel.Yellow, []))));
+        Assert.Equal(0, changes);
+    }
+
+    // ---- Layout --------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Every_node_has_a_position_inside_the_drawing_and_zone_boxes_do_not_overlap()
+    {
+        foreach (var node in MineLayout.Nodes)
+        {
+            var p = MapLayout.PositionOf(node);
+            var halfW = MapLayout.IsZone(node) ? MapLayout.ZoneWidth / 2 : 20;
+            var halfH = MapLayout.IsZone(node) ? MapLayout.ZoneHeight / 2 : 20;
+            Assert.InRange(p.X - halfW, 0, MapLayout.Width);
+            Assert.InRange(p.X + halfW, 0, MapLayout.Width);
+            Assert.InRange(p.Y - halfH, 0, MapLayout.Height);
+            Assert.InRange(p.Y + halfH, 0, MapLayout.Height);
+            Assert.Equal(node != MineLayout.Crusher, p.Y > MapLayout.Surface); // only the crusher is above ground
+        }
+
+        var zones = MineLayout.Zones.Select(MapLayout.PositionOf).ToList();
+        for (var i = 0; i < zones.Count; i++)
+        {
+            for (var j = i + 1; j < zones.Count; j++)
+            {
+                var apart = Math.Abs(zones[i].X - zones[j].X) >= MapLayout.ZoneWidth || Math.Abs(zones[i].Y - zones[j].Y) >= MapLayout.ZoneHeight;
+                Assert.True(apart, $"{MineLayout.Zones[i]} overlaps {MineLayout.Zones[j]}");
+            }
+        }
+
+        Assert.Throws<ArgumentException>(() => MapLayout.PositionOf("section-9"));
+    }
+
+    [Fact]
+    public void Two_trucks_and_two_crews_in_one_zone_get_separate_places_inside_the_box()
+    {
+        // The end of the main scenario: truck-a, truck-b, crew-a and crew-b all in section-1.
+        var centre = MapLayout.PositionOf("section-1");
+        var (left, right) = (centre.X - (MapLayout.ZoneWidth / 2), centre.X + (MapLayout.ZoneWidth / 2));
+        var (top, bottom) = (centre.Y - (MapLayout.ZoneHeight / 2), centre.Y + (MapLayout.ZoneHeight / 2));
+        var trucks = Enumerable.Range(0, 2).Select(i => MapLayout.TruckSlot("section-1", i, 2)).ToList();
+        var crews = Enumerable.Range(0, 2).Select(i => MapLayout.CrewSlot("section-1", i)).ToList();
+
+        Assert.All([.. trucks, .. crews], p =>
+        {
+            Assert.InRange(p.X, left + 12, right - 12);
+            Assert.InRange(p.Y, top + 12, bottom - 12);
+        });
+        Assert.Equal(MapLayout.TruckSpacing, trucks[1].X - trucks[0].X);
+        Assert.NotEqual(crews[0].Y, crews[1].Y);
+
+        // A truck icon is 28 wide; a crew's name (about 50 units) is written left of its badge.
+        Assert.True(trucks.Max(t => t.X) + 14 < crews.Min(c => c.X) - 12 - 6 - 50, "truck icons run into the crew names");
+
+        // Below the text rows (name, level, flag, lock reason).
+        Assert.All(crews, c => Assert.True(c.Y - 12 > top + 46 || c.X - 70 > left + 100));
+    }
+
+    [Fact]
+    public void Trucks_outside_the_zones_sit_next_to_their_marker()
+    {
+        var crusher = MapLayout.PositionOf(MineLayout.Crusher);
+        Assert.Equal(crusher.Y, MapLayout.TruckSlot(MineLayout.Crusher, 1, 2).Y);
+        Assert.True(MapLayout.TruckSlot(MineLayout.Crusher, 0, 2).X > crusher.X + 20);
+
+        var decline = MapLayout.PositionOf(MineLayout.Decline);
+        var below = Enumerable.Range(0, 2).Select(i => MapLayout.TruckSlot(MineLayout.Decline, i, 2)).ToList();
+        Assert.All(below, p => Assert.True(p.Y > decline.Y + 30));
+        Assert.Equal(decline.X, below.Average(p => p.X));
+    }
+
+    [Fact]
+    public void Route_points_use_invariant_numbers_whatever_the_culture()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            // Tests run in globalization-invariant mode, so build a "German" number format by hand.
+            var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            comma.NumberFormat.NumberDecimalSeparator = ",";
+            comma.NumberFormat.NumberGroupSeparator = ".";
+            CultureInfo.CurrentCulture = comma;
+            Assert.Equal("150,300 345,300 575,300", MapLayout.Polyline([MineLayout.Decline, "section-1", "section-2"]));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+}

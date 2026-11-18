@@ -111,6 +111,81 @@ h1:focus { outline: none; }
 .feed-details .rationale { margin: 0 0 0.4rem; font-size: 1.05rem; line-height: 1.45; }
 .feed-details .meta { margin: 0; color: var(--muted); font-size: 0.85rem; }
 
+/* Logo ------------------------------------------------------------------------------------------ */
+
+.app-header { align-items: center; }
+.logo { width: 2.25rem; height: 2.25rem; flex: none; }
+.logo .logo-frame { fill: var(--panel); stroke: var(--accent); stroke-width: 2.5; }
+.logo .logo-wheel { fill: none; stroke: var(--text); stroke-width: 2.5; }
+.logo .logo-steel, .logo .logo-ground { stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; }
+.logo .logo-rope { stroke: var(--notice); stroke-width: 1.5; }
+
+/* Mine map -------------------------------------------------------------------------------------- */
+
+.map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 1.25rem; align-items: start; }
+.mine-map { width: 100%; height: auto; background: #0b1016; border: 1px solid var(--line); border-radius: 8px; }
+.mine-map text { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; fill: var(--text); }
+
+.mine-map .surface { fill: #16202b; }
+.mine-map .surface-line { stroke: #3d4b5a; stroke-width: 2; stroke-dasharray: 10 6; }
+.mine-map .surface-label { fill: var(--muted); font-size: 15px; text-anchor: end; }
+
+.mine-map .road { stroke: #3a4756; stroke-width: 10; stroke-linecap: round; }
+.mine-map .route { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 12 8; }
+.mine-map .route-autonomous { stroke: var(--accent); }
+.mine-map .route-manned { stroke: var(--muted); }
+.mine-map .rejected-route { fill: none; stroke: var(--alert); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; animation: rejected-fade 8s ease-out forwards; }
+
+@keyframes rejected-fade {
+    0%, 50% { opacity: 1; }
+    100% { opacity: 0.18; }
+}
+
+.mine-map .zone-base { fill: #0b1016; }
+.mine-map .zone-box { stroke-width: 3; fill-opacity: 0.28; }
+.mine-map .tarp-green .zone-box { fill: var(--ok); stroke: var(--ok); }
+.mine-map .tarp-yellow .zone-box { fill: var(--notice); stroke: var(--notice); }
+.mine-map .tarp-orange .zone-box { fill: var(--warning); stroke: var(--warning); fill-opacity: 0.4; }
+.mine-map .tarp-red .zone-box { fill: var(--alert); stroke: var(--alert); fill-opacity: 0.45; }
+.mine-map .hatch-line { stroke: #d0d7de; stroke-width: 4; stroke-opacity: 0.45; }
+.mine-map .zone-hatch { stroke: none; pointer-events: none; }
+.mine-map .zone-name { font-size: 18px; font-weight: 700; }
+.mine-map .zone-level { font-size: 15px; fill: var(--text); }
+.mine-map .zone-flag { font-size: 14px; font-weight: 700; }
+.mine-map .zone-flag.locked { fill: #ffffff; }
+.mine-map .zone-flag.halted { fill: var(--alert); }
+.mine-map .zone-reason { font-size: 13px; fill: var(--text); }
+
+.mine-map .crew circle { fill: var(--notice); }
+.mine-map .crew .crew-count { fill: #1b1b1b; font-size: 14px; font-weight: 700; text-anchor: middle; }
+.mine-map .crew .crew-name { font-size: 14px; text-anchor: end; }
+
+.mine-map .node circle { fill: #2a3542; stroke: #5a6b7d; stroke-width: 2; }
+.mine-map .node-name { font-size: 15px; fill: var(--muted); }
+
+.mine-map .truck .truck-body { stroke: #0b1016; stroke-width: 2; }
+.mine-map .truck-autonomous .truck-body { fill: var(--accent); }
+.mine-map .truck-manned .truck-body { fill: #c9d1d9; }
+.mine-map .truck .truck-mark { fill: #0b1016; font-size: 13px; font-weight: 700; text-anchor: middle; }
+.mine-map .truck.status-halted .truck-body, .mine-map .truck.status-manual-dispatch .truck-body { stroke: var(--alert); stroke-width: 3; }
+.mine-map .truck .truck-stop { fill: var(--alert); font-size: 12px; font-weight: 700; text-anchor: middle; }
+
+.map-side section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
+.map-side h2 { margin: 0 0 0.5rem; font-size: 1rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.map-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.map-list .status-halted, .map-list .status-manual-dispatch { color: var(--warning); }
+.map-list .rejection strong { color: var(--alert); }
+.muted { color: var(--muted); font-size: 0.9rem; }
+
+.swatch { display: inline-block; width: 1rem; height: 0.8rem; margin: 0 0.3rem 0 0.15rem; border-radius: 2px; vertical-align: middle; }
+.swatch.tarp-green { background: var(--ok); }
+.swatch.tarp-yellow { background: var(--notice); }
+.swatch.tarp-orange { background: var(--warning); }
+.swatch.tarp-red { background: var(--alert); }
+.swatch.hatched { background: repeating-linear-gradient(45deg, #d0d7de 0 3px, transparent 3px 8px); border: 1px solid #d0d7de; }
+.swatch.route { height: 0.25rem; background: var(--accent); }
+.swatch.rejected { height: 0.35rem; background: var(--alert); }
+
 /* Framework error UI ------------------------------------------------------------------------------ */
 
 .blazor-error-boundary { background: #b32121; padding: 1rem; color: white; }

@@ -30,9 +30,9 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E6, approves or rejects (no packages) |
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
-| `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity) (no packages) |
-| `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed from the bus |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
+| `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity), the mine map model and layout (`MineMap`, `MapLayout`) (no packages) |
+| `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed and mine map from the bus |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, mine map model and layout (driven by the golden log), cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
@@ -56,7 +56,7 @@ dotnet run --project src/Bahamut.Agents.FleetDispatch         # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.Maintenance           # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.ShiftPlanning         # or: -- --no-llm
 
-# Terminal 4: web UI, then open http://localhost:5080
+# Terminal 4: web UI, then open http://localhost:5080 (agent feed) or http://localhost:5080/map (mine map)
 dotnet run --project src/Bahamut.Web
 
 # Terminal 5: scenario (press Enter at the pauses; avoid --fast, it outruns the agents)
@@ -129,6 +129,16 @@ Package versions live only in `Directory.Packages.props`; `dotnet outdated` shou
 - **Agents:** one chip per agent with its outputs and last time; the agent that published last is highlighted, a killed agent is marked.
 - **Filters:** "Hide sensor noise" hides sensor readings and fleet positions; a source filter shows one component.
 - **Runs:** a new scenario run (its first event, `sim-0001`) clears the feed. The feed only shows events received since the UI started, so start it before the scenario. The header shows whether the bus is connected; the UI reconnects on its own.
+
+### Mine map
+
+http://localhost:5080/map (decision 0006) draws the mine as a schematic plan, not to scale: the crusher on the surface, the decline, sections 1–4 on the level drive and the ramp below them, with the fixed roads between them.
+
+- **Zones** in their TARP colour with the last reported level and score; a locked zone is hatched and shows the lock's reason; "HALT" marks a zone where the exclusion zone controller halted autonomous vehicles.
+- **Trucks** at the last node they passed (◆ autonomous, ● manned), never animated along a road: positions change only when `fleet.state` arrives. A stopped truck (halted or waiting for manual dispatch) is marked "STOP". The route a truck is driving is dashed; the side panel says where it is heading and its loading point.
+- **Crews** with their headcount in the zone they are in.
+- **Rejected routes:** a route the envelope rejected is drawn in red and fades within a few seconds; the side panel lists it with the broken rules and whether another route was approved.
+- A new scenario run clears the map, as it clears the feed.
 
 Configuration: `NATS_URL`. Run it with its launch profile as above (Development environment); with `--no-launch-profile`, set `ASPNETCORE_ENVIRONMENT=Development`, or the stylesheets are not served.
 
@@ -228,7 +238,8 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
 - **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
-- **No replay in the UI:** the feed starts empty and shows only events received while it runs.
+- **No replay in the UI:** the feed and the map start empty and show only events received while they run.
+- **Map shows the last report:** Safety Risk publishes `risk.zone` only when a level changes, so after crew-a's withdrawal the map still shows section-4 at its last reported score (0.90), although the agent's internal score is 0.70; trucks sit at the last node passed (at the end, `truck-a` is drawn in section-1 while it stopped on the way to section-2).
 - **Hosts keep state between runs:** playing the scenario again without restarting the agent and safety hosts gives a different run (e.g. no new recommendation); a reset comes with simulator control (increment 13).
 - **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation or a maintenance window has no effect yet (decision 0004).
@@ -237,6 +248,6 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Blazor Server UI: mine map, safety officer inbox, presenter panel
+1. Blazor Server UI: safety officer inbox, presenter panel
 2. Stage operation (one start command, rationale cache pre-run)
 3. Methane scenario for follow-up questions

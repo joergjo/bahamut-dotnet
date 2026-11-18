@@ -1,0 +1,246 @@
+@page "/map"
+@using System.Globalization
+@implements IDisposable
+@inject MineMap MineMap
+@inject Feed Feed
+
+<PageTitle>Bahamut · Mine map</PageTitle>
+
+<div class="status-bar">
+    <h1>Mine map</h1>
+    <span class="bus @(busConnected ? "up" : "down")">@(busConnected ? "Bus connected" : "Bus not connected")</span>
+    <span class="sim-time">@(map.LatestSimTimeMs is { } t ? SimClock.Format(t) : "T+--:--:--")</span>
+    @if (map.Run > 0)
+    {
+        <span class="run">Run @map.Run</span>
+    }
+</div>
+
+<div class="map-layout">
+    <svg class="mine-map" viewBox="0 0 @F(MapLayout.Width) @F(MapLayout.Height)" role="img" aria-label="Mine map">
+        <defs>
+            <pattern id="hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line class="hatch-line" x1="0" y1="0" x2="0" y2="14" />
+            </pattern>
+        </defs>
+
+        @* Surface and underground *@
+        <rect class="surface" x="0" y="0" width="@F(MapLayout.Width)" height="@F(MapLayout.Surface)" />
+        <line class="surface-line" x1="0" y1="@F(MapLayout.Surface)" x2="@F(MapLayout.Width)" y2="@F(MapLayout.Surface)" />
+        <text class="surface-label" x="@F(MapLayout.Width - 16)" y="28">Surface</text>
+        <text class="surface-label" x="@F(MapLayout.Width - 16)" y="@F(MapLayout.Surface + 26)">Underground</text>
+
+        @* Roads with their lengths *@
+        @foreach (var road in MineLayout.Roads)
+        {
+            var a = MapLayout.PositionOf(road.A);
+            var b = MapLayout.PositionOf(road.B);
+            <line @key="RoadKey(road)" class="road" x1="@F(a.X)" y1="@F(a.Y)" x2="@F(b.X)" y2="@F(b.Y)" />
+        }
+
+        @* Routes the trucks are driving *@
+        @foreach (var truck in map.Trucks.Where(t => t.Status == TruckStatus.EnRoute && t.Route.Count > 1))
+        {
+            <polyline @key="RouteKey(truck)" class="route route-@Kebab(truck.Type)" points="@MapLayout.Polyline(truck.Route)" />
+        }
+
+        @* Routes the envelope rejected: red at first, then fading (keyed, so the animation runs once) *@
+        @foreach (var rejection in map.Rejections)
+        {
+            <polyline @key="rejection.CommandId" class="rejected-route" points="@MapLayout.Polyline(rejection.Route)" />
+        }
+
+        @* Zones *@
+        @foreach (var zone in map.Zones)
+        {
+            var p = MapLayout.PositionOf(zone.Zone);
+            var x = p.X - (MapLayout.ZoneWidth / 2);
+            var y = p.Y - (MapLayout.ZoneHeight / 2);
+            <g @key="zone.Zone" class="zone tarp-@Kebab(zone.Level) @(zone.Locked ? "locked" : "")">
+                <rect class="zone-base" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" />
+                <rect class="zone-box" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" />
+                @if (zone.Locked)
+                {
+                    <rect class="zone-hatch" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" fill="url(#hatch)" />
+                }
+                <text class="zone-name" x="@F(x + 12)" y="@F(y + 24)">@zone.Zone</text>
+                <text class="zone-level" x="@F(x + 12)" y="@F(y + 46)">@ZoneLine(zone)</text>
+                @if (zone.Locked)
+                {
+                    <g class="zone-flag-group">
+                        <text class="zone-flag locked" x="@F(x + 12)" y="@F(y + 68)">LOCKED</text>
+                        <text class="zone-reason" x="@F(x + 12)" y="@F(y + 86)">@zone.LockReason</text>
+                    </g>
+                }
+                else if (zone.Halted)
+                {
+                    <g class="zone-flag-group"><text class="zone-flag halted" x="@F(x + 12)" y="@F(y + 68)">HALT</text></g>
+                }
+                @{ var here = map.CrewsIn(zone.Zone); }
+                @for (var i = 0; i < here.Count; i++)
+                {
+                    var crew = here[i];
+                    var badge = MapLayout.CrewSlot(zone.Zone, i);
+                    <g @key="crew.CrewId" class="crew">
+                        <circle cx="@F(badge.X)" cy="@F(badge.Y)" r="12" />
+                        <text class="crew-count" x="@F(badge.X)" y="@F(badge.Y + 5)">@crew.Headcount</text>
+                        <text class="crew-name" x="@F(badge.X - 18)" y="@F(badge.Y + 5)">@crew.CrewId</text>
+                    </g>
+                }
+            </g>
+        }
+
+        @* Infrastructure nodes *@
+        @foreach (var node in MapLayout.Nodes.Where(n => !MapLayout.IsZone(n)))
+        {
+            var p = MapLayout.PositionOf(node);
+            <g @key="node" class="node">
+                <circle cx="@F(p.X)" cy="@F(p.Y)" r="18" />
+                <text class="node-name" x="@F(node == MineLayout.Crusher ? p.X : p.X - 26)" y="@F(p.Y - 26)" text-anchor="@(node == MineLayout.Crusher ? "middle" : "end")">@node</text>
+            </g>
+        }
+
+        @* Trucks at the last node they passed *@
+        @foreach (var node in MapLayout.Nodes)
+        {
+            var here = map.TrucksAt(node);
+            for (var i = 0; i < here.Count; i++)
+            {
+                var truck = here[i];
+                var slot = MapLayout.TruckSlot(node, i, here.Count);
+                <g @key="truck.TruckId" class="truck truck-@Kebab(truck.Type) status-@Kebab(truck.Status)" transform="translate(@F(slot.X) @F(slot.Y))">
+                    @if (truck.Type == TruckType.Autonomous)
+                    {
+                        <polygon class="truck-body" points="0,-14 14,0 0,14 -14,0" />
+                    }
+                    else
+                    {
+                        <circle class="truck-body" r="12" />
+                    }
+                    <text class="truck-mark" y="5">@(truck.Type == TruckType.Autonomous ? "A" : "M")</text>
+                    @if (truck.IsStopped)
+                    {
+                        <g class="truck-stop-group"><text class="truck-stop" y="-20">STOP</text></g>
+                    }
+                </g>
+            }
+        }
+    </svg>
+
+    <aside class="map-side">
+        <section>
+            <h2>Trucks</h2>
+            @if (map.Trucks.Count == 0)
+            {
+                <p class="muted">No trucks reported yet.</p>
+            }
+            <ul class="map-list">
+                @foreach (var truck in map.Trucks)
+                {
+                    <li @key="truck.TruckId" class="status-@Kebab(truck.Status)">
+                        <strong>@truck.TruckId</strong> <span class="muted">@Kebab(truck.Type)</span>
+                        <div>@TruckLine(truck)</div>
+                        <div class="muted">Loading point @truck.LoadingPoint</div>
+                    </li>
+                }
+            </ul>
+        </section>
+        <section>
+            <h2>Crews</h2>
+            @if (map.Crews.Count == 0)
+            {
+                <p class="muted">No crews reported yet.</p>
+            }
+            <ul class="map-list">
+                @foreach (var crew in map.Crews)
+                {
+                    <li @key="crew.CrewId"><strong>@crew.CrewId</strong> · @crew.Headcount people in @crew.Zone</li>
+                }
+            </ul>
+        </section>
+        <section>
+            <h2>Envelope rejections</h2>
+            @if (map.Rejections.Count == 0)
+            {
+                <p class="muted">None yet.</p>
+            }
+            <ul class="map-list">
+                @foreach (var rejection in map.Rejections)
+                {
+                    <li @key="rejection.CommandId" class="rejection">
+                        <strong>@rejection.TruckId</strong> @string.Join(" → ", rejection.Route)
+                        <div class="muted">@SimClock.Format(rejection.SimTimeMs) · broke @string.Join(", ", rejection.Rules)@(rejection.Superseded ? " · another route was approved" : "")</div>
+                    </li>
+                }
+            </ul>
+        </section>
+        <section class="legend">
+            <h2>Legend</h2>
+            <ul class="map-list">
+                <li><span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red (TARP)</li>
+                <li><span class="swatch hatched"></span>locked zone</li>
+                <li>◆ autonomous truck · ● manned truck, drawn at the last node passed</li>
+                <li><span class="swatch route"></span>route being driven · <span class="swatch rejected"></span>route the envelope rejected</li>
+            </ul>
+        </section>
+    </aside>
+</div>
+
+@code {
+    private MapSnapshot map = null!;
+    private bool busConnected;
+
+    protected override void OnInitialized()
+    {
+        map = MineMap.Snapshot;
+        busConnected = Feed.Snapshot.BusConnected;
+        MineMap.Changed += OnChanged;
+        Feed.Changed += OnChanged;
+    }
+
+    // Raised on the bus listener's thread: hop onto the renderer's dispatcher.
+    private async void OnChanged()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                map = MineMap.Snapshot;
+                busConnected = Feed.Snapshot.BusConnected;
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    // SVG coordinates must not depend on the server's culture (a German locale would write "170,5").
+    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Kebab<T>(T value) where T : struct, Enum =>
+        string.Concat(value.ToString().Select((c, i) => char.IsUpper(c) && i > 0 ? $"-{char.ToLowerInvariant(c)}" : $"{char.ToLowerInvariant(c)}"));
+
+    private static string RoadKey(Road road) => $"{road.A}|{road.B}";
+
+    private static string RouteKey(TruckView truck) => $"{truck.TruckId}|{string.Join('>', truck.Route)}";
+
+    private static string ZoneLine(ZoneView zone) =>
+        zone.Score is { } score ? $"{zone.Level.ToString().ToLowerInvariant()} · {score.ToString("0.00", CultureInfo.InvariantCulture)}" : zone.Level.ToString().ToLowerInvariant();
+
+    private static string TruckLine(TruckView truck) => truck.Status switch
+    {
+        TruckStatus.EnRoute => truck.NextNode is { } next ? $"en route, passed {truck.Node}, next {next}" : $"en route at {truck.Node}",
+        TruckStatus.Idle => $"idle at {truck.Node}",
+        TruckStatus.Halted => $"halted by the safety layer, last passed {truck.Node}",
+        TruckStatus.ManualDispatch => $"stopped, last passed {truck.Node}; waiting for manual dispatch",
+        _ => truck.Node,
+    };
+
+    public void Dispose()
+    {
+        MineMap.Changed -= OnChanged;
+        Feed.Changed -= OnChanged;
+    }
+}
