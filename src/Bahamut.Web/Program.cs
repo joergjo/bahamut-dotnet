@@ -4,7 +4,7 @@ using Bahamut.Presentation;
 using Bahamut.Web;
 using Bahamut.Web.Components;
 
-// Bahamut web UI: live agent feed (more pages follow). Configuration: NATS_URL (default nats://localhost:4222).
+// Bahamut web UI: live agent feed and mine map (more pages follow). Configuration: NATS_URL (default nats://localhost:4222).
 var builder = WebApplication.CreateBuilder(args);
 var natsUrl = builder.Configuration["NATS_URL"] ?? "nats://localhost:4222";
 
@@ -13,6 +13,7 @@ builder.Services.AddRazorComponents()
 
 // One feed for all viewers: everyone sees the same bus. Per-viewer settings (filters) live in the page.
 builder.Services.AddSingleton<Feed>();
+builder.Services.AddSingleton<MineMap>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Func<CancellationToken, Task<IEventBus>>>(
     _ => async ct => await NatsEventBus.ConnectAsync(natsUrl, "bahamut-web", ct));

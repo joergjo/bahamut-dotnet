@@ -234,12 +234,13 @@ public class FeedTests
     {
         var ct = TestContext.Current.CancellationToken;
         var feed = new Feed();
+        var map = new MineMap();
         var bus = new InMemoryEventBus();
         var attempts = 0;
         Task<IEventBus> Connect(CancellationToken _) =>
             ++attempts == 1 ? throw new InvalidOperationException("no bus yet") : Task.FromResult<IEventBus>(new NonDisposingBus(bus));
 
-        using var listener = new FeedListener(feed, Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
+        using var listener = new FeedListener(feed, map, Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
         await listener.StartAsync(ct);
 
         await WaitFor(() => feed.Snapshot.BusConnected && bus.SubscriberCount == 1, ct);
@@ -249,6 +250,7 @@ public class FeedTests
         await bus.PublishAsync(Event("safety-risk-0001", Subjects.RiskZone, "safety-risk"), ct);
         await WaitFor(() => feed.Snapshot.Entries.Count == 2, ct);
         Assert.Equal("safety-risk", feed.Snapshot.ActiveAgent);
+        Assert.Equal(1, map.Snapshot.Run);
 
         await listener.StopAsync(ct);
         Assert.False(feed.Snapshot.BusConnected);
