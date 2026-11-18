@@ -8,6 +8,7 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 - [ ] `docker image ls nats` lists `nats:2.11` (the show starts NATS from it offline).
 - [ ] If the cache check reports missing entries (after a scenario or prompt change): `scripts/demo.sh stop`, then `scripts/demo.sh prerun` (needs Ollama with `gemma4:26b`, about a minute), until it reports "Complete: 6 of 6".
 - [ ] Reserve scenario for follow-up questions (decision 0011): `scripts/demo.sh check --scenario=methane-section-2` must report "Complete: 5 of 5"; if not, `scripts/demo.sh prerun --scenario=methane-section-2`.
+- [ ] Reserve scenario rehearsal and video: `scripts/demo.sh stop`, `scripts/demo.sh start --scenario=methane-section-2`, then `node scripts/stage-run.mjs --scenario=methane-section-2 --record=$HOME/Movies/bahamut-methane-fallback.mp4` must end with "stage run passed (methane-section-2)". Watch it once.
 - [ ] Back up the cache: `cp -R rationale-cache ~/bahamut-rationale-cache-$(date +%F)`. It is not in git.
 - [ ] Rehearsal run: `node scripts/stage-run.mjs` must end with "stage run passed" (model texts in the feed and inbox, no template text). Run it twice in a row: the second run must pass too.
 - [ ] Fallback video: `node scripts/stage-run.mjs --record=$HOME/Movies/bahamut-fallback.mp4` (about three minutes, no narration). Watch it once. Re-record after any UI or scenario change.

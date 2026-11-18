@@ -1,13 +1,16 @@
-// Browser-driven stage run (increment 14): plays acts 2-5 through the web UI the way the presenter does, checks
-// that every rationale in the inbox is the model's text from the cache, and can record the run as a fallback video.
+// Browser-driven stage run (increments 14, 17): plays a scenario through the web UI the way the presenter does,
+// checks that every rationale in the feed and inbox is the model's text from the cache, and can record the run as a
+// fallback video.
 //
-//   node scripts/stage-run.mjs [--record=<file.mp4|file.webm>] [--hold=<seconds>] [--shots=<dir>] [--allow-template]
+//   node scripts/stage-run.mjs [--scenario=<name>] [--record=<file.mp4|file.webm>] [--hold=<seconds>] [--shots=<dir>] [--allow-template]
 //
-// Needs the demo started with scripts/demo.sh start (panel mode, live inbox) and Google Chrome. No npm packages:
-// Node 24 talks to headless Chrome over the DevTools protocol.
+// Needs the demo started with scripts/demo.sh start (panel mode, live inbox) for the same scenario, and Google Chrome.
+// No npm packages: Node 24 talks to headless Chrome over the DevTools protocol.
+//   --scenario seismic-after-blast (default; acts 2-5) or methane-section-2 (the reserve scenario, decision 0011);
+//              must match the scenario demo.sh started (scripts/demo.sh start --scenario=<name>)
 //   --record   records the browser tab (1920x1080) as a video: mp4 when Chrome can encode it, else webm
 //   --hold     seconds to stay on each page at the pauses, as narration time in the video (default 0; 8 with --record)
-//   --shots    screenshots of the feed, map, inbox and panel at acts 2, 4, 5 and the end
+//   --shots    screenshots of the feed, map, inbox and panel at the pauses, the inbox gate and the end
 //   --allow-template  do not fail when a rationale is template text (rehearsal with --no-llm)
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile, appendFile } from 'node:fs/promises';
@@ -18,6 +21,7 @@ const option = name => process.argv.find(a => a.startsWith(`--${name}=`))?.slice
 const record = option('record');
 const hold = Number(option('hold') ?? (record ? 8 : 0)) * 1000;
 const shots = option('shots');
+const scenario = option('scenario') ?? 'seismic-after-blast';
 const allowTemplate = process.argv.includes('--allow-template');
 const web = `http://localhost:${process.env.BAHAMUT_WEB_PORT ?? 5080}`;
 const chromePath = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -25,6 +29,18 @@ const port = 9300 + Math.floor(Math.random() * 500);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = (...a) => console.log(`[stage-run ${new Date().toISOString().slice(11, 19)}]`, ...a);
 const failures = [];
+
+// What each scenario looks like on stage: a crew that appears on the map right after the start (to catch a
+// mismatch with the scenario demo.sh started), the rationales the feed must hold at the end, and the show itself.
+const scenarios = {
+    'seismic-after-blast': { crew: 'crew-a', rationales: 6, prompts: 4, show: showSeismicAfterBlast },
+    'methane-section-2': { crew: 'crew-c', rationales: 5, prompts: 4, show: showMethaneSection2 },
+};
+const plan = scenarios[scenario];
+if (!plan) {
+    console.error(`[stage-run] unknown scenario '${scenario}'; known: ${Object.keys(scenarios).join(', ')}`);
+    process.exit(64);
+}
 
 // ---- Chrome and the DevTools protocol -------------------------------------------------------------------
 const profile = await mkdtemp(join(tmpdir(), 'bahamut-stage-run-'));
@@ -120,6 +136,61 @@ async function startRecording(show) {
 }
 
 // ---- The show ---------------------------------------------------------------------------------------------
+// Acts 2-5 of the main scenario.
+async function showSeismicAfterBlast({ open, waitFor, click, evaluate, tour, approveAtGate, state }) {
+    // Acts 2 and 3: blast, seismic events, the risk recommendation and the rejected ramp route (T+12:00); then a pause.
+    await open('map');
+    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.rejected-route.recent')", 90);
+    await sleep(hold);
+    await open('panel');
+    await waitFor('paused', `${state} === 'paused'`, 90);
+    await tour('act2');
+    await click('Continue');
+
+    // Act 4: the simulator waits at T+15:00 for the safety officer (the inbox badge in the navigation lights up).
+    await approveAtGate('act4');
+
+    // Act 5: the presenter disconnects the cloud link, then kills fleet dispatch.
+    await open('map');
+    await sleep(hold);
+    await open('panel');
+    await waitFor('the cloud-link gate', "document.querySelector('button.expected')?.textContent.trim() === 'Disconnect'", 120);
+    await tour('act5');
+    await click('Disconnect');
+    await waitFor('the kill-switch gate', "document.querySelector('button.expected')?.textContent.trim() === 'Kill'", 120);
+    await sleep(hold / 2);
+    await evaluate("document.querySelector('button.expected').click(); true");
+}
+
+// The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00.
+async function showMethaneSection2({ open, waitFor, click, tour, approveAtGate, state }) {
+    // Yellow methane, the failing fan and crew-c add up to orange: Safety Risk recommends withdrawal; then a pause.
+    await open('map');
+    await waitFor('section-2 at orange on the map', "[...document.querySelectorAll('svg text')].some(t => t.textContent.startsWith('orange since'))", 90);
+    await sleep(hold);
+    await open('panel');
+    await waitFor('paused (T+06:00)', `${state} === 'paused'`, 90);
+    await tour('methane-orange');
+    await click('Continue');
+
+    // The simulator waits at T+08:00 for the safety officer.
+    await approveAtGate('methane-withdrawal');
+
+    // Methane over 1.0 %: the safety layer locks section-2 on its own; then a pause.
+    await open('map');
+    await waitFor('the gas lock on the map', "[...document.querySelectorAll('svg text')].some(t => t.textContent.trim() === 'flammable gas')", 120);
+    await sleep(hold);
+    await open('panel');
+    await waitFor('paused (T+10:00)', `${state} === 'paused'`, 90);
+    await tour('methane-lock');
+    await click('Continue');
+
+    // Methane drops below 0.5 %: the lock is released before the end.
+    await open('map');
+    await waitFor('the gas lock released', "![...document.querySelectorAll('svg text')].some(t => t.textContent.trim() === 'flammable gas')", 120);
+    await sleep(hold);
+}
+
 let stopRecording;
 try {
     const show = await newTab();
@@ -153,10 +224,24 @@ try {
 
         log('shown', act);
     };
+    // At a safety officer's gate: the inbox badge in the navigation lights up; approve the awaited item.
+    const approveAtGate = async label => {
+        await open('map');
+        await waitFor('the inbox gate', "!!document.querySelector('.nav-badge.waiting')", 120);
+        await sleep(hold);
+        await open('inbox');
+        await waitFor('the awaited item', "!!document.querySelector('.inbox-item.awaited button.approve')", 30);
+        await sleep(hold);
+        if (shots) await shot(`${label}-inbox`);
+        await evaluate("document.querySelector('.inbox-item.awaited button.approve').click(); true");
+        await waitFor('approved', "document.querySelectorAll('.decided .state-approved').length > 0", 30);
+        await sleep(hold / 2);
+    };
 
     if (shots) await mkdir(shots, { recursive: true });
     if (record) stopRecording = await startRecording(show);
 
+    log(`scenario ${scenario}`);
     await open('panel');
     // A run left over from an earlier attempt (paused or waiting): abort it first.
     const startable = `[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Start scenario' && !b.disabled)`;
@@ -166,41 +251,19 @@ try {
         await click('Reset');
     }
 
-    await waitFor('the simulator is ready in panel mode', `[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Start scenario' && !b.disabled)`, 30);
+    await waitFor('the simulator is ready in panel mode', startable, 30);
     await sleep(hold / 2);
     await click('Start scenario');
 
-    // Acts 2 and 3: blast, seismic events, the risk recommendation and the rejected ramp route (T+12:00); then a pause.
+    // The scenario's first crew shows up on the map at once; another crew means demo.sh started another scenario.
     await open('map');
-    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.rejected-route.recent')", 90);
-    await sleep(hold);
-    await open('panel');
-    await waitFor('paused', `${state} === 'paused'`, 90);
-    await tour('act2');
-    await click('Continue');
+    await waitFor('the first crews on the map', "/crew-[a-z]/.test(document.body.textContent)", 30);
+    if (!(await evaluate(`document.body.textContent.includes(${JSON.stringify(plan.crew)})`))) {
+        throw new Error(`the demo plays another scenario than ${scenario} (no ${plan.crew} on the map); start it with scripts/demo.sh start --scenario=${scenario}`);
+    }
 
-    // Act 4: the simulator waits at T+15:00 for the safety officer (the inbox badge in the navigation lights up).
-    await open('map');
-    await waitFor('the inbox gate', "!!document.querySelector('.nav-badge.waiting')", 120);
-    await sleep(hold);
-    await open('inbox');
-    await waitFor('the awaited item', "!!document.querySelector('.inbox-item.awaited button.approve')", 30);
-    await sleep(hold);
-    if (shots) await shot('act4-inbox');
-    await evaluate("document.querySelector('.inbox-item.awaited button.approve').click(); true");
-    await waitFor('approved', "document.querySelectorAll('.decided .state-approved').length > 0", 30);
-    await sleep(hold / 2);
-
-    // Act 5: the presenter disconnects the cloud link, then kills fleet dispatch.
-    await open('map');
-    await sleep(hold);
+    await plan.show({ open, waitFor, click, evaluate, tour, approveAtGate, state });
     await open('panel');
-    await waitFor('the cloud-link gate', "document.querySelector('button.expected')?.textContent.trim() === 'Disconnect'", 120);
-    await tour('act5');
-    await click('Disconnect');
-    await waitFor('the kill-switch gate', "document.querySelector('button.expected')?.textContent.trim() === 'Kill'", 120);
-    await sleep(hold / 2);
-    await evaluate("document.querySelector('button.expected').click(); true");
     await waitFor('finished', `${state} === 'finished'`, 120);
     await sleep(2000);
 
@@ -217,8 +280,11 @@ try {
     const feed = await evaluate(authors('.feed-details .meta'));
     log(`feed: ${feed.length} rationales; ${[...new Set(feed)].join('; ')}`);
     const prompts = new Set(feed.map(a => a.split('prompt ')[1]));
-    if (feed.length < 6 || prompts.size < 4) failures.push(`expected at least 6 rationales from 4 prompts in the feed, found ${feed.length} from ${prompts.size}`);
-    if (!allowTemplate && [...inbox, ...feed].some(a => a.startsWith('template'))) failures.push('some rationales are template text: the cache was incomplete (scripts/demo.sh check)');
+    if (feed.length < plan.rationales || prompts.size < plan.prompts) {
+        failures.push(`expected at least ${plan.rationales} rationales from ${plan.prompts} prompts in the feed, found ${feed.length} from ${prompts.size}`);
+    }
+
+    if (!allowTemplate && [...inbox, ...feed].some(a => a.startsWith('template'))) failures.push(`some rationales are template text: the cache was incomplete (scripts/demo.sh check --scenario=${scenario})`);
     await sleep(hold);
     if (shots) for (const [name, path] of pages) { await open(path); await shot(`end-${name}`); }
     await open('map');
@@ -238,4 +304,4 @@ if (failures.length > 0) {
     process.exit(1);
 }
 
-log('stage run passed');
+log(`stage run passed (${scenario})`);
