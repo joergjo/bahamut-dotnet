@@ -128,7 +128,7 @@ If the model is unreachable, times out, or returns an empty or truncated answer,
 
 `--scenario=name` plays `scenarios/<name>.yaml` (default `seismic-after-blast`); for the reserve scenario use `--scenario=methane-section-2` with `start`, and fill its cache once with `prerun --scenario=methane-section-2` (both scenarios share the cache directory). It refuses to start while other `Bahamut.*` processes run or port 5080 is taken (they would share the bus). Logs and process ids are in `.demo/` (not in git). The show runs offline: everything talks to localhost only, and with a complete cache the model is not called.
 
-`node scripts/stage-run.mjs` plays acts 2–5 in headless Chrome the way the presenter does (start, continue after act 3, approve at the inbox gate, disconnect and kill at the act 5 gates) and fails unless every rationale in the feed and inbox is the model's text. With `--record=file.mp4` it records the run as the fallback video (1920×1080, about three minutes, no narration); `--shots=dir` saves screenshots of the pages at acts 2, 4 (inbox), 5 and the end. Rehearsal steps and what to do when something goes wrong: [docs/rehearsal-checklist.md](docs/rehearsal-checklist.md).
+`node scripts/stage-run.mjs` plays acts 2–5 in headless Chrome the way the presenter does (start, continue after act 3, approve at the inbox gate, disconnect and kill at the act 5 gates) and fails unless every rationale in the feed and inbox is the model's text. With `--scenario=methane-section-2` it plays the reserve scenario instead (continue at the T+06:00 and T+10:00 pauses, approve at the T+08:00 gate); the demo must have been started with the same `--scenario`, or the script stops right after the start and says so. With `--record=file.mp4` it records the run as the fallback video (1920×1080, about three minutes, no narration); `--shots=dir` saves screenshots of the pages at acts 2, 4 (inbox), 5 and the end. Rehearsal steps and what to do when something goes wrong: [docs/rehearsal-checklist.md](docs/rehearsal-checklist.md).
 
 ### Rationale prompts and quality
 
@@ -326,7 +326,7 @@ Expected flow (`dotnet run --project src/Bahamut.Demo.Kernel -- methane-section-
 | T+10:00 | Presenter pause | | |
 | T+14:00 | Methane 0.4 % | **section-2 released** (below 0.5 %) | Score 0.20 · green |
 
-For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five rationales), then `scripts/demo.sh start --scenario=methane-section-2`. The panel and inbox work as in the main scenario; `scripts/stage-run.mjs` plays the main scenario only.
+For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five rationales), then `scripts/demo.sh start --scenario=methane-section-2`. The panel and inbox work as in the main scenario. Rehearsal and fallback video: `node scripts/stage-run.mjs --scenario=methane-section-2 [--record=file.mp4]` (about three and a half minutes with the default holds).
 
 ## Known limitations
 
