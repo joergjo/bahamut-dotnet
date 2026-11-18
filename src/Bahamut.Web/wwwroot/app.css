@@ -186,6 +186,65 @@ h1:focus { outline: none; }
 .swatch.route { height: 0.25rem; background: var(--accent); }
 .swatch.rejected { height: 0.35rem; background: var(--alert); }
 
+/* Inbox ----------------------------------------------------------------------------------------- */
+
+.nav-badge { display: inline-block; min-width: 1.4rem; margin-left: 0.25rem; padding: 0 0.4rem; border-radius: 0.7rem; background: var(--notice); color: #1b1b1b; font-size: 0.8rem; font-weight: 700; text-align: center; }
+.nav-badge.waiting { background: var(--alert); color: #ffffff; animation: badge-pulse 1.4s ease-in-out infinite; }
+
+@keyframes badge-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+}
+
+.gate-banner { background: rgba(255, 92, 92, 0.12); border: 1px solid var(--alert); border-radius: 6px; padding: 0.6rem 1rem; }
+.inbox-error { background: rgba(240, 136, 62, 0.15); border: 1px solid var(--warning); border-radius: 6px; padding: 0.6rem 1rem; }
+.inbox-heading { font-size: 1.05rem; color: var(--muted); margin: 1.25rem 0 0.6rem; }
+
+.inbox-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(36rem, 1fr)); gap: 1rem; }
+.inbox-item { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--notice); border-radius: 8px; padding: 0.9rem 1.1rem; }
+.inbox-item.tarp-orange { border-left-color: var(--warning); }
+.inbox-item.tarp-red { border-left-color: var(--alert); }
+.inbox-item.awaited { box-shadow: 0 0 0 2px var(--alert); }
+.inbox-item header { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.inbox-item .kind { text-transform: uppercase; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; color: var(--accent); }
+.inbox-item h3 { margin: 0.4rem 0 0.3rem; font-size: 1.25rem; }
+.inbox-item p { margin: 0.3rem 0; }
+.inbox-item .flags { margin: 0.3rem 0; padding-left: 1.2rem; color: var(--warning); font-weight: 600; }
+.inbox-item .rationale { margin: 0.5rem 0 0.2rem; padding: 0.5rem 0.8rem; border-left: 3px solid var(--agent); background: rgba(167, 139, 250, 0.08); font-size: 1.05rem; line-height: 1.45; }
+.inbox-item .meta { color: var(--muted); font-size: 0.85rem; }
+.inbox-item .evidence { margin-right: 0.4rem; }
+
+.tarp-badge { padding: 0.05rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; color: #1b1b1b; }
+.tarp-badge.tarp-green { background: var(--ok); }
+.tarp-badge.tarp-yellow { background: var(--notice); }
+.tarp-badge.tarp-orange { background: var(--warning); }
+.tarp-badge.tarp-red { background: var(--alert); color: #ffffff; }
+
+.effects { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.75rem; margin: 0.6rem 0; font-size: 0.9rem; }
+.effects dt { font-weight: 700; color: var(--muted); }
+.effects dd { margin: 0; }
+.effects.has-effect dd:first-of-type { color: var(--ok); }
+.effects.log-only dd { color: var(--muted); }
+
+.decide { display: flex; gap: 0.6rem; align-items: center; margin-top: 0.6rem; }
+.decide input { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 0.45rem 0.6rem; font-size: 1rem; }
+.decide button { border: none; border-radius: 4px; padding: 0.5rem 1.1rem; font-size: 1rem; font-weight: 700; cursor: pointer; }
+.decide button.approve { background: var(--ok); color: #0b1016; }
+.decide button.reject { background: var(--alert); color: #ffffff; }
+.decide button:disabled { opacity: 0.4; cursor: default; }
+
+.decided .state-approved .outcome { color: var(--ok); }
+.decided .state-rejected .outcome { color: var(--alert); }
+.decided .state-superseded .outcome { color: var(--muted); }
+
+/* Feed focus (inbox "Ask") --------------------------------------------------------------------- */
+
+.focus-note { color: var(--muted); }
+.feed-row.focused { background: rgba(79, 179, 255, 0.16); }
+.feed-row.focused td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+.feed-row.focus-evidence { background: rgba(79, 179, 255, 0.07); }
+.feed-row:target { scroll-margin-top: 6rem; }
+
 /* Framework error UI ------------------------------------------------------------------------------ */
 
 .blazor-error-boundary { background: #b32121; padding: 1rem; color: white; }

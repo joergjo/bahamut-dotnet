@@ -168,6 +168,27 @@ public enum DecisionOutcome
 /// </summary>
 public sealed record HumanDecision(string RecommendationId, DecisionOutcome Outcome, string Role, string? Comment = null);
 
+/// <summary>State of the live simulator, reported on <c>bahamut.sim.status</c>.</summary>
+public enum SimState
+{
+    Running,
+
+    /// <summary>At a presenter pause.</summary>
+    Paused,
+
+    /// <summary>At a gate: a scripted step handed over to a person (decision 0008).</summary>
+    Waiting,
+
+    Finished,
+}
+
+/// <summary>
+/// The live simulator's state; the event's <c>SimTimeMs</c> is the simulator's current time.
+/// At a gate, <paramref name="WaitingFor"/> names the role and what it should decide, e.g.
+/// ("safety-officer", "rec-section-4-orange-sim-0007").
+/// </summary>
+public sealed record SimStatus(SimState State, string? Note = null, string? WaitingForRole = null, string? WaitingFor = null);
+
 /// <summary>One person in a proposed reassignment, with the hours they would have worked by its end.</summary>
 public sealed record RosterAssignment(string PersonId, string Qualification, double HoursWorked, double ProjectedHours, bool FatigueViolation);
 

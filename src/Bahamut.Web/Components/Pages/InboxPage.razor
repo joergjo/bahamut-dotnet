@@ -1,0 +1,192 @@
+@page "/inbox"
+@implements IDisposable
+@inject Inbox Inbox
+@inject Feed Feed
+@inject BusPublisher Publisher
+
+<PageTitle>Bahamut · Safety officer inbox</PageTitle>
+
+<div class="status-bar">
+    <h1>Safety officer inbox</h1>
+    <span class="bus @(busConnected ? "up" : "down")">@(busConnected ? "Bus connected" : "Bus not connected")</span>
+    <span class="sim-time">@(inbox.LatestSimTimeMs is { } t ? SimClock.Format(t) : "T+--:--:--")</span>
+    @if (inbox.Run > 0)
+    {
+        <span class="run">Run @inbox.Run</span>
+    }
+</div>
+
+@if (inbox.Gate is { } gate)
+{
+    <p class="gate-banner">The simulator is waiting for the @gate.WaitingForRole's decision on <strong>@gate.WaitingFor</strong>. Your decision is stamped @(inbox.LatestSimTimeMs is { } at ? SimClock.Format(at) : "with the current time").</p>
+}
+
+@if (error is not null)
+{
+    <p class="inbox-error">@error</p>
+}
+
+<h2 class="inbox-heading">Open <span class="muted">(@inbox.Open.Count)</span></h2>
+@if (inbox.Open.Count == 0)
+{
+    <p class="feed-empty">@(busConnected ? "Nothing waits for a person." : "Connecting to the bus...")</p>
+}
+
+<div class="inbox-items">
+    @foreach (var item in inbox.Open)
+    {
+        <article @key="item.Id" class="inbox-item @(item.Id == inbox.Gate?.WaitingFor ? "awaited" : "") @(item.Level is { } level ? $"tarp-{level.ToString().ToLowerInvariant()}" : "")">
+            <header>
+                <span class="kind">@KindText(item.Kind)</span>
+                @if (item.Level is { } tarp)
+                {
+                    <span class="tarp-badge tarp-@tarp.ToString().ToLowerInvariant()">@tarp.ToString().ToUpperInvariant()</span>
+                }
+                <span class="muted">@item.SimTime · @item.Agent · @item.Id</span>
+            </header>
+            <h3>@item.Title</h3>
+            <p>@item.Summary</p>
+            @if (item.Flags.Count > 0)
+            {
+                <ul class="flags">
+                    @foreach (var flag in item.Flags)
+                    {
+                        <li>@flag</li>
+                    }
+                </ul>
+            }
+            @if (item.Rationale is { } rationale)
+            {
+                <blockquote class="rationale">@rationale.Text</blockquote>
+                <p class="meta">Rationale by @rationale.Model, prompt @(rationale.PromptVersion ?? "unversioned"). It explains the recommendation; it never makes it.</p>
+            }
+            <p class="meta">
+                Evidence:
+                @foreach (var id in item.Evidence)
+                {
+                    <a class="evidence" href="@FeedLink(id)">@id</a>
+                }
+                · <a href="@FeedLink(item.EventId)">Ask: show the evidence chain in the feed</a>
+            </p>
+            <dl class="effects @(item.Effect.ApproveHasEffect ? "has-effect" : "log-only")">
+                <dt>Approve</dt><dd>@item.Effect.OnApprove</dd>
+                <dt>Reject</dt><dd>@item.Effect.OnReject</dd>
+            </dl>
+            <div class="decide">
+                <input type="text" placeholder="Comment (optional)" aria-label="Comment" value="@comments.GetValueOrDefault(item.Id)" @onchange="e => comments[item.Id] = e.Value?.ToString() ?? string.Empty" disabled="@(item.State != InboxItemState.Open)" />
+                <button class="approve" @onclick="() => DecideAsync(item, DecisionOutcome.Approved)" disabled="@(item.State != InboxItemState.Open)">Approve</button>
+                <button class="reject" @onclick="() => DecideAsync(item, DecisionOutcome.Rejected)" disabled="@(item.State != InboxItemState.Open)">Reject</button>
+                @if (item.State == InboxItemState.Sent)
+                {
+                    <span class="muted">Sent, waiting for the bus...</span>
+                }
+            </div>
+        </article>
+    }
+</div>
+
+@if (inbox.Decided.Count > 0)
+{
+    <h2 class="inbox-heading">Decided <span class="muted">(@inbox.Decided.Count)</span></h2>
+    <table class="feed decided">
+        <thead>
+            <tr><th>Sim time</th><th>Item</th><th>Outcome</th><th>By</th><th>What it did</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var item in inbox.Decided)
+            {
+                <tr @key="item.Id" class="state-@item.State.ToString().ToLowerInvariant()">
+                    <td class="time">@(item.DecidedAtSimTimeMs is { } at ? SimClock.Format(at) : item.SimTime)</td>
+                    <td><a href="@FeedLink(item.EventId)">@item.Title</a></td>
+                    <td class="outcome">@item.State.ToString().ToLowerInvariant()@(item.Comment is null ? "" : $": {item.Comment}")</td>
+                    <td>@(item.DecidedBy ?? "–")</td>
+                    <td class="muted">@Outcome(item)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private readonly Dictionary<string, string> comments = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource stopping = new();
+    private InboxSnapshot inbox = null!;
+    private bool busConnected;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        Read();
+        Inbox.Changed += OnChanged;
+        Feed.Changed += OnChanged;
+    }
+
+    private void Read()
+    {
+        inbox = Inbox.Snapshot;
+        busConnected = Feed.Snapshot.BusConnected;
+    }
+
+    // Raised on the bus listener's thread: hop onto the renderer's dispatcher.
+    private async void OnChanged()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                Read();
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private async Task DecideAsync(InboxItem item, DecisionOutcome outcome)
+    {
+        error = null;
+        if (Inbox.Decide(item.Id, outcome, comments.GetValueOrDefault(item.Id)) is not { } decision)
+        {
+            return; // already decided or sent, e.g. from another browser
+        }
+
+        try
+        {
+            await Publisher.PublishAsync(decision, stopping.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Inbox.Revert(item.Id);
+            error = $"Could not send the decision on {item.Id}: {ex.Message}. It is open again.";
+        }
+    }
+
+    private static string FeedLink(string eventId) => $"./?focus={Uri.EscapeDataString(eventId)}#evt-{eventId}";
+
+    private static string KindText(InboxItemKind kind) => kind switch
+    {
+        InboxItemKind.WithdrawCrew => "Withdraw crew",
+        InboxItemKind.ManualDispatch => "Manual dispatch",
+        InboxItemKind.MaintenanceWindow => "Maintenance window",
+        InboxItemKind.ShiftRoster => "Shift roster",
+        _ => kind.ToString(),
+    };
+
+    private static string Outcome(InboxItem item) => item.State switch
+    {
+        InboxItemState.Approved => item.Effect.OnApprove,
+        InboxItemState.Rejected => item.Effect.OnReject,
+        InboxItemState.Superseded => "Replaced by a newer proposal before anyone decided.",
+        _ => "",
+    };
+
+    public void Dispose()
+    {
+        Inbox.Changed -= OnChanged;
+        Feed.Changed -= OnChanged;
+        stopping.Cancel();
+        stopping.Dispose();
+    }
+}

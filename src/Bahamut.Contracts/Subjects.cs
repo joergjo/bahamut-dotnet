@@ -35,6 +35,12 @@ public static class Subjects
     public const string HumanDecision = "bahamut.human.decision";
     public const string Control = "bahamut.control";
 
+    /// <summary>
+    /// The live simulator's state (running, paused, waiting at a gate, finished) with its simulated time.
+    /// Never in the kernel; people's events take their time from it (decision 0008).
+    /// </summary>
+    public const string SimStatus = "bahamut.sim.status";
+
     /// <summary>Prefix of every kill-switch subject; the agent's name follows.</summary>
     public const string KillSwitchPrefix = "bahamut.control.killswitch.";
 
