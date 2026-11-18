@@ -41,6 +41,9 @@ public static class Subjects
     /// </summary>
     public const string SimStatus = "bahamut.sim.status";
 
+    /// <summary>Presenter commands for the simulator in panel mode: start, continue, speed, reset (decision 0009).</summary>
+    public const string SimControl = "bahamut.sim.control";
+
     /// <summary>Prefix of every kill-switch subject; the agent's name follows.</summary>
     public const string KillSwitchPrefix = "bahamut.control.killswitch.";
 

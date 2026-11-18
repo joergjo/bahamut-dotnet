@@ -4,7 +4,7 @@ using Bahamut.Presentation;
 using Bahamut.Web;
 using Bahamut.Web.Components;
 
-// Bahamut web UI: live agent feed, mine map and safety officer inbox. Configuration: NATS_URL (default nats://localhost:4222).
+// Bahamut web UI: live agent feed, mine map, safety officer inbox and presenter panel. Configuration: NATS_URL (default nats://localhost:4222).
 var builder = WebApplication.CreateBuilder(args);
 var natsUrl = builder.Configuration["NATS_URL"] ?? "nats://localhost:4222";
 
@@ -15,6 +15,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddSingleton<Feed>();
 builder.Services.AddSingleton<MineMap>();
 builder.Services.AddSingleton<Inbox>();
+builder.Services.AddSingleton<LiveControl>();
 builder.Services.AddSingleton<BusPublisher>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Func<CancellationToken, Task<IEventBus>>>(

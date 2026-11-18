@@ -1,16 +1,25 @@
 using Bahamut.Bus.Nats;
+using Bahamut.Contracts.Messaging;
 using Bahamut.Scenario;
 using Bahamut.Simulator;
 
-// Usage: dotnet run --project src/Bahamut.Simulator -- [scenario.yaml] [--fast] [--no-pause] [--live-inbox]
+// Usage: dotnet run --project src/Bahamut.Simulator -- [scenario.yaml] [--fast] [--no-pause] [--live-inbox] [--live-panel]
 //   --fast        publish everything without waiting (outruns the agents; not for live runs)
 //   --no-pause    ignore presenter pauses
 //   --live-inbox  the safety officer decides in the web inbox: scripted decision steps are not published
 //                 but become gates the simulator waits at (Enter skips a gate; decision 0008)
+//   --live-panel  the presenter panel drives the simulator: it stays up, plays a run on the panel's start,
+//                 continues on the panel's continue (or Enter), and the presenter's scripted actions
+//                 (cloud link, kill switch) become gates (decision 0009). Ctrl+C ends it.
 var path = args.FirstOrDefault(a => !a.StartsWith("--")) ?? "scenarios/seismic-after-blast.yaml";
 var fast = args.Contains("--fast");
 var noPause = args.Contains("--no-pause") || fast;
-StepActor[] handedOver = args.Contains("--live-inbox") ? [StepActor.SafetyOfficer] : [];
+var livePanel = args.Contains("--live-panel");
+StepActor[] handedOver =
+[
+    .. args.Contains("--live-inbox") ? [StepActor.SafetyOfficer] : Array.Empty<StepActor>(),
+    .. livePanel ? [StepActor.Presenter] : Array.Empty<StepActor>(),
+];
 var natsUrl = Environment.GetEnvironmentVariable("NATS_URL") ?? "nats://localhost:4222";
 
 var scenario = ScenarioLoader.Load(path);
@@ -32,7 +41,34 @@ await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-simulato
 
 // The world (fleet, crews, cloud link stub) sees the script in-process (no race with the bus
 // subscription) and approved commands, halts, recommendations, decisions and kill switches from the bus.
-var world = new LiveWorld([new FleetSimulator(), new CrewSimulator(), new CloudLinkSimulator()], bus, Console.Out);
+static IReadOnlyList<IEventComponent> CreateWorld() => [new FleetSimulator(), new CrewSimulator(), new CloudLinkSimulator()];
+
+// Enter at the console continues at pauses (and skips gates); without an interactive console (input
+// redirected, e.g. started by a script) nobody presses it.
+var presenter = new PresenterSignal();
+var interactive = !Console.IsInputRedirected;
+if (interactive)
+{
+    presenter.ReadConsole(Console.In);
+}
+
+if (livePanel)
+{
+    var director = new ScenarioDirector(bus, items, scenario.TimeScale, CreateWorld, handedOver, presenter, new SimPace(), Console.Out);
+    Console.WriteLine("Panel mode: waiting for the presenter panel (bahamut.sim.control start). Ctrl+C ends.");
+    try
+    {
+        await director.RunAsync(cts.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        Console.WriteLine("Stopped.");
+    }
+
+    return;
+}
+
+var world = new LiveWorld(CreateWorld(), bus, Console.Out);
 using var listenCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
 var listening = world.ListenAsync(listenCts.Token);
 
@@ -40,13 +76,10 @@ var listening = world.ListenAsync(listenCts.Token);
 var handover = handedOver.Length > 0 ? new ScenarioHandover(handedOver) : null;
 var handoverListening = handover is null ? Task.CompletedTask : ListenForPeopleAsync(handover, listenCts.Token);
 
-// Without an interactive console (input redirected, e.g. started by a script) there is no presenter:
-// pauses do not wait and gates wait for people only.
-var presenter = noPause || Console.IsInputRedirected ? null : new PresenterConsole(Console.In);
 var runner = new SimulationRunner(
     bus,
     Console.Out,
-    presenter is null ? null : async ct =>
+    noPause || !interactive ? null : async ct =>
     {
         Console.Write("     paused - press Enter to continue ");
         await presenter.WaitAsync(ct);

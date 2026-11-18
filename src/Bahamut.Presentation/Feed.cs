@@ -124,7 +124,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
     public const int DefaultCapacity = 2000;
 
     /// <summary>Id of the first event of every compiled scenario.</summary>
-    public const string FirstScenarioEventId = "sim-0001";
+    public const string FirstScenarioEventId = ScenarioRun.FirstEventId;
 
     /// <summary>The demo's agents, in the order the UI lists them.</summary>
     public static IReadOnlyList<string> AgentNames { get; } =
@@ -238,7 +238,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         {
             _ when evt.Subject.StartsWith(Subjects.Prefix + ".sensor.", StringComparison.Ordinal) => FeedCategory.Sensor,
             { Subject: Subjects.FleetState } => FeedCategory.Telemetry,
-            { Subject: Subjects.Control or Subjects.CloudStatus or Subjects.SimStatus } => FeedCategory.Control,
+            { Subject: Subjects.Control or Subjects.CloudStatus or Subjects.SimStatus or Subjects.SimControl } => FeedCategory.Control,
             _ when Subjects.IsKillSwitch(evt.Subject, out _) => FeedCategory.Control,
             { Subject: Subjects.HumanDecision } => FeedCategory.Decision,
             _ when SafetySources.Contains(evt.Source) => FeedCategory.Safety,

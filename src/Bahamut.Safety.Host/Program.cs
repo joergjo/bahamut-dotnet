@@ -20,10 +20,11 @@ Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Bahamut.Contracts
 
 try
 {
-    // One subscription per component keeps each one's event order deterministic.
+    // One subscription per component keeps each one's event order deterministic; each scenario run
+    // starts from a fresh component (decision 0009).
     await Task.WhenAll(
-        new ComponentHost(new ExclusionZoneController(), bus, Console.Out).RunAsync(cts.Token),
-        new ComponentHost(new SafetyEnvelope(), bus, Console.Out).RunAsync(cts.Token));
+        new ComponentHost(() => new ExclusionZoneController(), bus, Console.Out).RunAsync(cts.Token),
+        new ComponentHost(() => new SafetyEnvelope(), bus, Console.Out).RunAsync(cts.Token));
 }
 catch (OperationCanceledException)
 {

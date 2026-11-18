@@ -15,6 +15,7 @@ public sealed class AgentHost<TState>(
     public Task RunAsync(CancellationToken cancellationToken)
     {
         log.WriteLine($"[{agent.Name} {agent.Version}] listening on {string.Join(", ", agent.Subscriptions)}");
-        return new ComponentHost(new AgentComponent<TState>(agent, rationale, log), bus, log).RunAsync(cancellationToken);
+        // A fresh component per scenario run: initial state, kill switch released (decision 0009).
+        return new ComponentHost(() => new AgentComponent<TState>(agent, rationale, log), bus, log).RunAsync(cancellationToken);
     }
 }

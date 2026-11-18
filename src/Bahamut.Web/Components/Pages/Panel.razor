@@ -1,0 +1,180 @@
+@page "/panel"
+@implements IDisposable
+@inject LiveControl Control
+@inject Feed Feed
+@inject BusPublisher Publisher
+
+<PageTitle>Bahamut · Presenter panel</PageTitle>
+
+<div class="status-bar">
+    <h1>Presenter panel</h1>
+    <span class="bus @(feed.BusConnected ? "up" : "down")">@(feed.BusConnected ? "Bus connected" : "Bus not connected")</span>
+    <span class="sim-time">@(panel.LatestSimTimeMs is { } t ? SimClock.Format(t) : "T+--:--:--")</span>
+    <span class="sim-state state-@StateClass">@StateText</span>
+    @if (panel.Run > 0)
+    {
+        <span class="run">Run @panel.Run</span>
+    }
+</div>
+
+@if (panel.State is null)
+{
+    <p class="gate-banner">No simulator in panel mode has reported yet. Start it with <code>--live-panel</code> (and <code>--live-inbox</code> for the inbox).</p>
+}
+
+@if (error is not null)
+{
+    <p class="inbox-error">@error</p>
+}
+
+<div class="panel-grid">
+    <section class="panel-card">
+        <h2>Scenario</h2>
+        @if (panel.Note is { Length: > 0 } note && panel.State is SimState.Paused or SimState.Waiting)
+        {
+            <p class="panel-note">@note</p>
+        }
+        <div class="panel-buttons">
+            <button class="primary" disabled="@(!panel.CanStart || busy)" @onclick="() => SendAsync(Control.Command(SimControl.Start))">Start scenario</button>
+            <button class="primary" disabled="@(!panel.CanContinue || busy)" @onclick="() => SendAsync(Control.Command(SimControl.Continue))">@(panel.State == SimState.Waiting ? "Skip (decide nothing)" : "Continue")</button>
+            <button class="danger" disabled="@(!panel.CanReset || busy)" @onclick="() => SendAsync(Control.Command(SimControl.Reset))">Reset</button>
+        </div>
+        <div class="panel-buttons speed">
+            <span class="muted">Speed</span>
+            @foreach (var speed in Speeds)
+            {
+                <button class="@(Math.Abs(panel.Speed - speed) < 0.01 ? "selected" : "")" disabled="@busy" @onclick="() => SendAsync(Control.Command(SimControl.SetSpeed, speed))">x@(speed)</button>
+            }
+        </div>
+    </section>
+
+    <section class="panel-card @(panel.Gate is not null ? "awaited" : "")">
+        <h2>Waiting for</h2>
+        @if (panel.Gate is { } gate)
+        {
+            @if (gate.WaitingForRole == LiveControl.PresenterRole)
+            {
+                <p>The script expects the presenter to <strong>@gate.WaitingFor</strong>. Use the highlighted button below, or skip.</p>
+            }
+            else
+            {
+                <p>The @gate.WaitingForRole decides <strong>@gate.WaitingFor</strong> in the <a href="inbox">inbox</a>.</p>
+            }
+        }
+        else
+        {
+            <p class="muted">Nobody: the simulator is not at a gate.</p>
+        }
+    </section>
+
+    <section class="panel-card">
+        <h2>Cloud link</h2>
+        <p class="@(panel.CloudConnected ? "ok" : "alert")">@(panel.CloudConnected ? "Connected" : "Disconnected")</p>
+        <div class="panel-buttons">
+            <button class="@Expected(ControlCommand.CloudDisconnect)" disabled="@(!panel.CloudConnected || busy)" @onclick="() => SendAsync(Control.CloudLink(disconnect: true))">Disconnect</button>
+            <button class="@Expected(ControlCommand.CloudReconnect)" disabled="@(panel.CloudConnected || busy)" @onclick="() => SendAsync(Control.CloudLink(disconnect: false))">Reconnect</button>
+        </div>
+    </section>
+
+    <section class="panel-card">
+        <h2>Kill switches</h2>
+        <table class="kill-switches">
+            <tbody>
+                @foreach (var agent in feed.Agents)
+                {
+                    <tr @key="agent.Name" class="@(agent.Killed ? "killed" : "")">
+                        <td class="agent-name">@agent.Name</td>
+                        <td class="muted">@(agent.Killed ? "switched off" : "running")</td>
+                        <td>
+                            @if (agent.Killed)
+                            {
+                                <button disabled="@busy" @onclick="() => SendAsync(Control.KillSwitch(agent.Name, off: false))">Resume</button>
+                            }
+                            else
+                            {
+                                <button class="danger @Expected($"{ControlCommand.Kill} {agent.Name}")" disabled="@busy" @onclick="() => SendAsync(Control.KillSwitch(agent.Name, off: true))">Kill</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+</div>
+
+@code {
+    private static readonly double[] Speeds = [1, 2, 4];
+    private readonly CancellationTokenSource stopping = new();
+    private PanelSnapshot panel = null!;
+    private FeedSnapshot feed = null!;
+    private bool busy;
+    private string? error;
+
+    private string StateClass => panel.State?.ToString().ToLowerInvariant() ?? "unknown";
+
+    private string StateText => panel.State switch
+    {
+        null => "no simulator",
+        SimState.Waiting => "waiting at a gate",
+        { } state => state.ToString().ToLowerInvariant(),
+    };
+
+    protected override void OnInitialized()
+    {
+        Read();
+        Control.Changed += OnChanged;
+        Feed.Changed += OnChanged;
+    }
+
+    private void Read()
+    {
+        panel = Control.Snapshot;
+        feed = Feed.Snapshot;
+    }
+
+    // Raised on the bus listener's thread: hop onto the renderer's dispatcher.
+    private async void OnChanged()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                Read();
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private async Task SendAsync(BusEvent command)
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            await Publisher.PublishAsync(command, stopping.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            error = $"Could not send {EventText.ShortSubject(command.Subject)}: {ex.Message}";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // The button the simulator waits for at a presenter gate gets highlighted ("cloud.disconnect", "kill fleet-dispatch").
+    private string Expected(string action) => panel.ExpectedPresenterAction == action ? "expected" : "";
+
+    public void Dispose()
+    {
+        Control.Changed -= OnChanged;
+        Feed.Changed -= OnChanged;
+        stopping.Cancel();
+        stopping.Dispose();
+    }
+}

@@ -1,0 +1,313 @@
+using System.Text.Json;
+using Bahamut.Contracts;
+using Bahamut.Contracts.Messaging;
+using Bahamut.Demo.Kernel;
+using Bahamut.Presentation;
+using Bahamut.Scenario;
+using Bahamut.Simulator;
+
+namespace Bahamut.Tests;
+
+/// <summary>Increment 13: presenter panel, simulator control and run reset (decision 0009).</summary>
+public class PanelTests
+{
+    private const string Recommendation = "rec-section-4-orange-sim-0007";
+
+    /// <summary>The scripted steps people take over in a fully live run: decision, cloud link, kill switch.</summary>
+    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009", "sim-0010"];
+
+    private static readonly Lazy<IReadOnlyList<BusEvent>> Golden = new(() =>
+        [.. File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl"))
+            .Where(l => l.Length > 0)
+            .Select(l => JsonSerializer.Deserialize<BusEvent>(l, BahamutJson.Options)!)]);
+
+    private static IReadOnlyList<ScheduledItem> MainScript() => ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
+
+    private static IReadOnlyList<IEventComponent> World() => [.. DemoComponents.Create().Take(3)];
+
+    // ---- Host reset ----------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_host_with_a_factory_starts_every_run_with_a_fresh_component()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var bus = new InMemoryEventBus();
+        var created = 0;
+        var host = new ComponentHost(() => new Counter(++created), bus, TextWriter.Null);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var hosting = host.RunAsync(cts.Token);
+        await WaitUntil(() => bus.SubscriberCount == 1, ct);
+
+        foreach (var id in (string[])["sim-0001", "sim-0002", "sim-0001", "sim-0002"])
+        {
+            await bus.PublishAsync(BusEvent.Create(id, Subjects.BlastFired, 0, ScenarioRun.Source, new BlastFired("section-3")), ct);
+        }
+
+        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.Control) == 4, ct);
+        Assert.Equal(["1:1", "1:2", "2:1", "2:2"], bus.Log.Where(e => e.Subject == Subjects.Control).Select(e => e.Read<ControlCommand>().Action));
+        Assert.Equal((2, 2), (created, host.Runs));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hosting);
+    }
+
+    // ---- Presenter signal and pace -------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_press_continues_only_what_waits_now()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var presenter = new PresenterSignal();
+
+        Assert.False(presenter.Press()); // nothing waits: dropped
+        var waiting = presenter.WaitAsync(ct);
+        Assert.False(waiting.IsCompleted);
+        Assert.True(presenter.IsWaiting);
+        Assert.True(presenter.Press());
+        await waiting;
+        Assert.False(presenter.WaitAsync(ct).IsCompleted); // the earlier stray press was not kept
+
+        Assert.Equal(SimPace.Max, new SimPace { Multiplier = 100 }.Multiplier);
+        Assert.Equal(SimPace.Min, new SimPace { Multiplier = 0 }.Multiplier);
+    }
+
+    // ---- Panel model ---------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_panels_events_are_the_scripts_messages_stamped_with_the_simulators_time()
+    {
+        var panel = new LiveControl();
+        Assert.Null(panel.Snapshot.State);
+        Assert.True(panel.Snapshot.CanStart);
+
+        panel.Add(Golden.Value[0]);
+        panel.Add(Status("s-1", "T+20:30", new SimStatus(SimState.Waiting, "x", LiveControl.PresenterRole, "kill fleet-dispatch")));
+        var snapshot = panel.Snapshot;
+        Assert.Equal((SimState.Waiting, false, true, "kill fleet-dispatch"), (snapshot.State, snapshot.CanStart, snapshot.CanContinue, snapshot.ExpectedPresenterAction));
+
+        var kill = panel.KillSwitch("fleet-dispatch", off: true);
+        var cloud = panel.CloudLink(disconnect: true);
+        var start = panel.Command(SimControl.Start);
+        Assert.Equal(["presenter-panel-0001", "presenter-panel-0002", "presenter-panel-0003"], [kill.Id, cloud.Id, start.Id]);
+        Assert.All([kill, cloud, start], e => Assert.Equal((SimClock.Parse("T+20:30"), LiveControl.Source), (e.SimTimeMs, e.Source)));
+
+        // They open the gates of the scripted steps they replace, and the gate names them the same way.
+        var script = MainScript();
+        foreach (var (id, mine) in new[] { ("sim-0009", cloud), ("sim-0010", kill) })
+        {
+            var step = script.Single(i => i.Event?.Id == id);
+            Assert.Equal(ScenarioHandover.KeyOf(step.Event!), ScenarioHandover.KeyOf(mine));
+            Assert.Equal(ScenarioHandover.Describe(step).What, LiveControl.Describe(mine.Read<ControlCommand>()));
+        }
+
+        Assert.Null(panel.Command(SimControl.Start).Read<SimControl>().Speed);
+        Assert.Equal(2.0, panel.Command(SimControl.SetSpeed, 2).Read<SimControl>().Speed);
+    }
+
+    [Fact]
+    public void Panel_follows_the_cloud_link_speed_and_a_reset()
+    {
+        var panel = new LiveControl();
+        foreach (var evt in Golden.Value)
+        {
+            panel.Add(evt);
+        }
+
+        Assert.False(panel.Snapshot.CloudConnected);
+        panel.Add(BusEvent.Create("p-1", Subjects.SimControl, 0, LiveControl.Source, new SimControl(SimControl.SetSpeed, 4)));
+        panel.Add(Status("sim-ready-0002", "T-05:00", new SimStatus(SimState.Ready)));
+        var snapshot = panel.Snapshot;
+        Assert.Equal((4.0, SimState.Ready, true, false, (long?)null), (snapshot.Speed, snapshot.State, snapshot.CanStart, snapshot.CanContinue, snapshot.LatestSimTimeMs));
+
+        panel.Add(Golden.Value[0]);
+        Assert.True(panel.Snapshot.CloudConnected);
+        Assert.Equal(2, panel.Snapshot.Run);
+    }
+
+    [Fact]
+    public void Feed_shows_the_presenters_commands_as_control()
+    {
+        var entry = Feed.ToEntry(1, BusEvent.Create("p-1", Subjects.SimControl, 0, LiveControl.Source, new SimControl(SimControl.SetSpeed, 2)));
+
+        Assert.Equal((FeedCategory.Control, false, "presenter: speed x2"), (entry.Category, entry.IsSensorNoise, entry.Text));
+    }
+
+    // ---- Director ------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task The_director_plays_a_run_on_start_stops_at_gates_and_aborts_on_reset()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var bus = new InMemoryEventBus();
+        var panel = new LiveControl();
+        var presenter = new PresenterSignal();
+        var director = new ScenarioDirector(bus, MainScript(), 6000, World, [StepActor.Presenter], presenter, new SimPace(), TextWriter.Null);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var directing = director.RunAsync(cts.Token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Ready, ct);
+        await WaitUntil(() => bus.SubscriberCount == 1, ct);
+
+        await Send(bus, panel, p => p.Command(SimControl.Start), ct);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, ct);
+        await Send(bus, panel, p => p.Command(SimControl.Start), ct); // ignored: a run is in progress
+        await Send(bus, panel, p => p.Command(SimControl.Continue), ct);
+
+        // The presenter's scripted actions are gates; the scripted decision is played (no inbox here).
+        var cloudGate = await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: ControlCommand.CloudDisconnect }, ct);
+        Assert.Equal(SimClock.Parse("T+20:00"), cloudGate.SimTimeMs);
+        Assert.Contains(bus.Log, e => e.Id == "sim-0008");
+        await Send(bus, panel, p => p.CloudLink(disconnect: true), ct);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct);
+        await Send(bus, panel, p => p.KillSwitch("fleet-dispatch", off: true), ct);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct);
+
+        // The world reacted to the panel: cloud link down, truck-a in manual dispatch.
+        await WaitFor(bus, e => e.Subject == Subjects.FleetState && e.Read<FleetState>().Status == TruckStatus.ManualDispatch, ct);
+        Assert.Contains(bus.Log, e => e.Subject == Subjects.CloudStatus && !e.Read<CloudStatus>().Connected);
+        Assert.DoesNotContain(bus.Log, e => e.Id is "sim-0009" or "sim-0010");
+        Assert.Equal(1, bus.Log.Count(e => e.Id == ScenarioRun.FirstEventId));
+
+        // A second run, aborted by reset at its first pause; a third start plays again from the beginning.
+        await Send(bus, panel, p => p.Command(SimControl.Start), ct);
+        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 2, ct);
+        await Send(bus, panel, p => p.Command(SimControl.Reset), ct);
+        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Ready) == 2, ct);
+        var afterReset = bus.Log.Count;
+        await Task.Delay(200, ct);
+        Assert.Equal(afterReset, bus.Log.Count); // the aborted run publishes nothing more
+
+        await Send(bus, panel, p => p.Command(SimControl.Start), ct);
+        await WaitUntil(() => bus.Log.Count(e => e.Id == ScenarioRun.FirstEventId) == 3, ct);
+        Assert.Equal(3, director.Runs);
+        var statusIds = bus.Log.Where(e => e.Subject == Subjects.SimStatus).Select(e => e.Id).ToList();
+        Assert.Equal(statusIds.Count, statusIds.Distinct().Count()); // unique across runs, so the feed keeps them all
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => directing);
+    }
+
+    // ---- Acceptance: a whole live run driven by people ----------------------------------------------
+
+    [Fact]
+    public async Task A_live_run_with_the_inbox_and_the_panel_at_the_gates_matches_the_kernel()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var bus = new InMemoryEventBus();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(60));
+
+        // Safety layer and agents as separate hosts (fresh per run), the simulator in panel mode.
+        var hosts = Enumerable.Range(3, 6)
+            .Select(i => new ComponentHost(() => DemoComponents.Create()[i], bus, TextWriter.Null).RunAsync(cts.Token))
+            .ToList();
+        var presenter = new PresenterSignal();
+        var director = new ScenarioDirector(bus, MainScript(), 600, World, [StepActor.SafetyOfficer, StepActor.Presenter], presenter, new SimPace(), TextWriter.Null);
+        var directing = director.RunAsync(cts.Token);
+        await WaitUntil(() => bus.SubscriberCount == 7, cts.Token);
+
+        var panel = new LiveControl();
+        var inbox = new Inbox();
+        await Send(bus, panel, p => p.Command(SimControl.Start), cts.Token);
+
+        // Act 2 pause at T+12:00: the presenter waits until act 3 has played out, then continues.
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, cts.Token);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0003", cts.Token);
+        await Send(bus, panel, p => p.Command(SimControl.Continue), cts.Token);
+
+        // Act 4: the safety officer approves in the inbox at the gate.
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Recommendation }, cts.Token);
+        FillInbox(inbox, bus);
+        await bus.PublishAsync(inbox.Decide(Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!, cts.Token);
+
+        // Act 5: the presenter drops the cloud link and kills fleet dispatch at their gates.
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: ControlCommand.CloudDisconnect }, cts.Token);
+        await Send(bus, panel, p => p.CloudLink(disconnect: true), cts.Token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, cts.Token);
+        await Send(bus, panel, p => p.KillSwitch("fleet-dispatch", off: true), cts.Token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, cts.Token);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0006", cts.Token);
+        await Task.Delay(200, cts.Token); // let late output (if any) arrive
+
+        // Every event of the kernel's run, except the three steps people took, is on the bus unchanged.
+        var live = bus.Log.ToDictionary(e => e.Id);
+        foreach (var expected in Golden.Value.Where(e => !PeoplesSteps.Contains(e.Id)))
+        {
+            Assert.True(live.TryGetValue(expected.Id, out var actual), $"missing {expected.Id}");
+            Assert.Equal(EventLog.ToJsonLines([expected]), EventLog.ToJsonLines([actual]));
+        }
+
+        // Nothing else happened, apart from the people's events and the simulator's status.
+        string[] extraSources = [Presentation.Inbox.Source, LiveControl.Source];
+        var others = bus.Log.Where(e => e.Subject != Subjects.SimStatus && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
+        Assert.Equal(Golden.Value.Select(e => e.Id).Except(PeoplesSteps).Order(StringComparer.Ordinal), others);
+        Assert.Equal(
+            [$"inbox-{Recommendation}", "presenter-panel-0003", "presenter-panel-0004"],
+            bus.Log.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl).Select(e => e.Id));
+        Assert.All(bus.Log.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl),
+            e => Assert.Equal(Golden.Value.Single(g => ScenarioHandover.KeyOf(g) == ScenarioHandover.KeyOf(e)).SimTimeMs, e.SimTimeMs));
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
+    }
+
+    // ---- Helpers -------------------------------------------------------------------------------------
+
+    private static BusEvent Status(string id, string at, SimStatus status) =>
+        BusEvent.Create(id, Subjects.SimStatus, SimClock.Parse(at), ScenarioRun.Source, status);
+
+    /// <summary>The panel sees the bus up to now (as the web listener keeps it), then builds and sends a command.</summary>
+    private static async Task Send(InMemoryEventBus bus, LiveControl panel, Func<LiveControl, BusEvent> command, CancellationToken ct)
+    {
+        foreach (var evt in bus.Log)
+        {
+            panel.Add(evt);
+        }
+
+        await bus.PublishAsync(command(panel), ct);
+    }
+
+    private static void FillInbox(Inbox inbox, InMemoryEventBus bus)
+    {
+        foreach (var evt in bus.Log)
+        {
+            inbox.Add(evt);
+        }
+    }
+
+    private static async Task<BusEvent> WaitFor(InMemoryEventBus bus, Func<BusEvent, bool> match, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            if (bus.Log.FirstOrDefault(match) is { } found)
+            {
+                return found;
+            }
+
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    private static async Task WaitUntil(Func<bool> condition, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        while (!condition())
+        {
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    /// <summary>Answers every event with a control message "run:count", so tests can see its state.</summary>
+    private sealed class Counter(int number) : IEventComponent
+    {
+        private int seen;
+
+        public string Name => "counter";
+
+        public Task<IReadOnlyList<BusEvent>> HandleAsync(BusEvent evt, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<BusEvent>>(evt.Subject == Subjects.Control
+                ? []
+                : [BusEvent.Create($"counter-{number}-{++seen}", Subjects.Control, 0, Name, new ControlCommand($"{number}:{seen}"))]);
+    }
+}

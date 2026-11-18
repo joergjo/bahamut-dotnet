@@ -38,7 +38,8 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0005 | Kill switch, manual dispatch, cloud link | 9 |
 | 0006 | Web UI, agent feed and mine map | 10, 11 |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
-| 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 → 13 |
+| 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
+| 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
 
 Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 
@@ -50,7 +51,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 - **Rationale cache:** `dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache` lists missing entries (exit code 2); it derives the keys from a kernel run, so new rationale-producing outputs need nothing extra (decision 0007).
 - **Tests:** run one test with `dotnet test -- --filter-method "*Name"`; TRX via xUnit's `--report-xunit-trx` (`--report-trx` needs an extra package). The live LLM evaluation is opt-in (`BAHAMUT_LIVE_LLM=1`). Records compare list members by reference; assert fields, not whole records with lists. Verify key rules with a quick mutation check (break the rule, see the intended test fail, restore). Tests with background work must not assume a call is still pending when they look (a fast failure may already be done).
 - **Live checks:** start `Bahamut.Safety.Host`, the agent hosts (`--no-llm`) and the simulator. Do not use `--fast` when agents must react before the next event (act 3). File-based probe apps (`dotnet run x.cs`) need `#:property PublishAot=false` because reflection-based JSON is off by default there.
-- **Web UI:** run `dotnet run --project src/Bahamut.Web` (launch profile, Development, http://localhost:5080); with `--no-launch-profile` set `ASPNETCORE_ENVIRONMENT=Development`, or the CSS is missing. Start it before the scenario (no replay). Agent and safety hosts keep state across scenario runs: restart them before playing again. Visual checks work without a browser extension: headless Chrome with `--remote-debugging-port` driven by a small Node script over the DevTools protocol (Node 24 has `WebSocket`): open the page, wait for a selector's text, click, `Page.captureScreenshot` at 1920×1080. With `--no-pause`, T+12:00 (act 3) is about 35 s after the simulator starts.
+- **Web UI:** run `dotnet run --project src/Bahamut.Web` (launch profile, Development, http://localhost:5080); with `--no-launch-profile` set `ASPNETCORE_ENVIRONMENT=Development`, or the CSS is missing. Start it before the scenario (no replay). Hosts start every run fresh (decision 0009); no restarts between runs. Visual checks work without a browser extension: headless Chrome with `--remote-debugging-port` driven by a small Node script over the DevTools protocol (Node 24 has `WebSocket`): open the page, wait for a selector's text, click, `Page.captureScreenshot` at 1920×1080. With `--no-pause`, T+12:00 (act 3) is about 35 s after the simulator starts.
 - **This machine** converts text files to CRLF on checkout (`core.autocrlf`); keep a file's existing line endings when editing. The golden file is LF via `.gitattributes`.
 - **gemma4:26b** needs reasoning off (`think: false`, set by the provider) and is not byte-reproducible across runs on Ollama's MLX runner; stage runs rely on the rationale cache.
 
@@ -58,25 +59,12 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–12 | Finished | See "Finished increments" | – | – |
-| 13 | Presenter panel | Start, continue, kill switch, cloud, reset; `--live-panel` | 10, 9, 12 | all |
+| 0–13 | Finished | See "Finished increments" | – | – |
 | 13a | Retrospective | Review of increments 10a–13 before stage operation | 13 | – |
 | 14 | Stage operation | One start command, rationale cache, fallback-video checklist | 13a | – |
 | 15 | Methane scenario | Second script for follow-up questions | 4 | reserve |
 
 ## Open increments
-
-### 13 · Presenter panel
-
-- **Scope:**
-    - Simulator controllable over the bus: `bahamut.sim.control` (start, continue, speed, reset) and switch `--live-panel` (presenter steps become gates; pauses wait for the panel's continue), as defined in decision 0008.
-    - Panel page: scenario start, continue at pauses and gates, cloud disconnect and reconnect, kill switch and resume per agent, reset. Kill switches publish `ControlCommand("kill"|"resume")` on `Subjects.KillSwitch(agent)`, cloud actions on `bahamut.control`, source `presenter-panel`, stamped with the simulator's time.
-    - Reset reaches agent and safety hosts too (they keep state across runs today), or the panel restarts them; record the choice in a decision record.
-- **Acceptance:** A complete run of acts 2–5 with `--live-inbox --live-panel`, using only the browser, no terminal; when the people make the scripted choices at the gates, the run's decisions match the kernel and the rationale cache is hit.
-- **Notes:**
-    - Built in 12 (decision 0008): `StepActor.Presenter` on pauses and `action:` steps, `ScenarioHandover` already matches kill switches and cloud actions by target and direction, `SimulationRunner` publishes `sim.status` and turns handed-over steps into gates (a pause right before a gate at the same time is that gate), and the inbox stamps with the latest simulated time. `--live-panel` mainly adds `StepActor.Presenter` to the handed-over set; the panel's continue replaces `PresenterConsole` (or joins it).
-    - The web host already has `BusPublisher` for the UI's own events and a source/id convention (`inbox-<item id>`); the panel can follow it (`presenter-panel-...`).
-    - There are no clock ticks (decision 0002): lock release and truck movement happen only when events arrive, and the simulator exits after the last scripted event, so later commands are not executed. Simulator control is the place to add ticks and keep the fleet running; ticks must not appear in the kernel's golden log unless intended. The feed already clears itself when a run starts (`sim-0001`).
 
 ### 13a · Retrospective
 
@@ -88,7 +76,8 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 - **Acceptance:** Cold start to demo-ready in under 2 minutes on the MacBook; the demo runs fully offline; the start command runs `--check-cache` and warns when the cache is incomplete.
 - **Notes:**
     - Pre-run: one scripted run at normal pace with the model (not `--fast`, which outruns the agents), then `--check-cache` (decision 0007). Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Six texts for the main scenario.
-    - Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning`, `Bahamut.Simulator`, `Bahamut.Web`. On Ctrl+C agent hosts wait for pending model calls (`Llm:ShutdownTimeoutSeconds`).
+    - Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning`, `Bahamut.Simulator`, `Bahamut.Web`. On Ctrl+C agent hosts wait for pending model calls (`Llm:ShutdownTimeoutSeconds`). Hosts stay up across runs (decision 0009); the simulator in panel mode stays up too and ignores stdin when it is redirected, so a start script can launch it in the background.
+    - The pre-run can be driven by the panel or by a scripted run without `--live-panel`; a scripted run exits when the scenario ends, panel mode does not.
     - The web UI must be started with the Development environment or published, or its CSS is missing (decision 0006).
 
 ### 15 · Methane scenario
@@ -118,6 +107,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 | 10c | Plan cleanup and decision 0008 | 0008 |
 | 11 | Mine map | 0006, README (mine map) |
 | 12 | Safety officer inbox | 0008, README (safety officer inbox) |
+| 13 | Presenter panel | 0009, README (presenter panel) |
 
 ## Status
 
@@ -139,7 +129,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 - [x] 10c Plan cleanup and decision 0008
 - [x] 11 Mine map
 - [x] 12 Safety officer inbox
-- [ ] 13 Presenter panel
+- [x] 13 Presenter panel
 - [ ] 13a Retrospective
 - [ ] 14 Stage operation
 - [ ] 15 Methane scenario

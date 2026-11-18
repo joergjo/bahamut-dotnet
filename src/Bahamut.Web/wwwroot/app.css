@@ -245,6 +245,33 @@ h1:focus { outline: none; }
 .feed-row.focus-evidence { background: rgba(79, 179, 255, 0.07); }
 .feed-row:target { scroll-margin-top: 6rem; }
 
+/* Presenter panel ------------------------------------------------------------------------------- */
+
+.sim-state { padding: 0.15rem 0.6rem; border-radius: 4px; background: var(--panel); border: 1px solid var(--line); text-transform: uppercase; font-size: 0.85rem; font-weight: 700; }
+.sim-state.state-running { color: var(--ok); border-color: var(--ok); }
+.sim-state.state-paused { color: var(--notice); border-color: var(--notice); }
+.sim-state.state-waiting { color: var(--alert); border-color: var(--alert); animation: badge-pulse 1.4s ease-in-out infinite; }
+.sim-state.state-finished, .sim-state.state-ready, .sim-state.state-unknown { color: var(--muted); }
+
+.panel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.panel-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; }
+.panel-card.awaited { box-shadow: 0 0 0 2px var(--alert); }
+.panel-card h2 { margin: 0 0 0.75rem; font-size: 1rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.panel-card .ok { color: var(--ok); font-weight: 700; }
+.panel-card .alert { color: var(--alert); font-weight: 700; }
+.panel-note { font-size: 1.1rem; }
+.panel-buttons { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 0.6rem; }
+.panel-card button { border: 1px solid var(--line); border-radius: 4px; padding: 0.55rem 1.1rem; font-size: 1rem; font-weight: 700; cursor: pointer; background: #24303d; color: var(--text); }
+.panel-card button.primary { background: var(--accent); color: #0b1016; border-color: var(--accent); }
+.panel-card button.danger { background: #3a1f22; color: var(--alert); border-color: var(--alert); }
+.panel-card button.selected { border-color: var(--accent); color: var(--accent); }
+.panel-card button.expected { box-shadow: 0 0 0 3px var(--alert); animation: badge-pulse 1.4s ease-in-out infinite; }
+.panel-card button:disabled { opacity: 0.35; cursor: default; animation: none; }
+.kill-switches { width: 100%; border-collapse: collapse; }
+.kill-switches td { padding: 0.4rem 0.3rem; border-bottom: 1px solid var(--line); }
+.kill-switches .agent-name { font-weight: 600; }
+.kill-switches tr.killed .agent-name { color: var(--alert); }
+
 /* Framework error UI ------------------------------------------------------------------------------ */
 
 .blazor-error-boundary { background: #b32121; padding: 1rem; color: white; }
