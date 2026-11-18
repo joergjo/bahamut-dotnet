@@ -180,6 +180,9 @@ public enum SimState
     Waiting,
 
     Finished,
+
+    /// <summary>In panel mode: no run in progress; waiting for the presenter to start one.</summary>
+    Ready,
 }
 
 /// <summary>
@@ -188,6 +191,23 @@ public enum SimState
 /// ("safety-officer", "rec-section-4-orange-sim-0007").
 /// </summary>
 public sealed record SimStatus(SimState State, string? Note = null, string? WaitingForRole = null, string? WaitingFor = null);
+
+/// <summary>
+/// A presenter command for the simulator in panel mode, on <c>bahamut.sim.control</c>. <paramref name="Speed"/>
+/// multiplies the scenario's time scale (only with <see cref="SetSpeed"/>).
+/// </summary>
+public sealed record SimControl(string Action, double? Speed = null)
+{
+    public const string Start = "start";
+
+    /// <summary>Continue at a pause, or skip a gate without deciding.</summary>
+    public const string Continue = "continue";
+
+    public const string SetSpeed = "speed";
+
+    /// <summary>Abort the current run; the next start begins from the scenario's start.</summary>
+    public const string Reset = "reset";
+}
 
 /// <summary>One person in a proposed reassignment, with the hours they would have worked by its end.</summary>
 public sealed record RosterAssignment(string PersonId, string Qualification, double HoursWorked, double ProjectedHours, bool FatigueViolation);

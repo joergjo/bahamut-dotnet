@@ -14,13 +14,20 @@ namespace Bahamut.Simulator;
 /// <param name="waitForPresenter">Completes when the presenter continues (Enter); null plays without pauses.</param>
 /// <param name="onPublished">Called after each scenario event is published (the in-process world).</param>
 /// <param name="handover">Roles whose scripted steps people take over; null plays the whole script.</param>
+/// <param name="pace">The presenter's speed multiplier, read while waiting; null keeps the scenario's time scale.</param>
+/// <param name="statusIdPrefix">Prefix of <c>sim.status</c> ids; the director makes it unique per run.</param>
 public sealed class SimulationRunner(
     IEventBus bus,
     TextWriter log,
     Func<CancellationToken, Task>? waitForPresenter = null,
     Func<BusEvent, CancellationToken, Task>? onPublished = null,
-    ScenarioHandover? handover = null)
+    ScenarioHandover? handover = null,
+    SimPace? pace = null,
+    string statusIdPrefix = "sim-status-")
 {
+    /// <summary>Real-time slice in which a speed change takes effect.</summary>
+    private static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(100);
+
     private int statusSequence;
 
     public async Task RunAsync(IReadOnlyList<ScheduledItem> items, double timeScale, bool fast, CancellationToken cancellationToken)
@@ -32,8 +39,7 @@ public sealed class SimulationRunner(
             var item = items[i];
             if (!fast && previous is { } prev && item.SimTimeMs > prev && timeScale > 0)
             {
-                var wait = TimeSpan.FromMilliseconds((item.SimTimeMs - prev) / timeScale);
-                await Task.Delay(wait, cancellationToken);
+                await WaitSimulatedAsync(item.SimTimeMs - prev, timeScale, cancellationToken);
             }
 
             previous = item.SimTimeMs;
@@ -75,12 +81,31 @@ public sealed class SimulationRunner(
         }
     }
 
+    /// <summary>Lets <paramref name="simulatedMs"/> pass at the time scale times the presenter's current speed.</summary>
+    private async Task WaitSimulatedAsync(long simulatedMs, double timeScale, CancellationToken cancellationToken)
+    {
+        if (pace is null)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(simulatedMs / timeScale), cancellationToken);
+            return;
+        }
+
+        double remaining = simulatedMs;
+        while (remaining > 0)
+        {
+            var scale = timeScale * pace.Multiplier;
+            var real = TimeSpan.FromMilliseconds(Math.Min(remaining / scale, Slice.TotalMilliseconds));
+            await Task.Delay(real, cancellationToken);
+            remaining -= real.TotalMilliseconds * scale;
+        }
+    }
+
     /// <summary>Waits until a person publishes the step's event, or the presenter skips the gate.</summary>
     private async Task WaitAtGateAsync(ScheduledItem item, ScenarioHandover handover, CancellationToken cancellationToken)
     {
         var (role, what) = ScenarioHandover.Describe(item);
         var note = $"waiting for {role}: {what}";
-        log.WriteLine($"  {SimClock.Format(item.SimTimeMs)}  ?? {note}{(waitForPresenter is null ? "" : " (Enter skips)")}");
+        log.WriteLine($"  {SimClock.Format(item.SimTimeMs)}  ?? {note}{(waitForPresenter is null ? "" : " (continue skips)")}");
         await PublishStatusAsync(item.SimTimeMs, new SimStatus(SimState.Waiting, note, role, what), cancellationToken);
 
         using var gateCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -98,5 +123,5 @@ public sealed class SimulationRunner(
     }
 
     private Task PublishStatusAsync(long simTimeMs, SimStatus status, CancellationToken cancellationToken) =>
-        bus.PublishAsync(BusEvent.Create($"sim-status-{++statusSequence:D4}", Subjects.SimStatus, simTimeMs, ScenarioCompiler.Source, status), cancellationToken);
+        bus.PublishAsync(BusEvent.Create($"{statusIdPrefix}{++statusSequence:D4}", Subjects.SimStatus, simTimeMs, ScenarioCompiler.Source, status), cancellationToken);
 }

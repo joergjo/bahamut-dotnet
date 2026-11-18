@@ -51,6 +51,9 @@ public static class EventText
                 SimState.Paused => $"simulator paused{(s.Note is null ? "" : $": {s.Note}")}",
                 _ => $"simulator {Kebab(s.State)}",
             },
+            Subjects.SimControl when evt.Read<SimControl>() is var c => c.Action == SimControl.SetSpeed
+                ? Inv($"presenter: speed x{c.Speed:0.##}")
+                : $"presenter: {c.Action}",
             Subjects.CloudStatus when evt.Read<CloudStatus>() is var c => $"cloud link {(c.Connected ? "CONNECTED" : "DISCONNECTED")} ({c.Reason})",
             var subject when Subjects.IsKillSwitch(subject, out var agent) =>
                 $"kill switch {agent}: {(evt.Read<ControlCommand>().SwitchesOff ? "ENGAGED" : "released")}",

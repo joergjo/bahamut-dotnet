@@ -28,7 +28,7 @@ public sealed record ScheduledItem(long SimTimeMs, BusEvent? Event, string? Paus
 /// </summary>
 public static class ScenarioCompiler
 {
-    public const string Source = "simulator";
+    public const string Source = ScenarioRun.Source;
 
     public static IReadOnlyList<ScheduledItem> Compile(ScenarioDefinition scenario)
     {

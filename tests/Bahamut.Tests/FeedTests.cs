@@ -236,12 +236,13 @@ public class FeedTests
         var feed = new Feed();
         var map = new MineMap();
         var inbox = new Inbox();
+        var panel = new LiveControl();
         var bus = new InMemoryEventBus();
         var attempts = 0;
         Task<IEventBus> Connect(CancellationToken _) =>
             ++attempts == 1 ? throw new InvalidOperationException("no bus yet") : Task.FromResult<IEventBus>(new NonDisposingBus(bus));
 
-        using var listener = new FeedListener(feed, map, inbox, Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
+        using var listener = new FeedListener(feed, map, inbox, panel, Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
         await listener.StartAsync(ct);
 
         await WaitFor(() => feed.Snapshot.BusConnected && bus.SubscriberCount == 1, ct);
@@ -253,6 +254,7 @@ public class FeedTests
         Assert.Equal("safety-risk", feed.Snapshot.ActiveAgent);
         Assert.Equal(1, map.Snapshot.Run);
         Assert.Equal(1, inbox.Snapshot.Run);
+        Assert.Equal(1, panel.Snapshot.Run);
 
         await listener.StopAsync(ct);
         Assert.False(feed.Snapshot.BusConnected);

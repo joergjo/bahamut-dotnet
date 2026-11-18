@@ -23,16 +23,16 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers (cache, template, model in the background), versioned prompt templates, rationale rubric (no packages) |
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
-| `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses and gates for people's steps (`--live-inbox`), reports `sim.status`, and runs the simulated world live (YamlDotNet) |
+| `Bahamut.Simulator` | Plays `scenarios/*.yaml` onto the bus, with presenter pauses and gates for people's steps (`--live-inbox`, `--live-panel`), reports `sim.status`, runs the simulated world live, and in panel mode stays up and takes start, continue, speed and reset from the panel (YamlDotNet) |
 | `Bahamut.Agents` | Agent decision logic and prompt templates (no packages): `SafetyRiskAgent` (L2) fuses seismic, ventilation, blast and crew data → TARP level + recommendation; `FleetDispatchAgent` (L3) re-plans autonomous trucks within the safety envelope; `MaintenanceAgent` (L3) proposes and brings forward fan maintenance windows; `ShiftPlanningAgent` (L2) reassigns withdrawn crews and flags fatigue violations |
 | `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning` | Hosts for the agents: NATS, configuration, LLM rationales (shared setup in `Bahamut.Llm.AgentHosting`) |
 | `Bahamut.Demo.Kernel` | Deterministic kernel: scenario and all components in one process via a FIFO queue, no bus, no LLM; rationale cache check (no packages) |
 | `Bahamut.Safety.ExclusionZone` | Exclusion zone controller (safety layer, not an agent): blast → zone lock, seismic ≥ M1.5 → fleet halt (no packages) |
 | `Bahamut.Safety.Envelope` | Safety envelope (safety layer, not an agent): checks proposed fleet commands against rules E1–E6, approves or rejects (no packages) |
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
-| `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity), the mine map model and layout (`MineMap`, `MapLayout`), the safety officer inbox (`Inbox`) (no packages) |
-| `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed, mine map and safety officer inbox; publishes the inbox's decisions |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, mine map model and layout (driven by the golden log), inbox model, step actors, gates and kernel equivalence of an inbox decision, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
+| `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity), the mine map model and layout (`MineMap`, `MapLayout`), the safety officer inbox (`Inbox`), the presenter panel (`LiveControl`) (no packages) |
+| `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed, mine map, safety officer inbox and presenter panel; publishes the inbox's and the panel's events |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, mine map model and layout (driven by the golden log), inbox model, step actors, gates and kernel equivalence of an inbox decision, presenter panel, run reset in hosts, simulator director and a fully live run against the golden log, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
@@ -56,16 +56,18 @@ dotnet run --project src/Bahamut.Agents.FleetDispatch         # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.Maintenance           # or: -- --no-llm
 dotnet run --project src/Bahamut.Agents.ShiftPlanning         # or: -- --no-llm
 
-# Terminal 4: web UI, then open http://localhost:5080 (agent feed), /map (mine map) or /inbox (safety officer inbox)
+# Terminal 4: web UI, then open http://localhost:5080 (agent feed), /map (mine map), /inbox (safety officer inbox) or /panel (presenter panel)
 dotnet run --project src/Bahamut.Web
 
 # Terminal 5: scenario (press Enter at the pauses; avoid --fast, it outruns the agents)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 # or let the safety officer decide in the inbox (the simulator waits at T+15:00; Enter skips):
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --live-inbox
+# or run the whole show from the browser: start, pauses and act 5 on http://localhost:5080/panel
+dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --live-panel --live-inbox
 ```
 
-To watch the bus without the UI (with the `nats` CLI): `nats sub "bahamut.>"`. Agent and safety hosts keep their state between scenario runs; restart them before playing the scenario again.
+To watch the bus without the UI (with the `nats` CLI): `nats sub "bahamut.>"`. Agent and safety hosts start every scenario run from scratch (decision 0009), so the scenario can be played again without restarting them.
 
 ### Demo kernel and golden log
 
@@ -158,6 +160,15 @@ http://localhost:5080/inbox lists every item only a person may decide (`human-de
 | Shift roster (`shift.roster.proposed`) | Logged only; flagged violations stay on record | Logged only |
 
 - While the simulator waits at a gate, a banner names the recommendation and the time the decision will carry.
+
+### Presenter panel
+
+http://localhost:5080/panel runs the show when the simulator is started with `--live-panel` (decision 0009); add `--live-inbox` so the safety officer decides in the inbox.
+
+- **Scenario:** Start plays a run, Continue goes on at a pause (at a gate it skips, deciding nothing), Reset aborts the run; speed ×1, ×2 or ×4. Enter at the simulator's console still works as continue.
+- **Waiting for:** at a gate the panel names what the script expects. The presenter's own gates are the cloud link (T+20:00) and the dispatch kill switch (T+20:30); the matching button pulses. The safety officer's gate points to the inbox.
+- **Cloud link** and **kill switches** for every agent: the same messages the script sends, stamped with the simulator's time. They work at any time, not only at a gate.
+- Agent and safety hosts start every run fresh, so the panel can start the scenario again without restarting anything.
 
 Configuration: `NATS_URL`. Run it with its launch profile as above (Development environment); with `--no-launch-profile`, set `ASPNETCORE_ENVIRONMENT=Development`, or the stylesheets are not served.
 
@@ -259,7 +270,7 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 - **Halts and manual dispatch are permanent** within a run: nothing lifts a `fleet.halt`, and no person's dispatch command exists yet to return a truck from manual dispatch (status `manual-dispatch` after the kill switch, or a "Manual dispatch" recommendation). A rejected recommendation also suppresses its zone at that level for the rest of the run.
 - **No replay in the UI:** the feed and the map start empty and show only events received while they run.
 - **Map shows the last report:** Safety Risk publishes `risk.zone` only when a level changes, so after crew-a's withdrawal the map still shows section-4 at its last reported score (0.90), although the agent's internal score is 0.70; trucks sit at the last node passed (at the end, `truck-a` is drawn in section-1 while it stopped on the way to section-2).
-- **Hosts keep state between runs:** playing the scenario again without restarting the agent and safety hosts gives a different run (e.g. no new recommendation); a reset comes with simulator control (increment 13).
+- **Reset aborts the simulator only:** output an agent was still producing for the aborted run may appear after the reset; the next start begins a fresh run everywhere (decision 0009).
 - **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
 - **Crews move at once:** a withdrawal has no travel time. Approving a fleet recommendation, a maintenance window or a shift roster is only logged (decisions 0004, 0008).
 - **Decisions before the gate:** an inbox decision made before the simulator reaches the scripted time carries the earlier time, so that run differs from the kernel (and may miss the rationale cache).
@@ -268,6 +279,6 @@ Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZone
 
 ## Next steps
 
-1. Presenter panel (`--live-panel`, simulator control, reset)
+1. Retrospective of increments 10a–13
 2. Stage operation (one start command, rationale cache pre-run)
 3. Methane scenario for follow-up questions

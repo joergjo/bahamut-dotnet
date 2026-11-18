@@ -17,7 +17,7 @@ Increments 10–13 add a browser UI: agent feed, mine map, safety officer inbox 
 ## Consequences
 
 - The feed shows only events received since the web host started; it does not replay the JetStream stream. Start the UI before the scenario.
-- Agent and safety hosts keep their state across scenario runs (observed in the live check: a second run produced no agent output). Restart them before playing the scenario again, until simulator control (increment 13) adds a reset.
+- Agent and safety hosts kept their state across scenario runs (observed in the live check: a second run produced no agent output). Since increment 13 they start every run with fresh components (decision 0009).
 - Static assets (CSS) are served from the project only in the Development environment; `dotnet run --project src/Bahamut.Web` uses the launch profile, which sets it. A published build (increment 14) serves them from `wwwroot` in any environment.
 - Bus traffic is a few dozen events per run, so every page re-renders on every event; a busier scenario (methane, sensor noise) may need throttling.
 
