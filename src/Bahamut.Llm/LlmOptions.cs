@@ -24,7 +24,10 @@ public sealed record LlmOptions
 
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(2);
 
-    /// <summary>Reads <c>Llm:Provider</c>, <c>Llm:Model</c>, <c>Llm:Endpoint</c>, <c>Llm:Seed</c> and <c>Llm:TimeoutSeconds</c>; missing keys keep their defaults.</summary>
+    /// <summary>How long an agent host waits on shutdown for model calls still filling the rationale cache.</summary>
+    public TimeSpan ShutdownTimeout { get; init; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>Reads <c>Llm:Provider</c>, <c>Llm:Model</c>, <c>Llm:Endpoint</c>, <c>Llm:Seed</c>, <c>Llm:TimeoutSeconds</c> and <c>Llm:ShutdownTimeoutSeconds</c>; missing keys keep their defaults.</summary>
     public static LlmOptions FromConfiguration(IConfiguration configuration)
     {
         var section = configuration.GetSection(SectionName);
@@ -38,6 +41,9 @@ public sealed record LlmOptions
             Timeout = NonEmpty(section["TimeoutSeconds"]) is { } seconds
                 ? TimeSpan.FromSeconds(double.Parse(seconds, CultureInfo.InvariantCulture))
                 : defaults.Timeout,
+            ShutdownTimeout = NonEmpty(section["ShutdownTimeoutSeconds"]) is { } shutdown
+                ? TimeSpan.FromSeconds(double.Parse(shutdown, CultureInfo.InvariantCulture))
+                : defaults.ShutdownTimeout,
         };
     }
 

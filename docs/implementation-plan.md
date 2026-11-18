@@ -28,14 +28,14 @@ The plan splits the demo into small increments. Each increment builds, has its o
 
 ### Working notes (from increments 0–10)
 
-Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md`, `0004-human-decisions-and-withdrawal.md`, `0005-kill-switch-and-cloud-link.md` and `0006-web-ui-and-agent-feed.md`. Retrospectives: `docs/retros/` (latest: `increments-0-10.md`, with actions for increments 11–13).
+Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time.md`, `0003-fleet-commands-envelope-and-dispatch.md`, `0004-human-decisions-and-withdrawal.md`, `0005-kill-switch-and-cloud-link.md`, `0006-web-ui-and-agent-feed.md` and `0007-rationale-timing.md`. Retrospectives: `docs/retros/` (latest: `increments-0-10.md`, with actions for increments 11–13).
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`.
 - **Golden log:** regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
 - **Prompts:** each agent's prompt is `src/Bahamut.Agents/Prompts/<agent>.prompt.txt` (embedded). Any text change needs a version bump and a new pinned hash in `RationaleQualityTests.PinnedPromptHashes`.
 - **Tests:** run one test with `dotnet test -- --filter-method "*Name"`; TRX via xUnit's `--report-xunit-trx` (`--report-trx` needs an extra package). The live LLM evaluation is opt-in (`BAHAMUT_LIVE_LLM=1`). Records compare list members by reference; assert fields, not whole records with lists. Verify key rules with a quick mutation check (break the rule, see the intended test fail, restore).
 - **Live checks:** start `Bahamut.Safety.Host`, the agent hosts (`--no-llm`) and the simulator. Use `--no-pause` or the pauses, not `--fast`, when agents must react before the next event (act 3). File-based probe apps (`dotnet run x.cs`) need `#:property PublishAot=false` because reflection-based JSON is off by default there.
-- **Rationale latency live:** `AgentComponent` publishes all outputs of one event only after every rationale for it is written (model call or cache). Live with a model, other components move on meanwhile; with `--no-pause` an uncached run diverges from the kernel (confirmed in increment 7: dispatch heard of orange after `truck-a` passed the ramp, so its proposal hash differed). Pre-generate with the pauses and wait at T+12:00 (README). Two possible fixes: publish rationale-free outputs (e.g. `risk.zone`) first, and let `CrewSimulator` hold an approval until its recommendation arrives.
+- **Rationale timing (decision 0007):** agents never wait for the model. On a cache miss they publish the template text and the model fills the cache in the background; the next run shows the model's text. `dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache` lists missing cache entries (exit code 2). A new rationale-producing output needs nothing extra: the check derives its keys from the kernel run.
 - **Crew data:** the scenario's `members:` (id, qualification, hours worked at the scenario start) ride on the initial `crew.position` (`CrewPosition.Members`), so adding them did not shift any event id; `CrewSimulator` keeps them when it moves a crew.
 - **Web UI:** run `dotnet run --project src/Bahamut.Web` (launch profile, Development, http://localhost:5080); with `--no-launch-profile` set `ASPNETCORE_ENVIRONMENT=Development`, or the CSS is missing. Start it before the scenario (no replay). Agent and safety hosts keep state across scenario runs: restart them before playing again. Visual checks work without a browser extension: headless Chrome with `--remote-debugging-port` driven by a small Node script over the DevTools protocol (Node 24 has `WebSocket`): open the page, wait for a selector's text, click, `Page.captureScreenshot` at 1920×1080.
 - **This machine** converts text files to CRLF on checkout (`core.autocrlf`); keep a file's existing line endings when editing. The golden file is LF via `.gitattributes`.
@@ -60,7 +60,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 | 10 | Blazor scaffold and agent feed | Live feed of all bus events in the browser | 1 | all |
 | 10a | Re-plan loading point | `FleetState.LoadingPoint` follows a re-plan | 5 | 3 |
 | 10b | Rationale latency | Live runs match the kernel without presenter waits | 7 | 3, 4 |
-| 10c | Plan cleanup and decision 0007 | Lean plan; scripted vs. live decisions decided | 10 | – |
+| 10c | Plan cleanup and decision 0008 | Lean plan; scripted vs. live decisions decided | 10 | – |
 | 11 | Mine map | SVG plan with zone colours, vehicles, crews | 10, 10a, 3 | all |
 | 12 | Safety officer inbox | Approve or reject recommendations | 10, 7 | 4 |
 | 13 | Presenter panel | Start scenario, pauses, kill switch, cloud disconnect | 10, 9 | all |
@@ -197,16 +197,17 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 ### 10b · Rationale latency
 
 - **Goal:** A live run with a model matches the kernel without the presenter waiting at T+12:00 (retrospective 0–10, action 4).
-- **Scope:** Start from the two fixes in the working notes ("Rationale latency live"): publish rationale-free outputs (e.g. `risk.zone`) before rationales are written, and let `CrewSimulator` hold an approval until its recommendation has arrived. Choose and record the approach in a decision record.
+- **Scope:** Choose and record the approach in a decision record. (The originally suggested fixes, publishing rationale-free outputs first and holding approvals in `CrewSimulator`, did not cover fleet dispatch's own proposals.)
 - **Acceptance:** Kernel golden log unchanged (or intended changes listed); a test with a slow fake rationale provider shows that downstream components see the decision-relevant outputs in kernel order; README pre-generation instructions and known limitations updated.
+- **Done:** decision 0007. `BackgroundRationaleProvider`: template now, model fills the cache in the background, hosts drain pending calls on shutdown (`Llm:ShutdownTimeoutSeconds`). `RationaleCacheCheck` / `--check-cache` derives the expected keys from a kernel run. Golden log unchanged. The two narrow fixes were not implemented.
 
-### 10c · Plan cleanup and decision 0007
+### 10c · Plan cleanup and decision 0008
 
 - **Goal:** Each session reads less, and increments 12 and 13 start from a settled design (retrospective 0–10, actions 2 and 5).
 - **Scope:**
     - Move the "Done" notes of finished increments into the matching decision records; keep in the plan only what open increments need.
-    - Decision record 0007 "Scripted vs. live decisions": how the scripted `decision:` step and the kill step at T+20:30 coexist with the inbox (12) and the presenter panel (13), e.g. a simulator switch that skips scripted human and presenter steps.
-    - Adjust the scope and acceptance of 12 and 13 to decision 0007.
+    - Decision record 0008 "Scripted vs. live decisions" (0007 went to rationale timing in 10b): how the scripted `decision:` step and the kill step at T+20:30 coexist with the inbox (12) and the presenter panel (13), e.g. a simulator switch that skips scripted human and presenter steps.
+    - Adjust the scope and acceptance of 12 and 13 to decision 0008.
 - **Acceptance:** Docs only, no code changes; plan and decision records consistent.
 
 ### 11 · Mine map
@@ -236,7 +237,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 
 - **Scope:** One start command for NATS, agents, simulator and UI (script or .NET Aspire); a pre-run that fills the rationale cache with gemma4:26b; checklist for rehearsals and the fallback video.
 - **Acceptance:** Cold start to demo-ready in under 2 minutes on the MacBook; the demo runs fully offline.
-- **Notes from earlier increments:** the pre-run must use the same pacing as the show (not `--fast`): with `--fast`, dispatch sees trucks further along, so its proposals (and their input hashes) differ from the show run and the cache misses them. Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning`, `Bahamut.Simulator`. The web UI must be started with the Development environment or published, or its CSS is missing (decision 0006). The cache for the main scenario has six texts (see README); the pre-run must wait at the T+12:00 pause (working notes, rationale latency) or include the robustness fixes listed there.
+- **Notes from earlier increments:** the pre-run must use the same pacing as the show (not `--fast`): with `--fast`, dispatch sees trucks further along, so its proposals (and their input hashes) differ from the show run and the cache misses them. Cache keys are model + prompt version + input hash; any scenario or prompt change invalidates them. Hosts: `Bahamut.Safety.Host`, `Bahamut.Agents.SafetyRisk`, `Bahamut.Agents.FleetDispatch`, `Bahamut.Agents.Maintenance`, `Bahamut.Agents.ShiftPlanning`, `Bahamut.Simulator`. The web UI must be started with the Development environment or published, or its CSS is missing (decision 0006). The cache for the main scenario has six texts (see README). Since 10b the pre-run is one normal run with the model (no waiting at T+12:00), then `--check-cache` (decision 0007); the start command should run that check and refuse or warn when the cache is incomplete.
 
 ### 15 · Methane scenario
 
@@ -259,7 +260,7 @@ Architecture decisions: `docs/decisions/0002-deterministic-kernel-and-event-time
 - [x] 9 Control and resilience
 - [x] 10 Blazor scaffold and agent feed
 - [x] 10a Re-plan loading point
-- [ ] 10b Rationale latency
+- [x] 10b Rationale latency
 - [ ] 10c Plan cleanup and decision 0007
 - [ ] 11 Mine map
 - [ ] 12 Safety officer inbox

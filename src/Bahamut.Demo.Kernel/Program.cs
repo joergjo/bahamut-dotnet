@@ -2,13 +2,36 @@ using Bahamut.Demo.Kernel;
 using Bahamut.Scenario;
 
 // Usage: dotnet run --project src/Bahamut.Demo.Kernel -- [scenario] [--jsonl]
-//   scenario  built-in scenario name (default: seismic-after-blast)
-//   --jsonl   print the JSON Lines event log (the golden-log format) instead of the table
+//        dotnet run --project src/Bahamut.Demo.Kernel -- [scenario] --check-cache [--cache=dir] [--model=tag]
+//   scenario       built-in scenario name (default: seismic-after-blast)
+//   --jsonl        print the JSON Lines event log (the golden-log format) instead of the table
+//   --check-cache  check that the rationale cache holds every text the scenario needs; exit code 0 if
+//                  complete, 2 if entries are missing. Cache directory: --cache=, else
+//                  BAHAMUT_RATIONALE_CACHE, else rationale-cache. Model tag: --model=, else Llm__Model,
+//                  else gemma4:26b (the agent hosts' default).
 var name = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? BuiltInScenarios.SeismicAfterBlastName;
 if (!BuiltInScenarios.Names.Contains(name))
 {
     Console.Error.WriteLine($"Unknown scenario '{name}'. Built-in scenarios: {string.Join(", ", BuiltInScenarios.Names)}.");
     return 1;
+}
+
+if (args.Contains("--check-cache"))
+{
+    var cacheDir = Option("--cache=") ?? Environment.GetEnvironmentVariable("BAHAMUT_RATIONALE_CACHE") ?? "rationale-cache";
+    var model = Option("--model=") ?? Environment.GetEnvironmentVariable("Llm__Model") ?? "gemma4:26b";
+    var report = await RationaleCacheCheck.RunAsync(BuiltInScenarios.ByName(name), cacheDir, model, CancellationToken.None);
+
+    Console.WriteLine($"Rationale cache for '{name}': model {report.ModelTag}, directory {Path.GetFullPath(report.CacheDirectory)}");
+    foreach (var entry in report.Entries)
+    {
+        Console.WriteLine($"  {(entry.Present ? "ok     " : "MISSING")}  {entry.PromptVersion,-20} {Path.GetFileName(entry.File)}");
+    }
+
+    Console.WriteLine(report.Complete
+        ? $"Complete: {report.Entries.Count} of {report.Entries.Count} rationales cached."
+        : $"Incomplete: {report.Missing.Count} of {report.Entries.Count} rationales missing. Play the scenario once with the model, then check again.");
+    return report.Complete ? 0 : 2;
 }
 
 var kernel = new DemoKernel(DemoComponents.Create());
@@ -26,3 +49,8 @@ Console.Write(EventLog.ToTable(events));
 Console.WriteLine();
 Console.WriteLine($"{events.Count} events.");
 return 0;
+
+string? Option(string prefix) =>
+    args.FirstOrDefault(a => a.StartsWith(prefix, StringComparison.Ordinal)) is { } arg && arg.Length > prefix.Length
+        ? arg[prefix.Length..]
+        : null;

@@ -22,6 +22,7 @@ The demo needs LLM-written explanations for agent recommendations. Today `Ollama
 - `OllamaRationaleProvider` (raw HTTP) is removed once the Agent Framework provider is in place.
 - Agent hosts take `IRationaleProvider` from the composition root; nothing else changes in the agents.
 - Moving to Foundry later changes the cache key's model tag, so rationale texts are regenerated once and then cached again.
+- Since increment 10b the model is called in the background: on a cache miss an agent publishes the template text at once and the model only fills the cache for the next run (decision 0007). A run with an empty cache therefore shows template text; the show plays from the filled cache. The fallback and "never cache a failed, empty or truncated answer" rules are unchanged.
 - Exact package and API names come from the installed .NET and Agent Framework skills at implementation time.
 
 ## Implementation notes (increment 0b)
