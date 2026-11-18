@@ -241,6 +241,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             { Subject: Subjects.Control or Subjects.CloudStatus or Subjects.SimStatus or Subjects.SimControl } => FeedCategory.Control,
             _ when Subjects.IsKillSwitch(evt.Subject, out _) => FeedCategory.Control,
             { Subject: Subjects.HumanDecision } => FeedCategory.Decision,
+            { Subject: Subjects.FleetCommandProposed } when evt.Read<FleetCommand>().ProposedBy == FleetCommand.Controller => FeedCategory.Decision,
             _ when SafetySources.Contains(evt.Source) => FeedCategory.Safety,
             _ when AgentSources.Contains(evt.Source) => FeedCategory.Agent,
             _ => FeedCategory.World,
@@ -254,6 +255,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         {
             Subjects.ZoneLock => evt.Read<ZoneLock>().Locked ? FeedTone.Alert : FeedTone.Notice,
             Subjects.FleetHalt => FeedTone.Alert,
+            Subjects.FleetHaltLifted => FeedTone.Notice,
             Subjects.RiskZone => evt.Read<RiskZone>().Level switch
             {
                 >= TarpLevel.Orange => FeedTone.Alert,

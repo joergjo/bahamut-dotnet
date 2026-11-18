@@ -69,9 +69,32 @@
                 · <a href="@FeedLink(item.EventId)">Ask: show the evidence chain in the feed</a>
             </p>
             <dl class="effects @(item.Effect.ApproveHasEffect ? "has-effect" : "log-only")">
-                <dt>Approve</dt><dd>@item.Effect.OnApprove</dd>
+                <dt>@(item.Kind == InboxItemKind.DispatchTruck ? "Dispatch" : "Approve")</dt><dd>@item.Effect.OnApprove</dd>
                 <dt>Reject</dt><dd>@item.Effect.OnReject</dd>
             </dl>
+            @if (item.Rejection is { } rejection)
+            {
+                <p class="inbox-error">@rejection</p>
+            }
+            @if (item.Kind == InboxItemKind.DispatchTruck)
+            {
+                <div class="decide">
+                    <select aria-label="Route" @onchange="e => SelectRoute(item.Id, e)" disabled="@(item.State != InboxItemState.Open)">
+                        @for (var r = 0; r < item.DispatchRoutes.Count; r++)
+                        {
+                            var index = r;
+                            <option value="@index" selected="@(routes.GetValueOrDefault(item.Id) == index)">@item.DispatchRoutes[index].Text</option>
+                        }
+                    </select>
+                    <button class="approve dispatch" @onclick="() => DispatchAsync(item)" disabled="@(item.State != InboxItemState.Open || item.DispatchRoutes.Count == 0)">Dispatch</button>
+                    @if (item.State == InboxItemState.Sent)
+                    {
+                        <span class="muted">Sent @item.Comment, waiting for the safety envelope...</span>
+                    }
+                </div>
+            }
+            else
+            {
             <div class="decide">
                 <input type="text" placeholder="Comment (optional)" aria-label="Comment" value="@comments.GetValueOrDefault(item.Id)" @onchange="e => comments[item.Id] = e.Value?.ToString() ?? string.Empty" disabled="@(item.State != InboxItemState.Open)" />
                 <button class="approve" @onclick="() => DecideAsync(item, DecisionOutcome.Approved)" disabled="@(item.State != InboxItemState.Open)">Approve</button>
@@ -81,6 +104,7 @@
                     <span class="muted">Sent, waiting for the bus...</span>
                 }
             </div>
+            }
         </article>
     }
 </div>
@@ -98,7 +122,7 @@
                 <tr @key="item.Id" class="state-@item.State.ToString().ToLowerInvariant()">
                     <td class="time">@(item.DecidedAtSimTimeMs is { } at ? SimClock.Format(at) : item.SimTime)</td>
                     <td><a href="@FeedLink(item.EventId)">@item.Title</a></td>
-                    <td class="outcome">@item.State.ToString().ToLowerInvariant()@(item.Comment is null ? "" : $": {item.Comment}")</td>
+                    <td class="outcome">@OutcomeText(item)@(item.Comment is null ? "" : $": {item.Comment}")</td>
                     <td>@(item.DecidedBy ?? "–")</td>
                     <td class="muted">@Outcome(item)</td>
                 </tr>
@@ -109,6 +133,7 @@
 
 @code {
     private readonly Dictionary<string, string> comments = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> routes = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource stopping = new();
     private InboxSnapshot inbox = null!;
     private bool busConnected;
@@ -163,6 +188,29 @@
         }
     }
 
+    private void SelectRoute(string itemId, ChangeEventArgs e) =>
+        routes[itemId] = int.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : 0;
+
+    private async Task DispatchAsync(InboxItem item)
+    {
+        error = null;
+        var index = routes.GetValueOrDefault(item.Id);
+        if (index >= item.DispatchRoutes.Count || Inbox.Dispatch(item.Id, item.DispatchRoutes[index].Nodes) is not { } command)
+        {
+            return; // already sent, e.g. from another browser
+        }
+
+        try
+        {
+            await Publisher.PublishAsync(command, stopping.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Inbox.Revert(item.Id);
+            error = $"Could not send the dispatch command for {item.TruckId}: {ex.Message}. It is open again.";
+        }
+    }
+
     private static string FeedLink(string eventId) => $"./?focus={Uri.EscapeDataString(eventId)}#evt-{eventId}";
 
     private static string KindText(InboxItemKind kind) => kind switch
@@ -171,13 +219,18 @@
         InboxItemKind.ManualDispatch => "Manual dispatch",
         InboxItemKind.MaintenanceWindow => "Maintenance window",
         InboxItemKind.ShiftRoster => "Shift roster",
+        InboxItemKind.DispatchTruck => "Dispatch truck",
         _ => kind.ToString(),
     };
+
+    private static string OutcomeText(InboxItem item) =>
+        item is { Kind: InboxItemKind.DispatchTruck, State: InboxItemState.Approved } ? "dispatched" : item.State.ToString().ToLowerInvariant();
 
     private static string Outcome(InboxItem item) => item.State switch
     {
         InboxItemState.Approved => item.Effect.OnApprove,
         InboxItemState.Rejected => item.Effect.OnReject,
+        InboxItemState.Superseded when item.Kind == InboxItemKind.DispatchTruck => "The truck left manual dispatch before anyone dispatched it (e.g. halted).",
         InboxItemState.Superseded => "Replaced by a newer proposal before anyone decided.",
         _ => "",
     };

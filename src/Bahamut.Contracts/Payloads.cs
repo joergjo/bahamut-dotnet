@@ -88,6 +88,8 @@ public sealed record FleetState(
 /// A driving command on a fixed route. Agents publish it on <c>fleet.cmd.proposed</c>; only the
 /// safety envelope republishes it on <c>fleet.cmd.approved</c>, and only that is executed.
 /// A route with a single node (the truck's current node) means "stop here".
+/// A person dispatching a truck by hand proposes on the same subject with <see cref="Controller"/> as
+/// <c>ProposedBy</c>; the envelope judges it like any other proposal (decision 0005, increment 16).
 /// </summary>
 /// <param name="Evidence">Ids of the events that led to the proposal.</param>
 /// <param name="Rationale">Explanation text; never influences the envelope.</param>
@@ -98,7 +100,11 @@ public sealed record FleetCommand(
     string ProposedBy,
     string Reason,
     IReadOnlyList<string>? Evidence = null,
-    Rationale? Rationale = null);
+    Rationale? Rationale = null)
+{
+    /// <summary><c>ProposedBy</c> of a person's dispatch command (from the inbox).</summary>
+    public const string Controller = "controller";
+}
 
 /// <summary>A dispatch recommendation for a person, e.g. "manual dispatch" when no route was approved.</summary>
 public sealed record FleetRecommendation(
@@ -125,6 +131,9 @@ public sealed record ZoneLock(string Zone, bool Locked, string Reason, long? Unt
 
 /// <summary>Stop all autonomous vehicles in <paramref name="Zone"/> now. Issued only by the deterministic safety layer.</summary>
 public sealed record FleetHalt(string Zone, string Reason);
+
+/// <summary>Every cause of the halt in <paramref name="Zone"/> has cleared (rule X5). Issued only by the deterministic safety layer.</summary>
+public sealed record FleetHaltLifted(string Zone, string Reason);
 
 public sealed record RiskZone(string Zone, double Score, TarpLevel Level, IReadOnlyList<string> Evidence);
 

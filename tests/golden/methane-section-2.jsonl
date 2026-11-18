@@ -25,4 +25,5 @@
 {"id":"safety-risk-0005","subject":"bahamut.risk.zone","simTimeMs":600000,"source":"safety-risk","payload":{"zone":"section-2","score":0.8,"level":"orange","evidence":["sim-0005","sim-0009"]}}
 {"id":"sim-0010","subject":"bahamut.sensor.gas","simTimeMs":840000,"source":"simulator","payload":{"sensor":"gas-2","zone":"section-2","gas":"methane","percent":0.4}}
 {"id":"exclusion-zone-0003","subject":"bahamut.zone.lock","simTimeMs":840000,"source":"exclusion-zone","payload":{"zone":"section-2","locked":false,"reason":"methane 0.4%, below 0.5%","untilSimTimeMs":null}}
+{"id":"exclusion-zone-0004","subject":"bahamut.fleet.halt.lifted","simTimeMs":840000,"source":"exclusion-zone","payload":{"zone":"section-2","reason":"methane 0.4%, below 0.5%"}}
 {"id":"safety-risk-0006","subject":"bahamut.risk.zone","simTimeMs":840000,"source":"safety-risk","payload":{"zone":"section-2","score":0.2,"level":"green","evidence":["sim-0005"]}}

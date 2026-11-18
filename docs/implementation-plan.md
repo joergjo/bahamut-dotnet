@@ -43,6 +43,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
 | 0010 | Stage operation: `scripts/demo.sh`, browser-driven stage run, fallback video | 14 |
 | 0011 | Methane scenario: gas payload, methane TARP, rule X4, `--scenario`, its stage run | 15, 17 |
+| 0012 | Dispatch by hand (controller commands, inbox dispatch items) and lifting halts (rule X5) | 16 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -65,19 +66,17 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–15, 17 | Finished | See "Finished increments" | – | – |
-| 16 | Effects and clock ticks | Approvals with an effect, a person's dispatch command, lifting halts, clock ticks | 14 | reserve |
+| 0–17 | Finished | See "Finished increments" | – | – |
+| 18 | Clock ticks | Trucks move and locks release live without scripted events | 16 | reserve |
 
 ## Open increments
 
-### 16 · Effects and clock ticks (reserve)
+### 18 · Clock ticks (reserve)
 
-- **Goal:** Close the open debts of both retrospectives (10a–13, action 8) once the show is safe.
-- **Scope (to be cut down when picked up):**
-    - Approvals with an effect: fleet recommendation ("Manual dispatch") needs a person's dispatch command (subject and payload, an approved `FleetCommand` not proposed by `fleet-dispatch`, decision 0005); maintenance windows and shift rosters could change the simulated world or stay logged.
-    - Lifting a `fleet.halt` (today permanent, decision 0003), for example when a gas lock is released (rule X4, decision 0011).
-    - Clock ticks in the live simulator so trucks move and locks release without scripted events (decision 0002); keep them out of the kernel's golden log or change it on purpose.
-- **Acceptance:** to be set with the scope; the inbox's effect table (decision 0008) updated for every item that gains an effect.
+- **Goal:** The last open debt of retrospective 10a–13 (action 8), cut out of increment 16 (decision 0012).
+- **Scope:** Clock ticks in the live simulator, so trucks move along their routes, a truck dispatched from the inbox arrives, and locks and halts are released (X1, X5) without scripted events (decision 0002).
+- **Risk to check first:** extra live `fleet.state` events renumber `fleet-sim-` ids; agents cite them as evidence, so `inputHash`es change and the stage's rationale cache misses, and the fully live test no longer matches the kernel. Ticks should start only after the script ends (when no rationale follows), or carry ids that do not shift the scripted run. Keep them out of the kernel's golden log or change it on purpose.
+- **Acceptance:** to be set when picked up; `stage-run.mjs` still passes with a complete cache.
 
 ## Finished increments
 
@@ -106,6 +105,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | 13b | Stage polish | 0006 (implementation notes), README (mine map) |
 | 14 | Stage operation | 0010, README (stage operation), `docs/rehearsal-checklist.md` |
 | 15 | Methane scenario | 0011, README (methane scenario, stage operation) |
+| 16 | Dispatch by hand and lifting halts | 0012, README (safety officer inbox, control and resilience, known limitations) |
 | 17 | Stage run and fallback video for the methane scenario | 0011 (implementation notes), README (stage operation, methane scenario), `docs/rehearsal-checklist.md` |
 
 ## Status
@@ -133,5 +133,6 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 - [x] 13b Stage polish
 - [x] 14 Stage operation
 - [x] 15 Methane scenario
-- [ ] 16 Effects and clock ticks
+- [x] 16 Dispatch by hand and lifting halts
 - [x] 17 Methane stage run
+- [ ] 18 Clock ticks

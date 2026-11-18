@@ -19,7 +19,7 @@ Increment 15 adds a second script for follow-up questions ("what about gas?"). T
 
 - The golden-log test and the YAML/code equivalence test run for every built-in scenario (`[Theory]` over the names); a new scenario needs a `BuiltInScenarios` entry, a YAML file, its golden file and an `InlineData` line.
 - The methane scenario needs its own pre-run: `scripts/demo.sh prerun --scenario=methane-section-2` (five rationales: `safety-risk/v2`, `fleet-dispatch/v1`, `maintenance/v1` ×2, `shift-planning/v1`).
-- A halt from X4 is permanent within a run, like every `fleet.halt` (decision 0003); lifting halts is in increment 16. Releasing the gas lock does not resume anything by itself.
+- Since increment 16, releasing the gas lock also lifts the X4 halt (rule X5, decision 0012); the methane golden log gained that line at T+14:00. Lifting resumes nothing by itself.
 - On the map, a zone that is both locked and halted shows the lock ("LOCKED · flammable gas"), not "HALT" (increment 13b).
 - Methane readings in the scenario are scripted values; there is no gas model that links ventilation and concentration.
 

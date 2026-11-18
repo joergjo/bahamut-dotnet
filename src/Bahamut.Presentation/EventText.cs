@@ -30,6 +30,7 @@ public static class EventText
                 ? $"{l.Zone} LOCKED ({l.Reason}) until {(l.UntilSimTimeMs is { } until ? SimClock.Format(until) : "further notice")}"
                 : $"{l.Zone} released ({l.Reason})",
             Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => $"HALT autonomous vehicles in {h.Zone} ({h.Reason})",
+            Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is var l => $"halt lifted in {l.Zone} ({l.Reason})",
             Subjects.FleetCommandProposed or Subjects.FleetCommandApproved when evt.Read<FleetCommand>() is var c =>
                 $"{c.Id}: {c.TruckId} via {string.Join(" > ", c.Route)} (by {c.ProposedBy})",
             Subjects.FleetRecommendation when evt.Read<FleetRecommendation>() is var r => $"{r.TruckId}: {r.Recommendation} [{Kebab(r.DecisionType)}]",

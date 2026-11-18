@@ -18,6 +18,18 @@ public enum InboxItemKind
 
     /// <summary><c>shift.roster.proposed</c>.</summary>
     ShiftRoster,
+
+    /// <summary>
+    /// An autonomous truck waits in manual dispatch (<c>fleet.state</c>): a person picks a route and sends a
+    /// dispatch command (increment 16). Not an agent's recommendation, so there is no approve or reject.
+    /// </summary>
+    DispatchTruck,
+}
+
+/// <summary>A fixed route a person can send a waiting truck on, shortest first per destination.</summary>
+public sealed record DispatchRoute(string Destination, IReadOnlyList<string> Nodes, int Metres)
+{
+    public string Text => $"to {Destination} via {string.Join(" > ", Nodes)} ({Metres:N0} m)";
 }
 
 public enum InboxItemState
@@ -57,8 +69,15 @@ public sealed record InboxItem(
     string? DecidedBy = null,
     string? Comment = null,
     string? DecisionEventId = null,
-    long? DecidedAtSimTimeMs = null)
+    long? DecidedAtSimTimeMs = null,
+    string? TruckId = null,
+    IReadOnlyList<DispatchRoute>? Routes = null,
+    string? CommandId = null,
+    string? Rejection = null)
 {
+    /// <summary>For <see cref="InboxItemKind.DispatchTruck"/>: the routes a person can choose from.</summary>
+    public IReadOnlyList<DispatchRoute> DispatchRoutes => Routes ?? [];
+
     public InboxEffect Effect => Inbox.EffectOf(Kind);
 
     /// <summary>Still waiting for a person (including a decision on its way to the bus).</summary>
@@ -83,6 +102,10 @@ public sealed record InboxSnapshot(int Run, IReadOnlyList<InboxItem> Open, IRead
 /// time seen on the bus, which is the gate's time while the simulator waits there (decision 0008).</item>
 /// <item>An item leaves the open list when any <c>human.decision</c> for it arrives (from this inbox or the
 /// script), or when a newer maintenance window <c>supersedes</c> it.</item>
+/// <item>A truck waiting in manual dispatch is a <see cref="InboxItemKind.DispatchTruck"/> item. <see cref="Dispatch"/>
+/// builds one person's command for it (<see cref="FleetCommand.Controller"/>, on <c>fleet.cmd.proposed</c>);
+/// the envelope judges it. A rejection re-opens the item with the broken rules; the item is done when the
+/// truck reports driving that command, or superseded when it leaves manual dispatch otherwise.</item>
 /// </list>
 /// </summary>
 public sealed class Inbox
@@ -97,6 +120,7 @@ public sealed class Inbox
     private readonly HashSet<string> seen = new(StringComparer.Ordinal);
     private ImmutableList<InboxItem> items = [];
     private int run;
+    private int commands;
     private long? latest;
     private SimStatus? waiting;
 
@@ -125,15 +149,18 @@ public sealed class Inbox
         InboxItemKind.WithdrawCrew => new(true,
             "Withdraws every crew in the zone to the muster zone (crew simulator, decision 0004).",
             "Logged; Safety Risk does not recommend again for this zone at this level."),
-        InboxItemKind.ManualDispatch => new(false,
-            "Logged only: there is no command yet for a person to dispatch the truck.",
-            "Logged only."),
+        InboxItemKind.ManualDispatch => new(true,
+            "Hands the truck to people: it waits in manual dispatch and appears here to be dispatched by hand (fleet simulator).",
+            "Logged only; the truck stays where fleet dispatch stopped it."),
         InboxItemKind.MaintenanceWindow => new(false,
             "Logged only: the demo does not schedule maintenance.",
             "Logged only."),
         InboxItemKind.ShiftRoster => new(false,
             "Logged only: the crew is not reassigned; flagged violations stay on record.",
             "Logged only."),
+        InboxItemKind.DispatchTruck => new(true,
+            "Dispatch: sends the truck on the chosen route as a person's command; the safety envelope judges it like any proposal (E1–E4), then the fleet simulator drives it.",
+            "No reject: the truck waits in manual dispatch until someone dispatches it."),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -184,7 +211,7 @@ public sealed class Inbox
         BusEvent decision;
         lock (gate)
         {
-            if (items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open } item)
+            if (items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open } item || item.Kind == InboxItemKind.DispatchTruck)
             {
                 return null;
             }
@@ -199,7 +226,41 @@ public sealed class Inbox
         return decision;
     }
 
-    /// <summary>Re-opens an item whose decision could not be published.</summary>
+    /// <summary>
+    /// A person's dispatch command for an open <see cref="InboxItemKind.DispatchTruck"/> item on one of its
+    /// <see cref="InboxItem.DispatchRoutes"/>, or null if the item is not open or the route is not offered. The
+    /// item becomes <see cref="InboxItemState.Sent"/> until the envelope's verdict comes back; call
+    /// <see cref="Revert"/> if publishing it failed.
+    /// </summary>
+    public BusEvent? Dispatch(string itemId, IReadOnlyList<string> route)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+        ArgumentNullException.ThrowIfNull(route);
+        BusEvent command;
+        lock (gate)
+        {
+            if (items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open, Kind: InboxItemKind.DispatchTruck, TruckId: { } truckId } item ||
+                !item.DispatchRoutes.Any(r => r.Nodes.SequenceEqual(route, StringComparer.Ordinal)))
+            {
+                return null;
+            }
+
+            var number = ++commands;
+            var commandId = $"{FleetCommand.Controller}-cmd-{number:D4}";
+            command = BusEvent.Create(
+                $"{Source}-dispatch-{number:D4}",
+                Subjects.FleetCommandProposed,
+                latest ?? item.SimTimeMs,
+                Source,
+                new FleetCommand(commandId, truckId, [.. route], FleetCommand.Controller, "dispatched by hand from the inbox", [item.EventId]));
+            items = items.Replace(item, item with { State = InboxItemState.Sent, CommandId = commandId, Comment = $"via {string.Join(" > ", route)}", Rejection = null });
+        }
+
+        Changed?.Invoke();
+        return command;
+    }
+
+    /// <summary>Re-opens an item whose decision or dispatch command could not be published.</summary>
     public void Revert(string itemId)
     {
         lock (gate)
@@ -209,7 +270,7 @@ public sealed class Inbox
                 return;
             }
 
-            items = items.Replace(item, item with { State = InboxItemState.Open, DecisionEventId = null });
+            items = items.Replace(item, item with { State = InboxItemState.Open, DecisionEventId = null, CommandId = null, Comment = null });
         }
 
         Changed?.Invoke();
@@ -270,9 +331,69 @@ public sealed class Inbox
                 });
                 return true;
 
+            case Subjects.FleetState:
+                return OnFleetState(evt.Read<FleetState>(), evt);
+
+            case Subjects.EnvelopeVerdict:
+                var verdict = evt.Read<EnvelopeVerdict>();
+                if (items.FirstOrDefault(i => i.State == InboxItemState.Sent && i.CommandId == verdict.CommandId) is not { } sent || verdict.Approved)
+                {
+                    return false; // approved: done once the truck reports driving it
+                }
+
+                items = items.Replace(sent, sent with
+                {
+                    State = InboxItemState.Open,
+                    CommandId = null,
+                    Comment = null,
+                    Rejection = $"The envelope rejected {sent.Comment}: {string.Join("; ", verdict.Violations.Select(v => $"{v.Rule} {v.Detail}"))}. Choose another route.",
+                });
+                return true;
+
             default:
                 return false;
         }
+    }
+
+    /// <summary>Opens a dispatch item for a truck that waits in manual dispatch; closes it when the truck moves on.</summary>
+    private bool OnFleetState(FleetState truck, BusEvent evt)
+    {
+        var current = items.FirstOrDefault(i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == truck.TruckId && i.IsOpen);
+        if (truck is { Type: TruckType.Autonomous, Status: TruckStatus.ManualDispatch })
+        {
+            if (current is not null)
+            {
+                return false;
+            }
+
+            var routes = MineLayout.LoadingZones
+                .Where(z => z != truck.Node)
+                .SelectMany(z => MineLayout.Routes(truck.Node, z).Take(2).Select(r => new DispatchRoute(z, r, MineLayout.RouteLength(r)!.Value)))
+                .OrderBy(r => r.Metres)
+                .ThenBy(r => string.Join('>', r.Nodes), StringComparer.Ordinal)
+                .ToList();
+            items = items.Add(new InboxItem(
+                $"dispatch-{truck.TruckId}-{evt.Id}", InboxItemKind.DispatchTruck, evt.Id, evt.Source, evt.SimTimeMs,
+                $"Dispatch {truck.TruckId} by hand",
+                $"{truck.TruckId} (autonomous) waits in manual dispatch at {truck.Node}; its loading point is {truck.LoadingPoint}. Fleet dispatch no longer drives it.",
+                null, [], [evt.Id], null, TruckId: truck.TruckId, Routes: routes));
+            return true;
+        }
+
+        if (current is null)
+        {
+            return false;
+        }
+
+        var dispatched = current.CommandId is { } commandId && truck.CommandId == commandId;
+        items = items.Remove(current).Add(current with
+        {
+            State = dispatched ? InboxItemState.Approved : InboxItemState.Superseded,
+            DecidedBy = dispatched ? $"{FleetCommand.Controller} (inbox)" : null,
+            DecisionEventId = dispatched ? evt.Id : current.DecisionEventId,
+            DecidedAtSimTimeMs = evt.SimTimeMs,
+        });
+        return true;
     }
 
     private bool Offer(InboxItem item, DecisionType type)
@@ -302,6 +423,7 @@ public sealed class Inbox
         run++;
         seen.Clear();
         items = [];
+        commands = 0;
         latest = null;
         waiting = null;
     }
