@@ -8,7 +8,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 ## Guiding principles in the code
 
 - **Agents are pure functions:** `IAgent<TState>.Decide(state, event) → (state, outputs)`. No system time, no randomness, no I/O.
-- **Simulated clock:** All times are `SimTimeMs` relative to T+0. Real time only sets the simulator's pace.
+- **Simulated clock:** All times are `SimTimeMs` relative to T+0. Real time only sets the simulator's pace. A tick every simulated minute (`bahamut.sim.tick`, compiled into the scenario) lets trucks arrive and locks release on time; the kernel plays the same ticks (decision 0013).
 - **The LLM explains, it never decides:** After the decision, the host takes the rationale from a cache keyed by model, prompt version and `InputHash`. On a cache miss the agent publishes at once with a deterministic template text, and a Microsoft Agent Framework agent (stateless, no tools, temperature 0, fixed seed, reasoning off) writes the model's text into the cache in the background for the next run (decision 0007). Without a model, the template text is used.
 - **Swappable LLM provider:** `ChatClientFactory` in `Bahamut.Llm` is the only code that knows the provider (Ollama today); everything else sees `IChatClient`. See `docs/decisions/0001-agent-framework-for-rationales.md`.
 - **One bus, one audit trail:** Everything runs under `bahamut.>` into the JetStream stream `BAHAMUT`.
@@ -157,6 +157,7 @@ Package versions live only in `Directory.Packages.props`; `dotnet outdated` shou
 - **Expand:** click a row with ▸ to see the rationale (with model and prompt version) and the evidence ids.
 - **Agents:** one chip per agent with its outputs and last time; the agent that published last is highlighted, a killed agent is marked.
 - **Filters:** "Hide sensor noise" hides sensor readings and fleet positions; a source filter shows one component.
+- **Clock:** ticks of the simulated clock (`sim.tick`, every simulated minute) move the time in the header of every page but are not shown as rows.
 - **Runs:** a new scenario run (its first event, `sim-0001`) clears the feed. The feed only shows events received since the UI started, so start it before the scenario. The header shows whether the bus is connected; the UI reconnects on its own.
 
 ### Mine map
@@ -192,7 +193,7 @@ http://localhost:5080/inbox lists every item only a person may decide (`human-de
 
 http://localhost:5080/panel runs the show when the simulator is started with `--live-panel` (decision 0009); add `--live-inbox` so the safety officer decides in the inbox.
 
-- **Scenario:** Start plays a run, Continue goes on at a pause (at a gate it skips, deciding nothing), Reset aborts the run; speed ×1, ×2 or ×4. Enter at the simulator's console still works as continue.
+- **Scenario:** Start plays a run (also while the clock still runs on after a finished script), Continue goes on at a pause (at a gate it skips, deciding nothing), Reset aborts the run; speed ×1, ×2 or ×4. Enter at the simulator's console still works as continue.
 - **Waiting for:** at a gate the panel names what the script expects. The presenter's own gates are the cloud link (T+20:00) and the dispatch kill switch (T+20:30); the matching button pulses. The safety officer's gate points to the inbox.
 - **Cloud link** and **kill switches** for every agent: the same messages the script sends, stamped with the simulator's time. They work at any time, not only at a gate.
 - Agent and safety hosts start every run fresh, so the panel can start the scenario again without restarting anything.
@@ -286,7 +287,7 @@ Act 5: failures do not change safety (decision 0005).
 
 Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. At T+12:00 `truck-a` is at the decline, outside section-4, so the halt finds no truck there; fleet dispatch then moves it to section-2 (section-1 has crew-b, section-3 is locked, section-4 is orange). It never enters section-4.
 
-In the kernel, the simulated world (fleet) comes first, then the safety layer, then agents; at the same simulated time the safety layer acts before any agent. The section-3 lock is released with the first world event at or after T+00:30, which the main scenario does not reach.
+In the kernel, the simulated world (fleet) comes first, then the safety layer, then agents; at the same simulated time the safety layer acts before any agent. The clock runs on for an hour after the script (decision 0013): the section-3 lock is released at T+30:00 and the halt on section-4 is lifted at T+42:00, both after the last scripted step at T+20:30. Ticks make trucks report when they arrive: both trucks at the decline at T+10:00, `truck-a` at section-1 at T+17:00.
 
 Weights and thresholds are demo values (`SafetyRiskAgent.Assess`, `ExclusionZoneRules`), not real TARP or mine-standard values.
 
@@ -332,19 +333,18 @@ For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five 
 
 ## Known limitations
 
-- **No clock ticks:** time advances only with events. Lock releases and truck positions are published at the next event, not at the exact moment, and the simulator stops the fleet when the script ends (decision 0002).
+- **A minute's resolution:** the clock ticks every simulated minute, so an arrival or release is reported at the next whole minute (or scripted step), at most a minute late. It stops at pauses and gates, and an hour after the script (decision 0013).
 - **Ordering live:** only the kernel guarantees the order world → safety layer → agents; separate processes on NATS do not.
-- **Halts are lifted lazily:** a seismic halt is lifted with the first world event 30 simulated minutes after the last strong event (rule X5), so the main scenario, which ends at T+20:30, never lifts its halt. A truck handed to people stays manual for the rest of the run. A rejected recommendation suppresses its zone at that level for the rest of the run.
+- **Halts and people's trucks:** a seismic halt is lifted 30 simulated minutes after the last strong event (rule X5); in the main scenario that happens at T+42:00, while the clock runs on after the script. A truck handed to people stays manual for the rest of the run. A rejected recommendation suppresses its zone at that level for the rest of the run.
 - **No replay in the UI:** the feed and the map start empty and show only events received while they run.
 - **Map shows the last report:** trucks sit at the last node passed (at the end, `truck-a` is drawn in section-1 while it stopped on the way to section-2).
 - **Reset aborts the simulator only:** output an agent was still producing for the aborted run may appear after the reset; the next start begins a fresh run everywhere (decision 0009).
 - **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
 - **Crews move at once:** a withdrawal has no travel time. Approving a maintenance window or a shift roster is only logged (decisions 0004, 0008).
-- **Dispatched trucks do not drive on live after the script:** without clock ticks, positions change only with events, and the script has none after its end; a truck dispatched from the inbox shows its route but stays at its node.
 - **Decisions before the gate:** an inbox decision made before the simulator reaches the scripted time carries the earlier time, so that run differs from the kernel (and may miss the rationale cache).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
 - **First run shows template text:** with an empty cache, every rationale is the template text; the model's text appears from the next run on (decision 0007).
 
 ## Next steps
 
-1. Reserve: clock ticks in the live simulator (decision 0012 explains why they were left out of increment 16)
+All planned increments are done. Open ideas: a person's commands for maintenance windows and shift rosters (still logged only), trucks animated along roads.

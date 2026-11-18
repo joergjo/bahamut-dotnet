@@ -44,6 +44,13 @@ public static class Subjects
     /// </summary>
     public const string SimStatus = "bahamut.sim.status";
 
+    /// <summary>
+    /// The simulated clock: one tick per simulated minute while the simulator runs (not at pauses and gates),
+    /// so time-based effects (trucks arriving, locks and halts released) happen on time without a scripted event.
+    /// A world event; the kernel feeds the same ticks but does not log them (decision 0013).
+    /// </summary>
+    public const string SimTick = "bahamut.sim.tick";
+
     /// <summary>Presenter commands for the simulator in panel mode: start, continue, speed, reset (decision 0009).</summary>
     public const string SimControl = "bahamut.sim.control";
 

@@ -30,7 +30,7 @@
 <div class="panel-grid">
     <section class="panel-card">
         <h2>Scenario</h2>
-        @if (panel.Note is { Length: > 0 } note && panel.State is SimState.Paused or SimState.Waiting)
+        @if (panel.Note is { Length: > 0 } note && panel.State is SimState.Paused or SimState.Waiting or SimState.Finished)
         {
             <p class="panel-note">@note</p>
         }

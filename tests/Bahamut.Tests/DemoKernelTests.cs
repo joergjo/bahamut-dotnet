@@ -15,7 +15,7 @@ public class DemoKernelTests
 
     private static async Task<IReadOnlyList<BusEvent>> RunMainScenario() =>
         await new DemoKernel(DemoComponents.Create())
-            .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
+            .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
 
     // ---- Golden log ------------------------------------------------------------------------------
 
@@ -30,7 +30,7 @@ public class DemoKernelTests
     public async Task Scenario_matches_its_golden_log(string scenario)
     {
         var events = await new DemoKernel(DemoComponents.Create())
-            .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.ByName(scenario)), TestContext.Current.CancellationToken);
+            .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.ByName(scenario)), TestContext.Current.CancellationToken);
         var actual = EventLog.ToJsonLines(events);
         var path = GoldenFile(scenario);
 
@@ -67,12 +67,16 @@ public class DemoKernelTests
             [
                 "sim-0001", "sim-0002", "sim-0003", "sim-0004",
                 "sim-0005", "exclusion-zone-0001", "safety-risk-0001",
-                "sim-0006", "fleet-sim-0001", "fleet-sim-0002", "maintenance-0001",
+                "fleet-sim-0001", "fleet-sim-0002",   // clock tick T+10:00 (not logged): both trucks reach the decline
+                "sim-0006", "maintenance-0001",
                 "sim-0007", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
                 "fleet-dispatch-0001", "safety-envelope-0001", "fleet-dispatch-0002", "safety-envelope-0002", "safety-envelope-0003", "fleet-sim-0003",
                 "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002", "shift-planning-0001",
-                "sim-0009", "fleet-sim-0005", "cloud-link-0001",
+                "fleet-sim-0005",                     // tick T+17:00: truck-a reaches section-1
+                "sim-0009", "cloud-link-0001",
                 "sim-0010", "fleet-sim-0006",
+                "exclusion-zone-0003",                // tick T+30:00, after the script: section-3 released (X1)
+                "exclusion-zone-0004",                // tick T+42:00: the seismic halt on section-4 lifted (X5)
             ],
             log.Select(e => e.Id));
 

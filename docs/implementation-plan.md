@@ -44,6 +44,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0010 | Stage operation: `scripts/demo.sh`, browser-driven stage run, fallback video | 14 |
 | 0011 | Methane scenario: gas payload, methane TARP, rule X4, `--scenario`, its stage run | 15, 17 |
 | 0012 | Dispatch by hand (controller commands, inbox dispatch items) and lifting halts (rule X5) | 16 |
+| 0013 | Simulated clock: compiled ticks, kernel and live alike, an hour after the script | 18 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -52,7 +53,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 ### Working notes
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`; a new node or zone needs a position in `MapLayout`.
-- **Golden log:** one per built-in scenario (`tests/golden/<scenario>.jsonl`; a new scenario also needs a `BuiltInScenarios` entry and an `InlineData` line in the golden-log and YAML tests, decision 0011). Regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
+- **Golden log:** built from `ScenarioCompiler.Schedule` (compile plus clock ticks, decision 0013): it includes the hour after the script, but not the ticks themselves. One per built-in scenario (`tests/golden/<scenario>.jsonl`; a new scenario also needs a `BuiltInScenarios` entry and an `InlineData` line in the golden-log and YAML tests, decision 0011). Regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
 - **Prompts:** each agent's prompt is `src/Bahamut.Agents/Prompts/<agent>.prompt.txt` (embedded). Any text change needs a version bump and a new pinned hash in `RationaleQualityTests.PinnedPromptHashes`.
 - **Rationale cache:** `dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache` lists missing entries (exit code 2); it derives the keys from a kernel run, so new rationale-producing outputs need nothing extra (decision 0007).
 - **Tests:** run one test with `dotnet test -- --filter-method "*Name"`; TRX via xUnit's `--report-xunit-trx` (`--report-trx` needs an extra package). The live LLM evaluation is opt-in (`BAHAMUT_LIVE_LLM=1`). Records compare list members by reference; assert fields, not whole records with lists. Verify key rules with a quick mutation check (break the rule, see the intended test fail, restore). Tests with background work must not assume a call is still pending when they look (a fast failure may already be done).
@@ -66,17 +67,11 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–17 | Finished | See "Finished increments" | – | – |
-| 18 | Clock ticks | Trucks move and locks release live without scripted events | 16 | reserve |
+| 0–18 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
-### 18 · Clock ticks (reserve)
-
-- **Goal:** The last open debt of retrospective 10a–13 (action 8), cut out of increment 16 (decision 0012).
-- **Scope:** Clock ticks in the live simulator, so trucks move along their routes, a truck dispatched from the inbox arrives, and locks and halts are released (X1, X5) without scripted events (decision 0002).
-- **Risk to check first:** extra live `fleet.state` events renumber `fleet-sim-` ids; agents cite them as evidence, so `inputHash`es change and the stage's rationale cache misses, and the fully live test no longer matches the kernel. Ticks should start only after the script ends (when no rationale follows), or carry ids that do not shift the scripted run. Keep them out of the kernel's golden log or change it on purpose.
-- **Acceptance:** to be set when picked up; `stage-run.mjs` still passes with a complete cache.
+No increment is open. New work starts with a new entry in the overview.
 
 ## Finished increments
 
@@ -106,6 +101,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | 14 | Stage operation | 0010, README (stage operation), `docs/rehearsal-checklist.md` |
 | 15 | Methane scenario | 0011, README (methane scenario, stage operation) |
 | 16 | Dispatch by hand and lifting halts | 0012, README (safety officer inbox, control and resilience, known limitations) |
+| 18 | Clock ticks | 0013, README (guiding principles, expected flow, agent feed, presenter panel, known limitations) |
 | 17 | Stage run and fallback video for the methane scenario | 0011 (implementation notes), README (stage operation, methane scenario), `docs/rehearsal-checklist.md` |
 
 ## Status
@@ -135,4 +131,4 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 - [x] 15 Methane scenario
 - [x] 16 Dispatch by hand and lifting halts
 - [x] 17 Methane stage run
-- [ ] 18 Clock ticks
+- [x] 18 Clock ticks

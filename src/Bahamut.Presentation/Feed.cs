@@ -181,15 +181,22 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
                 return null;
             }
 
-            entry = ToEntry(++sequence, evt);
-            entries = entries.Add(entry);
-            if (entries.Count > Capacity)
+            latest = latest is { } t ? Math.Max(t, evt.SimTimeMs) : evt.SimTimeMs;
+            if (evt.Subject == Subjects.SimTick)
             {
-                entries = entries.RemoveRange(0, entries.Count - Capacity);
+                entry = null; // the clock moves the time shown; it is not a row (decision 0013)
             }
+            else
+            {
+                entry = ToEntry(++sequence, evt);
+                entries = entries.Add(entry);
+                if (entries.Count > Capacity)
+                {
+                    entries = entries.RemoveRange(0, entries.Count - Capacity);
+                }
 
-            latest = latest is { } l ? Math.Max(l, evt.SimTimeMs) : evt.SimTimeMs;
-            Track(evt);
+                Track(evt);
+            }
         }
 
         Changed?.Invoke();
