@@ -79,6 +79,10 @@ public sealed class LiveControl
                 seen.Clear();
                 cloudConnected = true;
                 waiting = null;
+
+                // The commands are stamped with this run's time from now on, not the previous run's end: the simulated
+                // world advances its clock with every event it sees (increment 14).
+                latest = null;
             }
 
             if (!seen.Add(evt.Id))
