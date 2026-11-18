@@ -3,7 +3,21 @@ using Bahamut.Contracts;
 namespace Bahamut.Scenario;
 
 /// <summary>A compiled line of the script: either an event to publish or a presenter pause.</summary>
-public sealed record ScheduledItem(long SimTimeMs, BusEvent? Event, string? PauseNote)
+/// <summary>Who takes a scripted step on stage (decision 0008).</summary>
+public enum StepActor
+{
+    /// <summary>The simulated world: sensors, blasts, the initial crews and trucks.</summary>
+    World,
+
+    /// <summary>A person's decision (<c>decision:</c> steps); live, the inbox can take it over.</summary>
+    SafetyOfficer,
+
+    /// <summary>Presenter actions and pauses (<c>action:</c> and <c>pause:</c> steps); live, the panel can take them over.</summary>
+    Presenter,
+}
+
+/// <summary>One scripted step: an event, or a presenter pause when <see cref="Event"/> is null.</summary>
+public sealed record ScheduledItem(long SimTimeMs, BusEvent? Event, string? PauseNote, StepActor Actor = StepActor.World)
 {
     public bool IsPause => Event is null;
 }
@@ -43,7 +57,7 @@ public static class ScenarioCompiler
 
             if (step.Pause)
             {
-                lines.Add((at, order++, _ => new ScheduledItem(at, null, step.Note ?? "Presenter pause")));
+                lines.Add((at, order++, _ => new ScheduledItem(at, null, step.Note ?? "Presenter pause", StepActor.Presenter)));
                 continue;
             }
 
@@ -60,14 +74,14 @@ public static class ScenarioCompiler
                     outcome,
                     step.Role ?? "safety-officer",
                     step.Comment);
-                lines.Add((at, order++, id => Event(id, Subjects.HumanDecision, at, payload)));
+                lines.Add((at, order++, id => Event(id, Subjects.HumanDecision, at, payload, StepActor.SafetyOfficer)));
                 continue;
             }
 
             if (step.Action is { } action)
             {
                 var (controlSubject, command) = BuildControl(action, step.Target, where);
-                lines.Add((at, order++, id => Event(id, controlSubject, at, command)));
+                lines.Add((at, order++, id => Event(id, controlSubject, at, command, StepActor.Presenter)));
                 continue;
             }
 
@@ -173,8 +187,8 @@ public static class ScenarioCompiler
             var other => throw new InvalidOperationException($"{where}: unknown event '{other}'."),
         };
 
-    private static ScheduledItem Event(string id, string subject, long at, object payload) =>
-        new(at, BusEvent.Create(id, subject, at, Source, payload), null);
+    private static ScheduledItem Event(string id, string subject, long at, object payload, StepActor actor = StepActor.World) =>
+        new(at, BusEvent.Create(id, subject, at, Source, payload), null, actor);
 
     private static string RequireZone(string? zone, string where) =>
         zone is not null && MineLayout.IsKnown(zone)

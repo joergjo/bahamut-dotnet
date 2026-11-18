@@ -16,6 +16,11 @@
 
 <AgentStrip Agents="snapshot.Agents" ActiveAgent="@snapshot.ActiveAgent" />
 
+@if (Focus is not null)
+{
+    <p class="focus-note">Showing <strong>@Focus</strong> and the events it names as evidence (highlighted). <a href="">Clear</a></p>
+}
+
 <div class="feed-controls">
     <label><input type="checkbox" @bind="hideSensorNoise" /> Hide sensor noise</label>
     <select @bind="source" aria-label="Source">
@@ -46,7 +51,7 @@ else
             @foreach (var entry in Visible)
             {
                 var open = expanded.Contains(entry.Sequence);
-                <tr @key="entry.Sequence" class="@RowClass(entry)" @onclick="() => Toggle(entry)">
+                <tr @key="entry.Sequence" id="evt-@entry.Id" class="@RowClass(entry)" @onclick="() => Toggle(entry)">
                     <td class="time">@entry.SimTime</td>
                     <td class="source">@entry.Source</td>
                     <td class="subject">@entry.Subject</td>
@@ -84,7 +89,12 @@ else
 }
 
 @code {
+    /// <summary>An event to show with its evidence chain (links from the inbox), e.g. <c>?focus=safety-risk-0003</c>.</summary>
+    [SupplyParameterFromQuery]
+    public string? Focus { get; set; }
+
     private readonly HashSet<long> expanded = [];
+    private IReadOnlySet<string> focusChain = new HashSet<string>();
     private FeedSnapshot snapshot = null!;
     private bool hideSensorNoise;
     private string source = "";
@@ -97,6 +107,15 @@ else
     {
         snapshot = Feed.Snapshot;
         Feed.Changed += OnFeedChanged;
+    }
+
+    protected override void OnParametersSet()
+    {
+        focusChain = Focus is null ? new HashSet<string>() : FeedFocus.ChainOf(snapshot.Entries, Focus);
+        if (snapshot.Entries.FirstOrDefault(e => e.Id == Focus) is { HasDetails: true } focused)
+        {
+            expanded.Add(focused.Sequence);
+        }
     }
 
     // Raised on the bus listener's thread: hop onto the renderer's dispatcher.
@@ -113,6 +132,11 @@ else
                 }
 
                 snapshot = next;
+                if (Focus is not null)
+                {
+                    focusChain = FeedFocus.ChainOf(snapshot.Entries, Focus);
+                }
+
                 StateHasChanged();
             });
         }
@@ -138,6 +162,7 @@ else
             $"cat-{entry.Category.ToString().ToLowerInvariant()}",
             entry.Source == snapshot.ActiveAgent ? "active-agent" : "",
             entry.HasDetails ? "expandable" : "",
+            entry.Id == Focus ? "focused" : focusChain.Contains(entry.Id) ? "focus-evidence" : "",
         }.Where(c => c.Length > 0));
 
     private static string DetailsKey(FeedEntry entry) => $"{entry.Sequence}-details";

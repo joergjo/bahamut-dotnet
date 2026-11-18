@@ -6,12 +6,14 @@ namespace Bahamut.Web;
 
 /// <summary>
 /// Background service: subscribes to every bus event (<see cref="Subjects.All"/>) and adds it to the
-/// shared <see cref="Feed"/> and <see cref="MineMap"/>, which fan it out to all open pages. If the bus is unreachable or the
-/// subscription ends, it reconnects after <see cref="RetryDelay"/>. It only reads; the UI publishes nothing yet.
+/// shared <see cref="Feed"/>, <see cref="MineMap"/> and <see cref="Inbox"/>, which fan it out to all open pages. If the bus is
+/// unreachable or the subscription ends, it reconnects after <see cref="RetryDelay"/>. It only reads; the inbox publishes
+/// through <see cref="BusPublisher"/>.
 /// </summary>
 public sealed class FeedListener(
     Feed feed,
     MineMap map,
+    Inbox inbox,
     Func<CancellationToken, Task<IEventBus>> connect,
     ILogger<FeedListener> logger,
     TimeProvider time) : BackgroundService
@@ -31,6 +33,7 @@ public sealed class FeedListener(
                 {
                     feed.Add(evt);
                     map.Add(evt);
+                    inbox.Add(evt);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

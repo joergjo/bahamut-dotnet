@@ -38,7 +38,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0005 | Kill switch, manual dispatch, cloud link | 9 |
 | 0006 | Web UI, agent feed and mine map | 10, 11 |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
-| 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status` | 10c → 12, 13 |
+| 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 → 13 |
 
 Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 
@@ -58,36 +58,13 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–11 | Finished | See "Finished increments" | – | – |
-| 12 | Safety officer inbox | Approve or reject recommendations; `--live-inbox` | 10, 7, 10c | 4 |
+| 0–12 | Finished | See "Finished increments" | – | – |
 | 13 | Presenter panel | Start, continue, kill switch, cloud, reset; `--live-panel` | 10, 9, 12 | all |
 | 13a | Retrospective | Review of increments 10a–13 before stage operation | 13 | – |
 | 14 | Stage operation | One start command, rationale cache, fallback-video checklist | 13a | – |
 | 15 | Methane scenario | Second script for follow-up questions | 4 | reserve |
 
 ## Open increments
-
-### 12 · Safety officer inbox
-
-- **Scope:**
-    - Inbox page: open items with TARP level, evidence (linked into the feed), rationale; buttons Approve and Reject (with an optional comment), publishing `HumanDecision` on `human.decision` with source `inbox`, stamped with the simulator's current time (decision 0008). "Ask" opens the item's evidence chain in the feed; it publishes nothing and calls no model.
-    - Simulator: step actors on `ScheduledItem`, switch `--live-inbox` (safety-officer steps become gates), and `bahamut.sim.status` (`SimStatus`) as defined in decision 0008. Script runs without the switch are unchanged.
-    - Web host: an `IEventBus` in DI for publishing (today `FeedListener` owns its connection), and a singleton that tracks the latest `sim.status`.
-- **Items and what approving them does** (retrospective 0–10, action 3):
-
-| Item | Subject | Approve | Reject |
-| --- | --- | --- | --- |
-| Withdraw crew | `risk.recommendation` | Effect: `CrewSimulator` withdraws the zone's crews (decision 0004) | Logged; Safety Risk does not recommend again at that level |
-| Manual dispatch | `fleet.recommendation` | Logged only (no person's dispatch command exists) | Logged only |
-| Maintenance window | `maint.window.proposed` | Logged only | Logged only |
-| Shift roster | `shift.roster.proposed` | Logged only; flagged violations are shown | Logged only |
-
-- **Acceptance:**
-    - Each decision appears exactly once on the bus; decided items leave the inbox; a maintenance window that another one `supersedes` leaves it unanswered.
-    - The inbox shows for each item whether approving it has an effect, as in the table.
-    - With `--live-inbox`, the simulator waits at T+15:00 until the inbox decides `rec-section-4-orange-sim-0007`; approving there gives the kernel's decisions and input hashes (test against the in-memory bus), and `--check-cache` stays complete. Enter skips the gate without a decision.
-    - Without the switch, the golden log and the scripted run are unchanged.
-- **Notes:** `EventText.NeedsDecision` and `FeedEntry.NeedsDecision` already find these items, and feed rows carry `Evidence` ids to link to. `CrewSimulator` runs live inside the simulator (`LiveWorld`) and reacts to any `HumanDecision`, whatever its source. Show `sim.status` in the feed as control, hidden with sensor noise.
 
 ### 13 · Presenter panel
 
@@ -96,7 +73,10 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
     - Panel page: scenario start, continue at pauses and gates, cloud disconnect and reconnect, kill switch and resume per agent, reset. Kill switches publish `ControlCommand("kill"|"resume")` on `Subjects.KillSwitch(agent)`, cloud actions on `bahamut.control`, source `presenter-panel`, stamped with the simulator's time.
     - Reset reaches agent and safety hosts too (they keep state across runs today), or the panel restarts them; record the choice in a decision record.
 - **Acceptance:** A complete run of acts 2–5 with `--live-inbox --live-panel`, using only the browser, no terminal; when the people make the scripted choices at the gates, the run's decisions match the kernel and the rationale cache is hit.
-- **Notes:** There are no clock ticks (decision 0002): lock release and truck movement happen only when events arrive, and the simulator exits after the last scripted event, so later commands are not executed. Simulator control is the place to add ticks and keep the fleet running; ticks must not appear in the kernel's golden log unless intended. The feed already clears itself when a run starts (`sim-0001`).
+- **Notes:**
+    - Built in 12 (decision 0008): `StepActor.Presenter` on pauses and `action:` steps, `ScenarioHandover` already matches kill switches and cloud actions by target and direction, `SimulationRunner` publishes `sim.status` and turns handed-over steps into gates (a pause right before a gate at the same time is that gate), and the inbox stamps with the latest simulated time. `--live-panel` mainly adds `StepActor.Presenter` to the handed-over set; the panel's continue replaces `PresenterConsole` (or joins it).
+    - The web host already has `BusPublisher` for the UI's own events and a source/id convention (`inbox-<item id>`); the panel can follow it (`presenter-panel-...`).
+    - There are no clock ticks (decision 0002): lock release and truck movement happen only when events arrive, and the simulator exits after the last scripted event, so later commands are not executed. Simulator control is the place to add ticks and keep the fleet running; ticks must not appear in the kernel's golden log unless intended. The feed already clears itself when a run starts (`sim-0001`).
 
 ### 13a · Retrospective
 
@@ -137,6 +117,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 | 10b | Rationale latency | 0007 |
 | 10c | Plan cleanup and decision 0008 | 0008 |
 | 11 | Mine map | 0006, README (mine map) |
+| 12 | Safety officer inbox | 0008, README (safety officer inbox) |
 
 ## Status
 
@@ -157,7 +138,7 @@ Retrospectives: `docs/retros/` (latest: `increments-0-10.md`).
 - [x] 10b Rationale latency
 - [x] 10c Plan cleanup and decision 0008
 - [x] 11 Mine map
-- [ ] 12 Safety officer inbox
+- [x] 12 Safety officer inbox
 - [ ] 13 Presenter panel
 - [ ] 13a Retrospective
 - [ ] 14 Stage operation

@@ -45,6 +45,12 @@ public static class EventText
             Subjects.HumanDecision when evt.Read<HumanDecision>() is var d =>
                 $"{d.Role} {Kebab(d.Outcome).ToUpperInvariant()} {d.RecommendationId}{(d.Comment is null ? "" : $": {d.Comment}")}",
             Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {c.Target}",
+            Subjects.SimStatus when evt.Read<SimStatus>() is var s => s.State switch
+            {
+                SimState.Waiting => $"simulator WAITING for {s.WaitingForRole}: {s.WaitingFor}",
+                SimState.Paused => $"simulator paused{(s.Note is null ? "" : $": {s.Note}")}",
+                _ => $"simulator {Kebab(s.State)}",
+            },
             Subjects.CloudStatus when evt.Read<CloudStatus>() is var c => $"cloud link {(c.Connected ? "CONNECTED" : "DISCONNECTED")} ({c.Reason})",
             var subject when Subjects.IsKillSwitch(subject, out var agent) =>
                 $"kill switch {agent}: {(evt.Read<ControlCommand>().SwitchesOff ? "ENGAGED" : "released")}",

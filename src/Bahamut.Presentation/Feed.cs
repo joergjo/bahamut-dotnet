@@ -31,7 +31,7 @@ public enum FeedCategory
     /// <summary>A person's decision.</summary>
     Decision,
 
-    /// <summary>Presenter commands, kill switches and the cloud link.</summary>
+    /// <summary>Presenter commands, kill switches, the cloud link and the simulator's status.</summary>
     Control,
 }
 
@@ -68,8 +68,10 @@ public sealed record FeedEntry(
 {
     public string SimTime => SimClock.Format(SimTimeMs);
 
-    /// <summary>Sensor readings and fleet telemetry: frequent and mostly routine.</summary>
-    public bool IsSensorNoise => Category is FeedCategory.Sensor or FeedCategory.Telemetry;
+    /// <summary>Sensor readings, fleet telemetry and the simulator's routine status (not its waiting at a gate).</summary>
+    public bool IsSensorNoise =>
+        Category is FeedCategory.Sensor or FeedCategory.Telemetry ||
+        (Subject == EventText.ShortSubject(Subjects.SimStatus) && Tone == FeedTone.Normal);
 
     /// <summary>The entry can be expanded to show a rationale or evidence.</summary>
     public bool HasDetails => Rationale is not null || Evidence.Count > 0;
@@ -236,7 +238,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         {
             _ when evt.Subject.StartsWith(Subjects.Prefix + ".sensor.", StringComparison.Ordinal) => FeedCategory.Sensor,
             { Subject: Subjects.FleetState } => FeedCategory.Telemetry,
-            { Subject: Subjects.Control or Subjects.CloudStatus } => FeedCategory.Control,
+            { Subject: Subjects.Control or Subjects.CloudStatus or Subjects.SimStatus } => FeedCategory.Control,
             _ when Subjects.IsKillSwitch(evt.Subject, out _) => FeedCategory.Control,
             { Subject: Subjects.HumanDecision } => FeedCategory.Decision,
             _ when SafetySources.Contains(evt.Source) => FeedCategory.Safety,
@@ -265,6 +267,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch ? FeedTone.Warning : FeedTone.Normal,
             Subjects.HumanDecision => FeedTone.Notice,
             Subjects.CloudStatus => evt.Read<CloudStatus>().Connected ? FeedTone.Notice : FeedTone.Alert,
+            Subjects.SimStatus => evt.Read<SimStatus>().State == SimState.Waiting ? FeedTone.Notice : FeedTone.Normal,
             var subject when Subjects.IsKillSwitch(subject, out _) => evt.Read<ControlCommand>().SwitchesOff ? FeedTone.Alert : FeedTone.Notice,
             _ => FeedTone.Normal,
         };
