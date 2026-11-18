@@ -68,10 +68,53 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–18 | Finished | See "Finished increments" | – | – |
+| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18 | 3, 5 |
+| 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
+| 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
+| 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
 
 ## Open increments
 
-No increment is open. New work starts with a new entry in the overview.
+Source: `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`). Items 23–31 there are the backlog after 22; move one here when it is picked.
+
+### 19 · People geofence (E7, X6)
+
+Goal: the capstone's Exclusion Zone Agent "geofences autonomous equipment around people and blasting". Today no rule reads crew positions, and in act 3 the envelope approves `truck-a` through section-1, where crew-b works.
+
+- **E7 (envelope):** reject an autonomous route that enters a zone with people (`crew.position`, latest per crew; headcount above zero). Manned trucks are not affected. Stop commands still pass (they enter no zone).
+- **X6 (exclusion zone controller, runtime):** when people and an autonomous truck are in the same zone, halt autonomous vehicles there; lift the halt when the zone has no people any more (as X5). `crew.position` is already one of its world subjects.
+- **Dispatch:** treat a zone with people like a closed zone when re-planning (it already avoids them as a destination), and re-plan when a crew enters a zone on a truck's remaining route.
+- **Act 3, decided (user, 2026-11-18): all three routes are rejected.** decline → ramp → section-2 (E3), decline → section-1 → section-2 (E7, crew-b), decline → ramp → section-4 → section-3 → section-2 (E1, E2, E3). After the third rejection dispatch stops `truck-a` at the decline and publishes "Manual dispatch" at T+12:00. Act 5's kill then finds `truck-a` already stopped; check what manual dispatch looks like there and in the inbox (a dispatch item, decision 0012), and adjust the act 5 narrative.
+- **Open point, check before coding (workflow step 2a):** scenario start routes bypass the envelope. In `methane-section-2` `truck-a` starts heading for section-2, where crew-c works. X6 would halt it on arrival; decide with the user whether start routes are judged by the same rules, or the scenario changes.
+- **Ripple:** both golden logs, the rationale cache (new fleet recommendation, renumbered ids), `scripts/stage-run.mjs` (act 3 now has an inbox item; act 5 gates may change), the README's envelope, fleet dispatch and expected-flow tables, `docs/rehearsal-checklist.md`, decision 0003 (new record or implementation notes).
+- **Tests:** E7 and X6 unit tests with mutation checks; a property test over every route in `MineLayout` and every crew placement; a golden-log check that no autonomous truck shares a zone with people at any tick.
+
+### 20 · Fail-safe on stale or missing safety inputs
+
+Goal: a switched-off L2 agent or a dead safety host must not weaken the safety layer.
+
+- Envelope: once `safety-risk` is killed, or silent for longer than a set number of simulated minutes, its levels are untrusted; E4 rejects autonomous proposals (stop commands pass). `resume` and fresh `risk.zone` restore normal judging. Safety Risk publishes on level change only, so it needs a liveness signal (e.g. a per-tick summary); decide this in the increment.
+- `Bahamut.Safety.Host` publishes a heartbeat on every tick (new subject and payload). The fleet simulator halts autonomous trucks after two missed heartbeats and reports why; it moves again when heartbeats return and a person or dispatch sends it.
+- Optional act 5 beat: kill `safety-risk` from the panel and show the envelope failing safe.
+- Tests: kernel tests for both failures; golden logs unchanged when nothing fails (apart from heartbeat events, if they are logged).
+
+### 21 · People start stop-work, evacuation and kill switches at every level
+
+Goal: "humans control all evacuation and stop-work decisions" includes starting them, and "kill switches at every level".
+
+- New `human.command` (payload with person, role, kind, zone): **stop-work** (zone lock and halt by a person, lifted only by a person), **evacuate** (crews withdrawn as after an approved withdrawal), **autonomy off / on** (all autonomous trucks to manual dispatch), **all agents off / on** (E6 for every agent).
+- The safety layer and the simulated world execute them deterministically; a person's order only restricts. Nothing an agent publishes can lift a person's lock.
+- Inbox and panel buttons, with a confirmation step; stamped with the simulator's time as other inbox decisions are.
+- Tests: each command replayed in the kernel at a gate, pinned logs; mutation check that an agent cannot lift a person's lock.
+
+### 22 · KPI strip with radio baseline
+
+Goal: the capstone's success measures on screen, as demo values.
+
+- Deterministic metrics from the event stream, package-free in `Bahamut.Presentation`: tonnes per truck-hour (fixed load per trip), autonomous utilization, minutes halted or in manual dispatch, people's exposure minutes in a zone at orange or above, fan downtime.
+- Shown in the web header or panel and in the kernel table.
+- A "radio baseline" run of the same scenario (no agents, fixed delays for people's dispatch and withdrawal) gives the before/after comparison; label everything as demo values.
+- Tests: metrics pinned against both golden logs.
 
 ## Finished increments
 
@@ -132,3 +175,7 @@ No increment is open. New work starts with a new entry in the overview.
 - [x] 16 Dispatch by hand and lifting halts
 - [x] 17 Methane stage run
 - [x] 18 Clock ticks
+- [ ] 19 People geofence
+- [ ] 20 Fail-safe on stale or missing safety inputs
+- [ ] 21 People start stop-work, evacuation and kill switches
+- [ ] 22 KPI strip with radio baseline

@@ -347,4 +347,4 @@ For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five 
 
 ## Next steps
 
-All planned increments are done. Open ideas: a person's commands for maintenance windows and shift rosters (still logged only), trucks animated along roads.
+A review of increments 0–18 against the capstone brief (`docs/capstone.md`) is in [docs/improvement-plan.md](docs/improvement-plan.md). The next increments in `docs/implementation-plan.md` come from it: 19 a people geofence (no autonomous truck in a zone with people; act 3 then ends in manual dispatch), 20 fail-safe on stale or missing safety inputs, 21 stop-work, evacuation and kill switches that people start, 22 a KPI strip with a radio baseline. Further ideas: a person's commands for maintenance windows and shift rosters (still logged only), trucks animated along roads.
