@@ -5,14 +5,15 @@ using Bahamut.Presentation;
 namespace Bahamut.Web;
 
 /// <summary>
-/// Background service: subscribes to every bus event (<see cref="Subjects.All"/>) and adds it to the
-/// shared <see cref="Feed"/>, <see cref="MineMap"/>, <see cref="Inbox"/> and <see cref="LiveControl"/>, which fan it out to all open pages. If the bus is
+/// Background service: subscribes to every bus event (<see cref="Subjects.All"/>) and adds it to the shared
+/// <see cref="Inbox"/> and <see cref="LiveControl"/> at once, and to the <see cref="Feed"/> and <see cref="MineMap"/> through
+/// the <see cref="RevealPump"/> (step by step at a busy moment, increment 18e); they fan it out to all open pages. If the bus is
 /// unreachable or the subscription ends, it reconnects after <see cref="RetryDelay"/>. It only reads; the inbox and the
 /// presenter panel publish through <see cref="BusPublisher"/>.
 /// </summary>
 public sealed class FeedListener(
     Feed feed,
-    MineMap map,
+    RevealPump reveal,
     Inbox inbox,
     LiveControl panel,
     Func<CancellationToken, Task<IEventBus>> connect,
@@ -32,10 +33,9 @@ public sealed class FeedListener(
                 logger.LogInformation("Feed listening on {Subjects}", Subjects.All);
                 await foreach (var evt in bus.SubscribeAsync(Subjects.All, stoppingToken))
                 {
-                    feed.Add(evt);
-                    map.Add(evt);
                     inbox.Add(evt);
                     panel.Add(evt);
+                    reveal.Add(evt);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

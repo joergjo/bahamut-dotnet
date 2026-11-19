@@ -13,8 +13,10 @@ public class PanelTests
 {
     private const string Recommendation = "rec-section-4-orange-sim-0007";
 
-    /// <summary>The scripted steps people take over in a fully live run: decision, kill switch.</summary>
-    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009"];
+    private const string Repair = "maint-fan-4b-crew-sim-0001";
+
+    /// <summary>The scripted steps people take over in a fully live run: two decisions, kill switch.</summary>
+    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009", "sim-0010"];
 
     /// <summary>The simulated world (fleet, crews) comes first in <see cref="DemoComponents"/>; the rest run as hosts.</summary>
     private const int WorldComponents = 2;
@@ -97,7 +99,7 @@ public class PanelTests
         Assert.All([kill, start], e => Assert.Equal((SimClock.Parse("T+20:30"), LiveControl.Source), (e.SimTimeMs, e.Source)));
 
         // It opens the gate of the scripted step it replaces, and the gate names it the same way.
-        var step = MainScript().Single(i => i.Event?.Id == "sim-0009");
+        var step = MainScript().Single(i => i.Event?.Id == "sim-0010");
         Assert.Equal(ScenarioHandover.KeyOf(step.Event!), ScenarioHandover.KeyOf(kill));
         Assert.Equal(ScenarioHandover.Describe(step).What, LiveControl.Describe(kill.Read<ControlCommand>()));
 
@@ -152,6 +154,8 @@ public class PanelTests
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, ct);
         await Send(bus, panel, p => p.Command(SimControl.Start), ct); // ignored: a run is in progress
         await Send(bus, panel, p => p.Command(SimControl.Continue), ct);
+        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 2, ct); // act 3, also T+12:00
+        await Send(bus, panel, p => p.Command(SimControl.Continue), ct);
 
         // The presenter's scripted kill switch is a gate; the scripted decision is played (no inbox here).
         var killGate = await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct);
@@ -162,12 +166,12 @@ public class PanelTests
 
         // The world reacted to the panel: truck-a in manual dispatch.
         await WaitFor(bus, e => e.Subject == Subjects.FleetState && e.Read<FleetState>().Status == TruckStatus.ManualDispatch, ct);
-        Assert.DoesNotContain(bus.Log, e => e.Id == "sim-0009");
+        Assert.DoesNotContain(bus.Log, e => e.Id == "sim-0010");
         Assert.Equal(1, bus.Log.Count(e => e.Id == ScenarioRun.FirstEventId));
 
         // A second run, aborted by reset at its first pause; a third start plays again from the beginning.
         await Send(bus, panel, p => p.Command(SimControl.Start), ct);
-        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 2, ct);
+        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 3, ct);
         await Send(bus, panel, p => p.Command(SimControl.Reset), ct);
         await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Ready) == 2, ct);
         var afterReset = bus.Log.Count;
@@ -210,8 +214,8 @@ public class PanelTests
         var second = await PlayAsync(bus, web, cts.Token);
         Assert.Equal(2, web.Panel.Snapshot.Run);
 
-        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003"]);
-        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0006"]);
+        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0004"]);
+        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0008"]);
 
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
@@ -228,10 +232,18 @@ public class PanelTests
         await WaitFor(bus, e => e.Id == "fleet-sim-0003", ct, from);
         await web.SendAsync(p => p.Command(SimControl.Continue), ct);
 
-        // Act 4: the safety officer approves in the inbox at the gate.
+        // Act 3 pause, also at T+12:00 (increment 18e).
+        await WaitUntil(() => bus.Log.Skip(from).Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 2, ct);
+        await web.SendAsync(p => p.Command(SimControl.Continue), ct);
+
+        // Act 4: the safety officer approves in the inbox at the gate, then rejects the repair at the second gate.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Recommendation }, ct, from);
         web.CatchUp();
         await bus.PublishAsync(web.Inbox.Decide(Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!, ct);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Repair }, ct, from);
+        await WaitFor(bus, e => e.Id == "maintenance-0002", ct, from);
+        web.CatchUp();
+        await bus.PublishAsync(web.Inbox.Decide(Repair, DecisionOutcome.Rejected, "Section-4 is orange and the fitter would exceed the 10-hour limit")!, ct);
 
         // Act 5: the presenter kills fleet dispatch at its gate.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);
@@ -263,7 +275,7 @@ public class PanelTests
         Assert.Equal(StageScript().Count(i => i.IsCaption), run.Count(e => e.Subject == Subjects.SimCaption));
         Assert.Equal(Golden.Value.Select(e => e.Id).Except(PeoplesSteps).Order(StringComparer.Ordinal), others);
         Assert.Equal(
-            [$"inbox-{Recommendation}", .. panelIds],
+            [$"inbox-{Recommendation}", $"inbox-{Repair}", .. panelIds],
             run.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl).Select(e => e.Id));
         Assert.All(run.Where(e => extraSources.Contains(e.Source) && e.Subject != Subjects.SimControl),
             e => Assert.Equal(Golden.Value.Single(g => ScenarioHandover.KeyOf(g) == ScenarioHandover.KeyOf(e)).SimTimeMs, e.SimTimeMs));

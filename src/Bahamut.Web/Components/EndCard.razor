@@ -1,0 +1,27 @@
+@* The show's key sentences over the map (increment 18e), from an end card caption; the clock runs on behind them. A click
+   hides it for this viewer until the next run's end card. Its own component: a click handler in the control room that
+   captured the caption made Blazor re-create the header's components on every render. *@
+
+@if (Caption is { EndCard: { } lines } && hiddenAt != Caption.SimTimeMs)
+{
+    <div class="end-card" @onclick="Hide" title="Click to show the map">
+        <h2>What the demo showed</h2>
+        <ol>
+            @foreach (var line in lines)
+            {
+                <li>@line</li>
+            }
+        </ol>
+    </div>
+}
+
+@code {
+    // The end card this viewer clicked away (its caption's time), so a new run's end card shows again.
+    private long? hiddenAt;
+
+    /// <summary>The map's current caption; only one with end card lines shows anything.</summary>
+    [Parameter]
+    public MapCaption? Caption { get; set; }
+
+    private void Hide() => hiddenAt = Caption?.SimTimeMs;
+}

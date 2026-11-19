@@ -36,6 +36,9 @@ public static class ScenarioCompiler
     /// <summary>Prefix of caption ids (<c>caption-0001</c>); captions have their own sequence, so the <c>sim-</c> ids do not shift.</summary>
     public const string CaptionIdPrefix = "caption-";
 
+    /// <summary>The caption line that goes with an end card (increment 18e).</summary>
+    public const string EndCardText = "End of the show";
+
     /// <summary>The compiled scenario with the simulated clock's ticks (<see cref="ClockTicks"/>): what the kernel and the live simulator play.</summary>
     /// <param name="captions">Include the act captions (the live simulator does; the kernel and the golden logs do not).</param>
     public static IReadOnlyList<ScheduledItem> Schedule(ScenarioDefinition scenario, long? afterEnd = null, bool captions = false) =>
@@ -69,6 +72,22 @@ public static class ScenarioCompiler
             var step = scenario.Steps[i];
             var at = SimClock.Parse(step.At);
             var where = $"step {i + 1} ({step.At})";
+
+            if (step.EndCard is { } endCard)
+            {
+                if (step.Pause || step.Event is not null || step.Action is not null || step.Decision is not null || step.Caption is not null ||
+                    endCard.Count == 0 || endCard.Any(string.IsNullOrWhiteSpace))
+                {
+                    throw new InvalidOperationException($"{where}: an end card step has only 'at' and a non-empty list 'endCard'.");
+                }
+
+                if (captions)
+                {
+                    lines.Add((at, order++, _ => Caption(at, EndCardText, [.. endCard])));
+                }
+
+                continue;
+            }
 
             if (step.Caption is { } caption)
             {
@@ -145,8 +164,8 @@ public static class ScenarioCompiler
         return items;
     }
 
-    private static ScheduledItem Caption(long at, string text) =>
-        new(at, BusEvent.Create(CaptionIdPrefix, Subjects.SimCaption, at, Source, new SimCaption(text)), null);
+    private static ScheduledItem Caption(long at, string text, IReadOnlyList<string>? endCard = null) =>
+        new(at, BusEvent.Create(CaptionIdPrefix, Subjects.SimCaption, at, Source, new SimCaption(text, endCard)), null);
 
     private static IReadOnlyList<CrewMember>? Members(CrewDefinition crew)
     {

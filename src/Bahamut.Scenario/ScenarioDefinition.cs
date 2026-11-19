@@ -56,8 +56,8 @@ public sealed class MemberDefinition
 }
 
 /// <summary>
-/// One line of the script. Exactly one of <see cref="Event"/>, <see cref="Action"/>, <see cref="Decision"/>, <see cref="Pause"/>
-/// or <see cref="Caption"/> is set. The other fields are the event's parameters.
+/// One line of the script. Exactly one of <see cref="Event"/>, <see cref="Action"/>, <see cref="Decision"/>, <see cref="Pause"/>,
+/// <see cref="Caption"/> or <see cref="EndCard"/> is set. The other fields are the event's parameters.
 /// </summary>
 public sealed class ScenarioStep
 {
@@ -74,6 +74,12 @@ public sealed class ScenarioStep
     /// Only the live simulator publishes it; the kernel and the golden logs never see it.
     /// </summary>
     public string? Caption { get; set; }
+
+    /// <summary>
+    /// An end card step (increment 18e): the show's key sentences, one per line, over the map from here on while the clock
+    /// runs on behind them. Published like a caption, by the live simulator only.
+    /// </summary>
+    public List<string>? EndCard { get; set; }
 
     public string? Zone { get; set; }
     public string? Near { get; set; }

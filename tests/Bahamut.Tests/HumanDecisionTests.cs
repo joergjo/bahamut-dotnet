@@ -18,7 +18,7 @@ public class HumanDecisionTests
     private static ScenarioDefinition MainWithDecision(string? decision)
     {
         var scenario = BuiltInScenarios.SeismicAfterBlast();
-        var step = scenario.Steps.Single(s => s.Decision is not null);
+        var step = scenario.Steps.Single(s => s.Recommendation == MainRecommendation);
         if (decision is null)
         {
             scenario.Steps.Remove(step);
@@ -41,7 +41,7 @@ public class HumanDecisionTests
     {
         var log = await RunKernel(BuiltInScenarios.SeismicAfterBlast());
 
-        var decision = log.Single(e => e.Subject == Subjects.HumanDecision);
+        var decision = log.First(e => e.Subject == Subjects.HumanDecision);
         Assert.Equal(new HumanDecision(MainRecommendation, DecisionOutcome.Approved, "safety-officer", "Withdraw crew-a as recommended"), decision.Read<HumanDecision>());
 
         var withdrawal = log.Single(e => e.Source == CrewSimulator.ComponentName);
@@ -59,7 +59,13 @@ public class HumanDecisionTests
 
         var recommendation = log.Single(e => e.Subject == Subjects.RiskRecommendation).Read<RiskRecommendation>();
         Assert.Equal(MainRecommendation, recommendation.Id);
-        Assert.Equal(recommendation.Id, log.Single(e => e.Subject == Subjects.HumanDecision).Read<HumanDecision>().RecommendationId);
+
+        // Both scripted decisions name what the kernel proposes: the withdrawal, then the repair brought forward (increment 18e).
+        var repair = log.Last(e => e.Subject == Subjects.MaintenanceWindowProposed).Read<MaintenanceWindow>();
+        Assert.Equal(
+            [(recommendation.Id, DecisionOutcome.Approved), (repair.Id, DecisionOutcome.Rejected)],
+            log.Where(e => e.Subject == Subjects.HumanDecision).Select(e => e.Read<HumanDecision>()).Select(d => (d.RecommendationId, d.Outcome)));
+        Assert.True(repair.BroughtForward);
     }
 
     [Theory]
@@ -74,7 +80,7 @@ public class HumanDecisionTests
         if (decision is not null)
         {
             // The rejection is part of the audit trail.
-            Assert.Equal(DecisionOutcome.Rejected, log.Single(e => e.Subject == Subjects.HumanDecision).Read<HumanDecision>().Outcome);
+            Assert.Equal(DecisionOutcome.Rejected, log.First(e => e.Subject == Subjects.HumanDecision).Read<HumanDecision>().Outcome);
         }
     }
 

@@ -35,6 +35,7 @@
     <div class="room-grid">
         <section class="room-map">
             <MineMapView Map="map" Class="fill" Focus="focus" />
+            <EndCard Caption="map.Caption" />
             <p class="map-legend">
                 <span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red ·
                 <span class="swatch hatched"></span>locked ·
@@ -46,8 +47,8 @@
 
         <aside class="room-side">
             <section class="needs-person @(AwaitedItem is not null ? "awaited" : "")">
-                <h2>Needs a person <span class="count">@inbox.Open.Count</span></h2>
-                @if (inbox.Open.Count == 0)
+                <h2>Needs a person <span class="count">@OpenItems.Count</span></h2>
+                @if (OpenItems.Count == 0)
                 {
                     <p class="muted">Nothing waits for a person.</p>
                 }
@@ -57,9 +58,24 @@
                         @foreach (var item in OpenItems)
                         {
                             <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" OnError="ShowError"
+                                           ScriptedOutcome="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedOutcome : null)"
+                                           ScriptedComment="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedComment : null)"
                                            Selected="@(item.EventId == selected)" InChain="@chain.Contains(item.EventId)" OnSelect="Select" />
                         }
                     </div>
+                }
+                @if (LaterItems.Count > 0)
+                {
+                    @* Proposals that can wait (increment 18e): one quiet line each; still a person's decision, later. *@
+                    <ul class="later-items">
+                        @foreach (var item in LaterItems)
+                        {
+                            <li @key="item.Id" class="later-item @(item.EventId == selected ? "selected" : "")" @onclick="() => Select(item.EventId)" title="Show the evidence chain">
+                                <span class="later-tag">later</span> @item.Title, @(item.StartsAtSimTimeMs is { } start ? SimClock.Format(start) : "")
+                                <span class="muted">· @item.By</span>
+                            </li>
+                        }
+                    </ul>
                 }
             </section>
 
@@ -128,6 +144,8 @@
     private string? AwaitedItem => NeedsAPerson.AwaitedItem(inbox);
 
     private IReadOnlyList<InboxItem> OpenItems => NeedsAPerson.Items(inbox);
+
+    private IReadOnlyList<InboxItem> LaterItems => NeedsAPerson.Later(inbox);
 
     private string StateClass => panel.State?.ToString().ToLowerInvariant() ?? "unknown";
 

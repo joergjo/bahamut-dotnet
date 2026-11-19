@@ -27,7 +27,8 @@ public class ActivityStreamTests
             [
                 "exclusion-zone-0004",  // T+42:00 halt on section-4 lifted (X5)
                 "exclusion-zone-0003",  // T+30:00 section-3 released
-                "sim-0009",             // T+20:30 kill switch for fleet-dispatch
+                "sim-0010",             // T+20:30 kill switch for fleet-dispatch
+                "sim-0009",             // T+16:00 the safety officer rejects the repair
                 "shift-planning-0001", "maintenance-0002",
                 "sim-0008",             // T+15:00 the safety officer's approval
                 "safety-envelope-0002", "fleet-dispatch-0002", "safety-envelope-0001", "fleet-dispatch-0001",
@@ -76,7 +77,7 @@ public class ActivityStreamTests
     {
         var entries = GoldenFeed("seismic-after-blast");
 
-        Assert.Equal(["exclusion-zone-0004", "exclusion-zone-0003", "sim-0009"], ActivityStream.Of(entries, limit: 3).Select(e => e.Id));
+        Assert.Equal(["exclusion-zone-0004", "exclusion-zone-0003", "sim-0010"], ActivityStream.Of(entries, limit: 3).Select(e => e.Id));
         Assert.Throws<ArgumentOutOfRangeException>(() => ActivityStream.Of(entries, limit: 0));
     }
 
@@ -107,10 +108,12 @@ public class ActivityStreamTests
     [Fact]
     public void Needs_a_person_lists_the_awaited_item_first_then_newest_first()
     {
-        // Act 2 pause: the withdrawal (T+12:00) above the earlier maintenance window (T+11:30); no gate yet.
+        // Act 2 pause: only the withdrawal (T+12:00); the maintenance window at the shift change (T+08:00) can wait, so it is
+        // a quiet line under "later" (increment 18e). No gate yet.
         var paused = GoldenInbox(e => e.Id == "sim-0008");
         Assert.Null(NeedsAPerson.AwaitedItem(paused));
-        Assert.Equal(["rec-section-4-orange-sim-0007", "maint-fan-4b-sim-0006"], NeedsAPerson.Items(paused).Select(i => i.Id));
+        Assert.Equal(["rec-section-4-orange-sim-0007"], NeedsAPerson.Items(paused).Select(i => i.Id));
+        Assert.Equal(["maint-fan-4b-sim-0006"], NeedsAPerson.Later(paused).Select(i => i.Id));
 
         // A gate on the older item puts it first.
         var gate = BusEvent.Create("sim-status-9", Subjects.SimStatus, SimClock.Parse("T+15:00"), "simulator",
@@ -119,10 +122,10 @@ public class ActivityStreamTests
         Assert.Equal("maint-fan-4b-sim-0006", NeedsAPerson.AwaitedItem(waiting));
         Assert.Equal(["maint-fan-4b-sim-0006", "rec-section-4-orange-sim-0007"], NeedsAPerson.Items(waiting).Select(i => i.Id));
 
-        // The end: the dispatch item for truck-a (T+20:30) first, then the roster and the window (T+15:00).
+        // The end: the dispatch item for truck-a (T+20:30) first, then the roster (T+15:00); the repair was rejected.
         var end = GoldenInbox(_ => false);
         Assert.Null(NeedsAPerson.AwaitedItem(end));
-        Assert.Equal(InboxItemKind.DispatchTruck, NeedsAPerson.Items(end)[0].Kind);
-        Assert.Equal(3, NeedsAPerson.Items(end).Count);
+        Assert.Equal([InboxItemKind.DispatchTruck, InboxItemKind.ShiftRoster], NeedsAPerson.Items(end).Select(i => i.Kind));
+        Assert.Empty(NeedsAPerson.Later(end));
     }
 }

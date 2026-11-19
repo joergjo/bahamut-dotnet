@@ -27,7 +27,9 @@ public sealed record MaintenanceState(
 /// on every vibration, risk and crew event.</item>
 /// </list>
 /// Windows are proposals for a person (<see cref="DecisionType.HumanDecision"/>): maintenance in an
-/// orange zone needs clearance for re-entry. Demo values, deterministic, simulated time only.
+/// orange zone needs clearance for re-entry. Each window names the qualification the work needs
+/// (<see cref="QualificationFor"/>, increment 18e), so the inbox can put Shift Planning's fatigue flags on
+/// those people next to it. Demo values, deterministic, simulated time only.
 /// </summary>
 public sealed class MaintenanceAgent : IAgent<MaintenanceState>
 {
@@ -41,7 +43,14 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
 
     public string Name => AgentName;
 
-    public string Version => "0.1.0";
+    public string Version => "0.2.0";
+
+    /// <summary>Who must do the work on <paramref name="equipment"/>: ventilation fans need a fitter (the demo's only kind of equipment).</summary>
+    public static string QualificationFor(string equipment)
+    {
+        ArgumentNullException.ThrowIfNull(equipment);
+        return "fitter";
+    }
 
     public IReadOnlyList<string> Subscriptions { get; } =
     [
@@ -115,6 +124,7 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
             AgentVersion: Version,
             Equipment: fan,
             Zone: zone,
+            RequiredQualification: QualificationFor(fan),
             StartSimTimeMs: start,
             EndSimTimeMs: start + WindowLength,
             BroughtForward: broughtForward,
@@ -134,9 +144,10 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
             new("fan", fan),
             new("zone", zone),
             new("window", span),
+            new("qualification", window.RequiredQualification),
             new("situation", situation),
         ]);
-        var fallback = $"Maintenance window for {fan} in {zone} from {span}: {situation}. A person approves the window.";
+        var fallback = $"Maintenance window for {fan} in {zone} from {span}, done by a {window.RequiredQualification}: {situation}. A person approves the window.";
         return new AgentOutput(
             Subjects.MaintenanceWindowProposed,
             window,

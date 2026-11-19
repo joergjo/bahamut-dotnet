@@ -61,7 +61,7 @@ public class FeedTests
         Assert.Equal(FeedCategory.Agent, Entry(snapshot, "safety-risk-0003").Category);
         Assert.Equal(FeedCategory.Decision, Entry(snapshot, "sim-0008").Category);       // human.decision
         Assert.Equal(FeedCategory.World, Entry(snapshot, "crew-sim-0001").Category);
-        Assert.Equal(FeedCategory.Control, Entry(snapshot, "sim-0009").Category);        // kill switch
+        Assert.Equal(FeedCategory.Control, Entry(snapshot, "sim-0010").Category);        // kill switch
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class FeedTests
         Assert.Equal(FeedTone.Normal, Entry(snapshot, "safety-envelope-0002").Tone);     // approval
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0008").Tone);                 // approved withdrawal
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "shift-planning-0001").Tone);     // fatigue flagged
-        Assert.Equal(FeedTone.Alert, Entry(snapshot, "sim-0009").Tone);                  // kill switch
+        Assert.Equal(FeedTone.Alert, Entry(snapshot, "sim-0010").Tone);                  // kill switch
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0006").Tone);          // manual dispatch
         Assert.Equal(FeedTone.Normal, Entry(snapshot, "fleet-sim-0001").Tone);
     }
@@ -239,7 +239,9 @@ public class FeedTests
         Task<IEventBus> Connect(CancellationToken _) =>
             ++attempts == 1 ? throw new InvalidOperationException("no bus yet") : Task.FromResult<IEventBus>(new NonDisposingBus(bus));
 
-        using var listener = new FeedListener(feed, map, inbox, panel, Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
+        using var reveal = new RevealPump(new RevealQueue(), feed, map, TimeProvider.System);
+        using var listener = new FeedListener(feed, reveal, inbox, panel, Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
+        await reveal.StartAsync(ct);
         await listener.StartAsync(ct);
 
         await WaitFor(() => feed.Snapshot.BusConnected && bus.SubscriberCount == 1, ct);
@@ -254,6 +256,7 @@ public class FeedTests
         Assert.Equal(1, panel.Snapshot.Run);
 
         await listener.StopAsync(ct);
+        await reveal.StopAsync(ct);
         Assert.False(feed.Snapshot.BusConnected);
     }
 

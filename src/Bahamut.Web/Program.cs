@@ -16,6 +16,9 @@ builder.Services.AddSingleton<Feed>();
 builder.Services.AddSingleton<MineMap>();
 builder.Services.AddSingleton<Inbox>();
 builder.Services.AddSingleton<LiveControl>();
+builder.Services.AddSingleton<RevealQueue>(_ => new RevealQueue());
+builder.Services.AddSingleton<RevealPump>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RevealPump>());
 builder.Services.AddSingleton<BusPublisher>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Func<CancellationToken, Task<IEventBus>>>(

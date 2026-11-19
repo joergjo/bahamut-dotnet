@@ -5,7 +5,7 @@ namespace Bahamut.Scenario;
 /// <summary>
 /// The simulated clock (decision 0013). Inserts a <c>sim.tick</c> into a compiled scenario at every whole
 /// simulated minute after the start that has no scripted step of its own, up to <see cref="AfterEnd"/> past
-/// the last step. The kernel and the live simulator play the same list, so both see the same ticks; at a
+/// the last step (captions do not count, so the live run with captions ends where the kernel's does). The kernel and the live simulator play the same list, so both see the same ticks; at a
 /// pause or a gate the live clock stops, because the ticks after it wait like every later step.
 /// Ticks carry ids of their own (<c>tick-T+00:10:00</c>), so the scripted <c>sim-</c> ids do not shift.
 /// </summary>
@@ -29,7 +29,7 @@ public static class ClockTicks
         }
 
         var start = items[0].SimTimeMs;
-        var end = items[^1].SimTimeMs + (afterEnd ?? AfterEnd);
+        var end = items.LastOrDefault(i => !i.IsCaption, items[^1]).SimTimeMs + (afterEnd ?? AfterEnd); // a caption or end card after the script ends nothing
         var scripted = items.Where(i => !i.IsCaption).Select(i => i.SimTimeMs).ToHashSet(); // a caption moves nobody's clock
         var first = (long)Math.Floor((double)start / Interval) * Interval + Interval;
 

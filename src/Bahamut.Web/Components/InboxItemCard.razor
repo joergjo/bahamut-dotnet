@@ -30,6 +30,15 @@
             }
         </ul>
     }
+    @if (Item.ConflictFlags.Count > 0)
+    {
+        <ul class="flags conflicts">
+            @foreach (var conflict in Item.ConflictFlags)
+            {
+                <li>@conflict</li>
+            }
+        </ul>
+    }
     @if (Item.Rationale is { } rationale)
     {
         <RationaleText Rationale="rationale" />
@@ -77,12 +86,12 @@
     else
     {
         <div class="decide">
-            @if (!Compact)
+            @if (!Compact || Awaited)
             {
                 <input type="text" placeholder="Comment (optional)" aria-label="Comment" value="@comment" @onchange="e => comment = e.Value?.ToString() ?? string.Empty" disabled="@(Item.State != InboxItemState.Open)" />
             }
-            <button class="approve" @onclick="() => DecideAsync(DecisionOutcome.Approved)" disabled="@(Item.State != InboxItemState.Open)">Approve</button>
-            <button class="reject" @onclick="() => DecideAsync(DecisionOutcome.Rejected)" disabled="@(Item.State != InboxItemState.Open)">Reject</button>
+            <button class="approve @(Awaited && ScriptedOutcome == DecisionOutcome.Approved ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Approved)" disabled="@(Item.State != InboxItemState.Open)">Approve</button>
+            <button class="reject @(Awaited && ScriptedOutcome == DecisionOutcome.Rejected ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Rejected)" disabled="@(Item.State != InboxItemState.Open)">Reject</button>
             @if (Item.State == InboxItemState.Sent)
             {
                 <span class="muted">Sent, waiting for the bus...</span>
@@ -95,6 +104,17 @@
     private readonly CancellationTokenSource stopping = new();
     private string comment = string.Empty;
     private int route;
+    private string? offered;
+
+    // Offer the script's comment once per gate; whatever the person types afterwards stays.
+    protected override void OnParametersSet()
+    {
+        if (Awaited && ScriptedComment is { Length: > 0 } scripted && offered != scripted && comment.Length == 0)
+        {
+            comment = scripted;
+            offered = scripted;
+        }
+    }
 
     [Parameter, EditorRequired]
     public InboxItem Item { get; set; } = null!;
@@ -103,7 +123,15 @@
     [Parameter]
     public bool Awaited { get; set; }
 
-    /// <summary>For the control room: no comment field, no evidence links, no item id.</summary>
+    /// <summary>At a gate: what the script would have decided (increment 18e); that button is marked. The person still decides.</summary>
+    [Parameter]
+    public DecisionOutcome? ScriptedOutcome { get; set; }
+
+    /// <summary>At a gate: the script's comment, offered in the comment field (increment 18e).</summary>
+    [Parameter]
+    public string? ScriptedComment { get; set; }
+
+    /// <summary>For the control room: no comment field (except at a gate), no evidence links, no item id.</summary>
     [Parameter]
     public bool Compact { get; set; }
 
