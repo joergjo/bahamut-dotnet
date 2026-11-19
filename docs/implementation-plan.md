@@ -71,7 +71,8 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–18e | Finished | See "Finished increments" | – | – |
-| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18e (done) | 3, 5 |
+| 18f | Plain language | No codes in the control room, one line per activity entry, short "Needs a person" cards, end card only after the presenter confirms | 18e (done) | 1–5 |
+| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18f | 3, 5 |
 | 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
 | 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
@@ -82,10 +83,23 @@ Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e, done
 
 UI for 19–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: E7/X6 and the heartbeat failures (19, 20) need their rules in `Origins.SafetyRuleOf`, people's commands (21) are `Provenance.Person` with their role. In 19 the three rejected routes of act 3 each get a verdict badge on the map; check that the badges of decline > ramp > section-2 and decline > ramp > section-4 > section-3 > section-2 (same longest leg) do not overlap, and offset them if they do. A badge on the decline > ramp leg also covers the callouts below section-1 and section-2 (seen in the methane scenario from T+08:00 to T+11:00, where the approved ramp route's badge is still fresh); place badges so they avoid callout slots too, and extend the 18c layout test to callouts. In 19 trucks move on the map (18d): a truck halted by X6 stops at its last node passed, like any stop.
 
+### 18f · Plain language
+
+Goal: the control room speaks to management (`docs/storyboard.md`, "On-screen language", decided with the user 2026-11-19): no codes, short texts, and the end card only when the presenter says the show is over.
+
+- **Rule texts:** a catalogue in `Bahamut.Presentation` (e.g. `RuleText.Of(rule, context)`) with the plain text for every rule `Origins.SafetyRuleOf` can return (E1–E6, X rules; E7 and X6 join in 19). Rule ids stay in `/log` and as a tooltip. A test fails if a rule has no text.
+- **Short event texts:** a second text per event for the control room (e.g. `EventText.Short`), next to today's `Describe`, which stays for the log and the kernel table. No ids, no scores, levels as words. Map labels and callouts use the same texts (verdict badges: "✗ next to orange zone").
+- **Activity column:** one line per entry; a fleet proposal and its envelope verdict merge into one entry (verdict arrives after the proposal; the reveal queue of 18e shows the proposal first, then completes the line). Rationale and "builds on" only for the selected entry.
+- **"Needs a person":** title as the action, one "why" line, at most one flag, buttons; rationale behind "Why?"; no effects list, ids or evidence links (those stay in `/inbox`). Gate: highlight plus a "now" tag; the script's comment as one editable line instead of a text field.
+- **End card on confirmation:** the `endCard:` step provides the lines and enables a "Show summary" button in the header (shortcut F); the card shows only after it is pressed. No simulator gate, so the clock runs on and a truck dispatched by hand keeps driving. Decide in the increment whether pressing it is a bus message (all viewers and `stage-run.mjs` see it) or local to the page; the stage run must be able to press it.
+- **Ripple:** `scripts/stage-run.mjs` (selectors and texts it waits for; presses Show summary), fallback video, `docs/rehearsal-checklist.md` (end of the show), README (control room, scenario captions), decision 0006 (implementation notes). Golden logs unchanged, unless the end card needs a scenario change.
+- **Tests:** rule catalogue complete; short texts for every subject in both golden logs contain no rule id, event id or score (a regex check); merged proposal and verdict entries; the end card is hidden until confirmed.
+
 ### 19 · People geofence (E7, X6)
 
 Goal: the capstone's Exclusion Zone Agent "geofences autonomous equipment around people and blasting". Today no rule reads crew positions, and in act 3 the envelope approves `truck-a` through section-1, where crew-b works.
 
+- **Plain language (18f):** E7 and X6 get their control room texts in the rule catalogue ("enters a zone with people", "people and an autonomous truck in the same zone").
 - **E7 (envelope):** reject an autonomous route that enters a zone with people (`crew.position`, latest per crew; headcount above zero). Manned trucks are not affected. Stop commands still pass (they enter no zone).
 - **X6 (exclusion zone controller, runtime):** when people and an autonomous truck are in the same zone, halt autonomous vehicles there; lift the halt when the zone has no people any more (as X5). `crew.position` is already one of its world subjects.
 - **Dispatch:** treat a zone with people like a closed zone when re-planning (it already avoids them as a destination), and re-plan when a crew enters a zone on a truck's remaining route.
@@ -191,6 +205,7 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 18c Agent provenance and map callouts
 - [x] 18d Living map
 - [x] 18e Storyline
+- [ ] 18f Plain language
 - [ ] 19 People geofence
 - [ ] 20 Fail-safe on stale or missing safety inputs
 - [ ] 21 People start stop-work, evacuation and kill switches
