@@ -363,7 +363,7 @@ public sealed record TruckView(
     long? DepartedSimTimeMs = null)
 {
     /// <summary>Stopped by the safety layer or waiting for a person: not working where it is drawn.</summary>
-    public bool IsStopped => Status is TruckStatus.Halted or TruckStatus.ManualDispatch;
+    public bool IsStopped => Status is TruckStatus.Halted or TruckStatus.ManualDispatch or TruckStatus.FailSafe;
 
     /// <summary>The next node on its route, if it is driving.</summary>
     public string? NextNode => Status == TruckStatus.EnRoute && Route.ToList().IndexOf(Node) is var i and >= 0 && i + 1 < Route.Count ? Route[i + 1] : null;

@@ -4,7 +4,7 @@ using Bahamut.Scenario;
 using Bahamut.Simulator;
 
 // Usage: dotnet run --project src/Bahamut.Simulator -- [scenario.yaml] [--fast] [--no-pause] [--live-inbox] [--live-panel]
-//   --fast        publish everything without waiting (outruns the agents; not for live runs)
+//   --fast        publish everything without waiting (outruns the agents; not for live runs; no heartbeat fail-safe)
 //   --no-pause    ignore presenter pauses
 //   --live-inbox  the safety officer decides in the web inbox: scripted decision steps are not published
 //                 but become gates the simulator waits at (Enter skips a gate; decision 0008)
@@ -43,7 +43,8 @@ await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-simulato
 
 // The world (fleet, crews) sees the script in-process (no race with the bus
 // subscription) and approved commands, halts, recommendations, decisions and kill switches from the bus.
-static IReadOnlyList<IEventComponent> CreateWorld() => [new FleetSimulator(), new CrewSimulator()];
+// --fast publishes ticks faster than the safety layer can answer, so it turns the heartbeat fail-safe off (increment 20).
+IReadOnlyList<IEventComponent> CreateWorld() => [new FleetSimulator(watchSafetyLayer: !fast), new CrewSimulator()];
 
 // Enter at the console continues at pauses (and skips gates); without an interactive console (input
 // redirected, e.g. started by a script) nobody presses it.

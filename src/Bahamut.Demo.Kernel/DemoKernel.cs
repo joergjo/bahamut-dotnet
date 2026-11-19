@@ -14,7 +14,9 @@ namespace Bahamut.Demo.Kernel;
 /// </list>
 /// The result is the full event log in processing order: the basis of the golden-log test. Clock ticks
 /// (<c>sim.tick</c>, <see cref="ClockTicks"/>) are processed like any scenario event but not logged: they
-/// carry nothing but the time, and what they cause (a truck arriving, a lock released) is logged.
+/// carry nothing but the time, and what they cause (a truck arriving, a lock released) is logged. The same goes for the
+/// heartbeats they trigger (increment 20): their absence is what matters, and what it causes (a fail-safe stop, an E4
+/// rejection) is logged.
 /// </summary>
 public sealed class DemoKernel
 {
@@ -60,7 +62,7 @@ public sealed class DemoKernel
                         $"Scenario event {item.Event!.Id} triggered more than {MaxEventsPerScenarioEvent} events; components are feeding each other in a loop.");
                 }
 
-                if (evt.Subject != Subjects.SimTick)
+                if (evt.Subject != Subjects.SimTick && !Subjects.IsHeartbeat(evt.Subject))
                 {
                     log.Add(evt);
                 }

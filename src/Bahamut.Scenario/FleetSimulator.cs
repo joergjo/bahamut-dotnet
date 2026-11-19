@@ -19,8 +19,15 @@ namespace Bahamut.Scenario;
 /// (<c>fleet.recommendation</c>) does the same for its truck. A truck in manual dispatch belongs to people:
 /// it ignores commands proposed by the dispatcher from then on, even after a resume or after a person
 /// dispatched it (<see cref="FleetCommand.Controller"/>). Manned trucks carry on.</para>
+/// <para>Fail-safe (increment 20): the safety layer publishes a heartbeat on every clock tick. When a tick arrives after
+/// <see cref="Heartbeat.MissedLimit"/> ticks without one, every autonomous truck that is idle or en route stops where it is with
+/// status <see cref="TruckStatus.FailSafe"/> and ignores commands. The next heartbeat makes those trucks idle again (or puts them
+/// back in manual dispatch); they move only when dispatch or a person sends them. This is the haulage system's own
+/// behaviour, like the fallback to manual: the safety layer cannot stop trucks when it is gone.</para>
 /// </summary>
-public sealed class FleetSimulator : IEventComponent
+/// <param name="watchSafetyLayer">False turns the fail-safe off, for <c>--fast</c> runs that publish ticks faster than any
+/// heartbeat can answer.</param>
+public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventComponent
 {
     public const string ComponentName = "fleet-sim";
 
@@ -29,8 +36,12 @@ public sealed class FleetSimulator : IEventComponent
 
     private ImmutableSortedDictionary<string, Truck> trucks = ImmutableSortedDictionary.Create<string, Truck>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, string> recommendations = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+    private static readonly string SafetyHeartbeat = Subjects.Heartbeat(Heartbeat.SafetyLayer);
+
     private long now = long.MinValue;
     private int sequence;
+    private int ticksWithoutHeartbeat;
+    private bool failSafe;
 
     public string Name => ComponentName;
 
@@ -77,6 +88,19 @@ public sealed class FleetSimulator : IEventComponent
                 {
                     recommendations = recommendations.Remove(decision.RecommendationId);
                     HandOver(truckId, changed);
+                }
+
+                break;
+
+            case Subjects.SimTick when watchSafetyLayer && ++ticksWithoutHeartbeat > Heartbeat.MissedLimit && !failSafe:
+                FailSafe(changed);
+                break;
+
+            case var subject when subject == SafetyHeartbeat:
+                ticksWithoutHeartbeat = 0;
+                if (failSafe)
+                {
+                    Recover(changed);
                 }
 
                 break;
@@ -136,7 +160,7 @@ public sealed class FleetSimulator : IEventComponent
     private void Execute(FleetCommand command, List<FleetState> changed)
     {
         if (!trucks.TryGetValue(command.TruckId, out var truck) ||
-            truck.State.Status == TruckStatus.Halted ||
+            truck.State.Status is TruckStatus.Halted or TruckStatus.FailSafe ||
             (truck.Manual && command.ProposedBy == Dispatcher) ||
             command.Route.Count == 0 ||
             command.Route[0] != truck.State.Node ||
@@ -187,6 +211,36 @@ public sealed class FleetSimulator : IEventComponent
         }
     }
 
+    /// <summary>The safety layer is silent: autonomous trucks that are idle or en route stop where they are.</summary>
+    private void FailSafe(List<FleetState> changed)
+    {
+        failSafe = true;
+        foreach (var (id, truck) in trucks)
+        {
+            if (truck.State is { Type: TruckType.Autonomous, Status: TruckStatus.Idle or TruckStatus.EnRoute } state)
+            {
+                var next = state with { Status = TruckStatus.FailSafe, Route = [] };
+                trucks = trucks.SetItem(id, truck with { State = next });
+                changed.Add(next);
+            }
+        }
+    }
+
+    /// <summary>The safety layer is back: trucks the fail-safe stopped wait to be sent again.</summary>
+    private void Recover(List<FleetState> changed)
+    {
+        failSafe = false;
+        foreach (var (id, truck) in trucks)
+        {
+            if (truck.State is { Status: TruckStatus.FailSafe } state)
+            {
+                var next = state with { Status = truck.Manual ? TruckStatus.ManualDispatch : TruckStatus.Idle };
+                trucks = trucks.SetItem(id, truck with { State = next });
+                changed.Add(next);
+            }
+        }
+    }
+
     /// <summary>The dispatcher is gone: autonomous trucks stop where they are and wait for a person.</summary>
     private void FallBackToManual(List<FleetState> changed)
     {
@@ -210,7 +264,7 @@ public sealed class FleetSimulator : IEventComponent
             trucks = trucks.SetItem(truckId, truck with { State = next, Manual = true });
             changed.Add(next);
         }
-        else if (truck.State.Status == TruckStatus.Halted)
+        else if (truck.State.Status is TruckStatus.Halted or TruckStatus.FailSafe)
         {
             trucks = trucks.SetItem(truckId, truck with { Manual = true });
         }
