@@ -35,19 +35,7 @@
     <div class="room-grid">
         <section class="room-map">
             <MineMapView Map="map" Class="fill" Focus="focus" />
-            @if (map.Caption is { EndCard: { } endCard } card && hiddenEndCard != card.SimTimeMs)
-            {
-                @* The show's key sentences over the map (increment 18e); the clock runs on behind them. A click hides it for this viewer. *@
-                <div class="end-card" @onclick="() => hiddenEndCard = card.SimTimeMs" title="Click to show the map">
-                    <h2>What the demo showed</h2>
-                    <ol>
-                        @foreach (var line in endCard)
-                        {
-                            <li>@line</li>
-                        }
-                    </ol>
-                </div>
-            }
+            <EndCard Caption="map.Caption" />
             <p class="map-legend">
                 <span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red ·
                 <span class="swatch hatched"></span>locked ·
@@ -158,9 +146,6 @@
     private IReadOnlyList<InboxItem> OpenItems => NeedsAPerson.Items(inbox);
 
     private IReadOnlyList<InboxItem> LaterItems => NeedsAPerson.Later(inbox);
-
-    // The end card this viewer clicked away (its caption's time), so a new run's end card shows again.
-    private long? hiddenEndCard;
 
     private string StateClass => panel.State?.ToString().ToLowerInvariant() ?? "unknown";
 

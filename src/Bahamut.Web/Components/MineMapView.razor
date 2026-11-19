@@ -226,8 +226,8 @@
         </g>
     }
 
-    @* The act caption: what is happening, from the script *@
-    @if (map.Caption is { } caption)
+    @* The act caption: what is happening, from the script. An end card's caption is not drawn: the card says it (18e). *@
+    @if (map.Caption is { EndCard: null } caption)
     {
         <g @key="@($"caption-{caption.SimTimeMs}-{caption.Text}")" class="map-caption">
             <text x="16" y="@F(MapLayout.Height - 16)">@caption.Text</text>
