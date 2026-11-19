@@ -93,6 +93,7 @@ Decided with the user, 2026-11-19 (increment 18g): the kill switch needs a reaso
 ### End card
 
 - The five key sentences, one line each, over the map, **only after the presenter confirms the end** (decided with the user, 2026-11-19; increment 18f). The `endCard:` step at T+23:00 only provides the lines and makes a "Show summary" button appear in the header (shortcut F); the presenter presses it when the talk track is done, so act 5 can take as long as it needs. A click on the card hides it. The simulated clock runs on behind it (decision 0013), so a truck dispatched by hand keeps driving; the lock and halt lifted later are not part of the story.
+- The KPI strip over the map's top right (increment 22, decision 0016) is not part of an act; it answers the business-case question afterwards: exposure with agents against the radio baseline, as demo values.
 
 ## Rules for every change
 
