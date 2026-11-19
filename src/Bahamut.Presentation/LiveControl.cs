@@ -126,6 +126,18 @@ public sealed class LiveControl
     public BusEvent KillSwitch(string agent, bool off) =>
         Create(Subjects.KillSwitch(agent), new ControlCommand(off ? ControlCommand.Kill : ControlCommand.Resume, agent));
 
+    /// <summary>
+    /// A person's command from the control room (increment 21): stop-work, resume-work and evacuate on a zone as the safety
+    /// officer, autonomy and all agents off or on as the controller. Stamped with the simulator's latest time, like every
+    /// panel event; the safety layer and the simulated world execute it.
+    /// </summary>
+    public BusEvent PersonCommand(string kind, string? zone = null)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        var role = HumanCommand.ZoneKinds.Contains(kind) ? Inbox.Role : FleetCommand.Controller;
+        return Create(Subjects.HumanCommand, new HumanCommand(kind, role, zone));
+    }
+
     private BusEvent Create(string subject, object payload)
     {
         lock (gate)

@@ -23,6 +23,7 @@
     </div>
     <PresenterControls Panel="panel" Busy="busy" OnSend="SendAsync" ChapterHeld="chapterHeld" OnReveal="RevealChapter"
                        SummaryReady="SummaryReady" SummaryShown="SummaryShown" OnToggleSummary="ToggleSummary" />
+    <SiteSwitches AutonomyOff="feed.AutonomyOff" AgentsOff="feed.AgentsOff" CanSend="panel.CanReset" Busy="busy" OnSend="SendAsync" />
     <span class="bus-dot @(feed.BusConnected ? "up" : "down")" title="@(feed.BusConnected ? "Bus connected" : "Bus not connected")"></span>
 </SectionContent>
 
@@ -36,7 +37,11 @@
 
     <div class="room-grid">
         <section class="room-map">
-            <MineMapView Map="map" Class="fill" Focus="focus" />
+            <MineMapView Map="map" Class="fill" Focus="focus" OnZoneClick="SelectZone" SelectedZone="@selectedZone" />
+            @if (SelectedZoneView is not null)
+            {
+                <ZoneActions Zone="SelectedZoneView" People="PeopleInSelectedZone" CanSend="panel.CanReset" Busy="busy" OnSend="SendAsync" OnClose="CloseZone" />
+            }
             <EndCard Caption="map.Caption" Visible="SummaryShown" OnHide="ToggleSummary" />
             <p class="map-legend">
                 <span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red ·
@@ -145,6 +150,17 @@
         line.Rule is { } rule
             ? $"{line.Text}\nRule {rule}: {RuleText.Of(rule.Split(' ')[0]) ?? rule}. Click for the evidence chain."
             : $"{line.Text}\nClick for the evidence chain";
+
+    // The zone clicked on the map for a person's commands (increment 21); clicking it again closes them.
+    private string? selectedZone;
+
+    private ZoneView? SelectedZoneView => selectedZone is null ? null : map.Zones.FirstOrDefault(z => z.Zone == selectedZone);
+
+    private int PeopleInSelectedZone => map.Crews.Where(c => c.Zone == selectedZone).Sum(c => c.Headcount);
+
+    private void SelectZone(string zone) => selectedZone = selectedZone == zone ? null : zone;
+
+    private void CloseZone() => selectedZone = null;
 
     // The end card (increment 18f): the script provides it, the presenter shows it; local to this page.
     private readonly SummaryToggle summary = new();

@@ -340,6 +340,12 @@ public static class MapLayout
 /// </remarks>
 public sealed record ZoneView(string Zone, TarpLevel Level, long? LevelSinceSimTimeMs, bool Locked, string? LockReason, long? LockedUntilSimTimeMs, bool Halted)
 {
+    /// <summary>
+    /// The role of the person who stopped work here (increment 21), until a person resumes it; null otherwise. From the person's
+    /// command, because the lock it causes may be hidden behind another lock of the same zone.
+    /// </summary>
+    public string? StoppedBy { get; init; }
+
     /// <summary>"orange since T+00:12:00", or just "green" for a zone never reported.</summary>
     public string LevelText => LevelSinceSimTimeMs is { } since
         ? $"{Level.ToString().ToLowerInvariant()} since {SimClock.Format(since)}"
@@ -523,6 +529,9 @@ public sealed class MineMap
 
             case Subjects.FleetHalt:
                 return UpdateZone(evt.Read<FleetHalt>().Zone, z => z with { Halted = true });
+
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.StopWork or HumanCommand.ResumeWork, Zone: { } zone } person:
+                return UpdateZone(zone, z => z with { StoppedBy = person.Kind == HumanCommand.StopWork ? person.Role : null });
 
             case Subjects.FleetHaltLifted:
                 return UpdateZone(evt.Read<FleetHaltLifted>().Zone, z => z with { Halted = false });

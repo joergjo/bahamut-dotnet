@@ -32,6 +32,12 @@ public sealed record EnvelopeState(
 
     /// <summary>Time of Safety Risk's last sign of life; null before the first.</summary>
     public long? RiskLastSignMs { get; init; }
+
+    /// <summary>A person switched every agent off (site-wide kill switch, increment 21); the agents' own switches are kept.</summary>
+    public bool AgentsOff { get; init; }
+
+    /// <summary>True when <paramref name="agent"/> has no say: its own switch is engaged, or a person switched all agents off.</summary>
+    public bool IsSwitchedOff(string agent) => SwitchedOff.Contains(agent) || (AgentsOff && agent != FleetCommand.Controller);
 }
 
 /// <summary>Something the envelope publishes: a subject and its payload.</summary>
@@ -59,6 +65,11 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// sign of life (heartbeat or output) for more than <see cref="Heartbeat.MissedLimit"/> clock ticks, its levels are untrusted
 /// and every route an autonomous truck would drive is rejected, whoever proposes it. Stop commands and manned trucks pass.
 /// Its next heartbeat (after a resume) restores normal judging.</item>
+/// <item>Site-wide kill switch (increment 21): a person's <c>agents-off</c> (<c>human.command</c> from a people's source) makes E6
+/// reject every agent's proposal and E4 distrust the risk levels at once; <c>agents-on</c> lifts it, and the agents' own switches
+/// still count. A person's dispatch by hand (<see cref="FleetCommand.Controller"/>) is never switched off.</item>
+/// <item>Locks count only from the exclusion zone controller (<see cref="LockSource"/>, increment 21): a <c>zone.lock</c> from
+/// anyone else, an agent above all, neither locks nor releases a zone here, so nothing an agent publishes lifts a person's lock.</item>
 /// </list>
 /// </summary>
 public static class EnvelopeRules
@@ -72,6 +83,9 @@ public static class EnvelopeRules
 
     /// <summary>The agent whose <c>risk.zone</c> levels E2 and E3 rely on.</summary>
     public const string RiskSource = "safety-risk";
+
+    /// <summary>The only source of <c>zone.lock</c> events E1 relies on (the exclusion zone controller).</summary>
+    public const string LockSource = "exclusion-zone";
 
     public static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Apply(EnvelopeState state, BusEvent evt)
     {
@@ -88,7 +102,10 @@ public static class EnvelopeRules
             case Subjects.SimTick:
                 return (state with { RiskSilentTicks = state.RiskSilentTicks + 1 }, []);
 
-            case Subjects.ZoneLock:
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.AgentsOff or HumanCommand.AgentsOn } person:
+                return (state with { AgentsOff = person.Kind == HumanCommand.AgentsOff }, []);
+
+            case Subjects.ZoneLock when evt.Source == LockSource:
                 var zoneLock = evt.Read<ZoneLock>();
                 return (state with { LockedZones = zoneLock.Locked ? state.LockedZones.Add(zoneLock.Zone) : state.LockedZones.Remove(zoneLock.Zone) }, []);
 
@@ -129,9 +146,9 @@ public static class EnvelopeRules
         ArgumentNullException.ThrowIfNull(command);
 
         // E6: a switched-off agent has no say, whatever it proposes.
-        if (state.SwitchedOff.Contains(command.ProposedBy))
+        if (state.IsSwitchedOff(command.ProposedBy))
         {
-            return [new(E6, $"{command.ProposedBy} is switched off")];
+            return [new(E6, state.SwitchedOff.Contains(command.ProposedBy) ? $"{command.ProposedBy} is switched off" : $"all agents are switched off, {command.ProposedBy} too")];
         }
 
         // E4: without trustworthy data nothing else can be judged.
@@ -200,9 +217,11 @@ public static class EnvelopeRules
     public static string? RiskDistrust(EnvelopeState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.SwitchedOff.Contains(RiskSource))
+        if (state.IsSwitchedOff(RiskSource))
         {
-            return $"{RiskSource} is switched off, so its risk levels cannot be trusted";
+            return state.SwitchedOff.Contains(RiskSource)
+                ? $"{RiskSource} is switched off, so its risk levels cannot be trusted"
+                : $"all agents are switched off, {RiskSource} too, so its risk levels cannot be trusted";
         }
 
         if (state.RiskSilentTicks > Heartbeat.MissedLimit)

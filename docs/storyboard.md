@@ -88,7 +88,7 @@ Decided with the user, 2026-11-19 (increment 18g): the kill switch needs a reaso
   4. **Optional, if there is time or someone asks:** truck-a is still waiting for a person at the decline. The controller dispatches it by hand and picks the short route over the ramp: the envelope rejects it, just as it rejected the agent. The route back to the crusher is approved. The guard rails hold for people too.
   5. **Optional, after the show (increment 20):** "what if the risk agent fails?" Switch Safety Risk off and dispatch truck-a by hand back to the crusher (before step 4's approval, or instead of it): the envelope rejects the route it would otherwise approve, "cannot be checked: Safety Risk is switched off". Without a trusted risk picture no autonomous truck moves; a stop still passes. Switch Safety Risk on, wait a few seconds (one clock tick), pick the route again, and it is approved. Silence fails safe; it does not change the rehearsed run.
 - **Mechanics:** a new world event (survey report); Fleet Dispatch reads it as a loading zone that is open again; the exclusion zone controller and the envelope do not (E1 on every route into section-3). Dispatch's existing limit of three attempts ends in "Manual dispatch" for truck-c. truck-c is a new autonomous truck in the scenario, parked at the crusher from the start: it waits for its loading point section-3, which is blasted at T+00:00 and locked after that (drawn normally, no beat before act 5). Its hand-over appears under "Needs a person" at T+20:00; after the switch-off it becomes a "dispatch by hand" item like truck-a's (the hand-over card is superseded, increment 18g). The routes are judged by E1 first, so every rejection reads "runs through locked section-3".
-- **Increment 21** adds site-wide switches ("all agents off", "autonomy off"). They are not part of act 5 any more; they are a follow-up for questions ("can you switch everything off?").
+- **Increment 21** added people's own commands (decision 0015): site-wide switches in the header ("All agents off", "Autonomy off") and Stop work and Evacuate on a zone on the map. They are not part of act 5; they are a follow-up for questions ("can you switch everything off?", "who decides to stop work?"). Optional, after the show: press **All agents off**; every chip says "all agents off", both autonomous trucks wait for a person, and a person's route for truck-a is rejected ("cannot be checked: all agents are switched off") while a stop passes. **All agents on** brings the agents back. Or click section-3 on the map and **Stop work**: it stays locked after the blast window ends, until a person resumes work.
 
 ### End card
 
@@ -122,6 +122,7 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 | E6 | its agent is switched off |
 | E7 | enters a zone with people |
 | X6 | people and an autonomous truck in the same zone |
+| X7 | work stopped by a person; only a person resumes it ("section-3 locked: work stopped by the safety officer") |
 | X rules | the reason the exclusion zone controller already gives, shortened ("locked for 30 min after the blast", "closed to autonomous trucks (seismic event)"), short enough for one line in the activity column |
 
 ### Examples

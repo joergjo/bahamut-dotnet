@@ -98,12 +98,12 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
                (Feed.AgentNames.Contains(evt.Source) || evt.Source is ExclusionZoneController.ComponentName or SafetyEnvelope.ComponentName);
     }
 
-    /// <summary>Something the audience should see as a step of its own: an output (<see cref="Counts"/>), a sensor reading, a blast or a person's decision.</summary>
+    /// <summary>Something the audience should see as a step of its own: an output (<see cref="Counts"/>), a sensor reading, a blast, a person's decision or command.</summary>
     public static bool IsStep(BusEvent evt)
     {
         ArgumentNullException.ThrowIfNull(evt);
         return Counts(evt) ||
-               evt.Subject is Subjects.BlastFired or Subjects.HumanDecision or Subjects.SensorSeismic or Subjects.SensorVentVibration or Subjects.SensorGas;
+               evt.Subject is Subjects.BlastFired or Subjects.HumanDecision or Subjects.HumanCommand or Subjects.SensorSeismic or Subjects.SensorVentVibration or Subjects.SensorGas;
     }
 
     /// <summary>Queues an event that arrived at <paramref name="nowMs"/>.</summary>

@@ -1,0 +1,59 @@
+@* Kill switches above the single agent (increment 21), in the control room header: Autonomy off (every autonomous truck
+   waits for a person) and All agents off (the site-wide kill switch), each switched back on by a person. Each asks for a
+   confirmation first; the parent publishes the controller's human.command (OnSend). *@
+@inject LiveControl Control
+
+<div class="site-switches">
+    @if (confirming is { } kind)
+    {
+        <span class="confirm-text">@PlainText.Command(new HumanCommand(kind, FleetCommand.Controller))?</span>
+        <button class="danger" disabled="@(!Enabled)" @onclick="ConfirmAsync">Confirm</button>
+        <button @onclick="Cancel">Cancel</button>
+    }
+    else
+    {
+        <button class="@(AutonomyOff ? "resume" : "danger")" disabled="@(!Enabled)"
+                title="@(AutonomyOff ? "Autonomous trucks take their jobs from Fleet Dispatch again" : "Stop every autonomous truck; people dispatch them by hand")"
+                @onclick="() => Ask(AutonomyOff ? HumanCommand.AutonomyOn : HumanCommand.AutonomyOff)">@(AutonomyOff ? "Autonomy on" : "Autonomy off")</button>
+        <button class="@(AgentsOff ? "resume" : "danger")" disabled="@(!Enabled)"
+                title="@(AgentsOff ? "Every agent works again (unless switched off on its own)" : "Switch every agent off: their proposals are rejected and trucks wait for a person")"
+                @onclick="() => Ask(AgentsOff ? HumanCommand.AgentsOn : HumanCommand.AgentsOff)">@(AgentsOff ? "All agents on" : "All agents off")</button>
+    }
+</div>
+
+@code {
+    private string? confirming;
+
+    [Parameter]
+    public bool AutonomyOff { get; set; }
+
+    [Parameter]
+    public bool AgentsOff { get; set; }
+
+    /// <summary>A run is in progress, so a command has a world to act on.</summary>
+    [Parameter]
+    public bool CanSend { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback<BusEvent> OnSend { get; set; }
+
+    private bool Enabled => CanSend && !Busy;
+
+    private void Ask(string kind) => confirming = kind;
+
+    private void Cancel() => confirming = null;
+
+    private async Task ConfirmAsync()
+    {
+        if (confirming is not { } kind || !Enabled)
+        {
+            return;
+        }
+
+        confirming = null;
+        await OnSend.InvokeAsync(Control.PersonCommand(kind));
+    }
+}

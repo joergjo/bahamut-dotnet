@@ -1,7 +1,8 @@
 @* The mine map as SVG (increments 11, 18b, 18c, 18d): zones, roads, routes, crews and trucks from a snapshot; route proposals
    with the envelope's verdicts, agent callouts at their zones, and the selected evidence chain. Trucks drive along the roads
    and crews walk (CSS transitions between positions), world events animate once (keyed by event id), and the act caption
-   sits at the bottom. Used by the control room and /map. *@
+   sits at the bottom. Used by the control room and /map. In the control room a click on a zone selects it for a person's
+   commands (increment 21, OnZoneClick). *@
 @using System.Globalization
 
 <svg class="mine-map @Class" viewBox="0 0 @F(MapLayout.Width) @F(MapLayout.Height)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mine map">
@@ -44,7 +45,8 @@
         var p = MapLayout.PositionOf(zone.Zone);
         var x = p.X - (MapLayout.ZoneWidth / 2);
         var y = p.Y - (MapLayout.ZoneHeight / 2);
-        <g @key="zone.Zone" class="zone tarp-@Kebab(zone.Level) @(zone.Locked ? "locked" : "") @(FocusedZones.Contains(zone.Zone) ? "focused" : "")">
+        <g @key="zone.Zone" class="zone tarp-@Kebab(zone.Level) @(zone.Locked ? "locked" : "") @(FocusedZones.Contains(zone.Zone) ? "focused" : "") @(OnZoneClick.HasDelegate ? "clickable" : "") @(zone.Zone == SelectedZone ? "selected-zone" : "")"
+           @onclick="() => ZoneClicked(zone.Zone)">
             <rect class="zone-base" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" />
             <rect class="zone-box" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" />
             @if (zone.Locked)
@@ -159,7 +161,7 @@
     {
         var centre = MapLayout.PositionOf(group.Key);
         <g @key="@($"callouts-{group.Key}")" class="callout-anchor">
-            <rect class="callout-hit" x="@F(centre.X - (MapLayout.ZoneWidth / 2))" y="@F(centre.Y - (MapLayout.ZoneHeight / 2))" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" />
+            <rect class="callout-hit @(OnZoneClick.HasDelegate ? "clickable" : "")" @onclick="() => ZoneClicked(group.Key)" x="@F(centre.X - (MapLayout.ZoneWidth / 2))" y="@F(centre.Y - (MapLayout.ZoneHeight / 2))" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" />
             @foreach (var callout in group)
             {
                 var (at, height) = CalloutBoxes[callout.Id];
@@ -243,7 +245,17 @@
     [Parameter]
     public IReadOnlySet<string>? Focus { get; set; }
 
+    /// <summary>Raised with a zone's name when it is clicked (increment 21); without a handler zones are not clickable.</summary>
+    [Parameter]
+    public EventCallback<string> OnZoneClick { get; set; }
+
+    /// <summary>The zone selected for a person's commands, outlined on the map.</summary>
+    [Parameter]
+    public string? SelectedZone { get; set; }
+
     private MapSnapshot map => Map;
+
+    private Task ZoneClicked(string zone) => OnZoneClick.HasDelegate ? OnZoneClick.InvokeAsync(zone) : Task.CompletedTask;
 
     private IEnumerable<RouteProposal> Proposals => map.Proposals.Where(p => p.Route.Count > 1);
 

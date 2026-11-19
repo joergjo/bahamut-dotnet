@@ -47,6 +47,8 @@ public static class EventText
                 $"{r.Zone}: {r.Tarp.Id} {Level(r.Tarp.Level)} -> {r.Recommendation} [{Kebab(r.DecisionType)}]",
             Subjects.HumanDecision when evt.Read<HumanDecision>() is var d =>
                 $"{d.Role} {Kebab(d.Outcome).ToUpperInvariant()} {d.RecommendationId}{(d.Comment is null ? "" : $": {d.Comment}")}",
+            Subjects.HumanCommand when evt.Read<HumanCommand>() is var c =>
+                $"{c.Role} {c.Kind.ToUpperInvariant()}{(c.Zone is null ? "" : $" {c.Zone}")}{(c.Comment is null ? "" : $": {c.Comment}")}",
             Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {c.Target}",
             Subjects.SimStatus when evt.Read<SimStatus>() is var s => s.State switch
             {

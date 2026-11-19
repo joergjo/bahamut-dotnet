@@ -111,6 +111,12 @@ public sealed record AgentActivity(
     string? RejectedTruck = null,
     long? LastRejectedSimTimeMs = null)
 {
+    /// <summary>
+    /// Silent because a person switched all agents off (increment 21); <see cref="Killed"/> is then true as well. Its own
+    /// switch cannot switch it back on until all agents are on again.
+    /// </summary>
+    public bool SiteOff { get; init; }
+
     /// <summary>Rejections in a row from which the chip warns that the agent is going wrong (increment 18g).</summary>
     public const int WarnAfterRejections = 3;
 
@@ -137,7 +143,14 @@ public sealed record FeedSnapshot(
     IReadOnlyList<AgentActivity> Agents,
     string? ActiveAgent,
     long? LatestSimTimeMs,
-    bool BusConnected);
+    bool BusConnected)
+{
+    /// <summary>A person switched every agent off (site-wide kill switch, increment 21).</summary>
+    public bool AgentsOff { get; init; }
+
+    /// <summary>A person switched autonomy off: every autonomous truck waits for a person (increment 21).</summary>
+    public bool AutonomyOff { get; init; }
+}
 
 /// <summary>Which entries to show.</summary>
 /// <param name="HideSensorNoise">Hide sensor readings and fleet telemetry.</param>
@@ -196,6 +209,8 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
     private string? activeAgent;
     private long? latest;
     private bool busConnected;
+    private bool agentsOff;
+    private bool autonomyOff;
 
     public int Capacity { get; } = capacity > 0 ? capacity : throw new ArgumentOutOfRangeException(nameof(capacity));
 
@@ -208,7 +223,8 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         {
             lock (gate)
             {
-                return new FeedSnapshot(run, entries, agents, activeAgent, latest, busConnected);
+                IReadOnlyList<AgentActivity> shown = agentsOff ? [.. agents.Select(a => a with { Killed = true, SiteOff = true })] : agents;
+                return new FeedSnapshot(run, entries, shown, activeAgent, latest, busConnected) { AgentsOff = agentsOff, AutonomyOff = autonomyOff };
             }
         }
     }
@@ -329,7 +345,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             { Subject: Subjects.FleetState } => FeedCategory.Telemetry,
             { Subject: Subjects.Control or Subjects.SimStatus or Subjects.SimCaption or Subjects.SimControl } => FeedCategory.Control,
             _ when Subjects.IsKillSwitch(evt.Subject, out _) => FeedCategory.Control,
-            { Subject: Subjects.HumanDecision } => FeedCategory.Decision,
+            { Subject: Subjects.HumanDecision or Subjects.HumanCommand } => FeedCategory.Decision,
             { Subject: Subjects.FleetCommandProposed } when evt.Read<FleetCommand>().ProposedBy == FleetCommand.Controller => FeedCategory.Decision,
             _ when SafetySources.Contains(evt.Source) => FeedCategory.Safety,
             _ when AgentSources.Contains(evt.Source) => FeedCategory.Agent,
@@ -357,6 +373,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,
             Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch or TruckStatus.FailSafe ? FeedTone.Warning : FeedTone.Normal,
             Subjects.HumanDecision => FeedTone.Notice,
+            Subjects.HumanCommand => evt.Read<HumanCommand>().Restricts ? FeedTone.Alert : FeedTone.Notice,
             Subjects.SurveyReport => FeedTone.Notice,
             Subjects.SimStatus => evt.Read<SimStatus>().State == SimState.Waiting ? FeedTone.Notice : FeedTone.Normal,
             var subject when Subjects.IsKillSwitch(subject, out _) => evt.Read<ControlCommand>().SwitchesOff ? FeedTone.Alert : FeedTone.Notice,
@@ -375,10 +392,20 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         sequence = 0;
         activeAgent = null;
         latest = null;
+        agentsOff = false;
+        autonomyOff = false;
     }
 
     private void Track(BusEvent evt, FeedEntry entry)
     {
+        // A person's site-wide switches (increment 21).
+        if (HumanCommand.FromPerson(evt) is { } person)
+        {
+            agentsOff = person.Kind switch { HumanCommand.AgentsOff => true, HumanCommand.AgentsOn => false, _ => agentsOff };
+            autonomyOff = person.Kind switch { HumanCommand.AutonomyOff => true, HumanCommand.AutonomyOn => false, _ => autonomyOff };
+            return;
+        }
+
         // A verdict on an agent's route proposal: count the rejections in a row, an approval starts over (increment 18g).
         if (evt.Subject == Subjects.EnvelopeVerdict &&
             evt.Read<EnvelopeVerdict>() is var verdict &&

@@ -1,0 +1,97 @@
+@* A person's commands on a zone (increment 21): the zone clicked on the map, with Stop work (or Resume work, once a person
+   stopped it) and Evacuate. Every command asks for a confirmation first; the parent publishes it (OnSend) as the safety
+   officer's human.command, stamped with the simulator's time, and the safety layer and the simulated world execute it. *@
+@inject LiveControl Control
+
+<div class="zone-actions">
+    <div class="zone-actions-head">
+        <ProvenanceMark Origin="Provenance.Person" Label="safety officer" />
+        <strong>@Zone.Zone</strong>
+        <button class="close" title="Close" @onclick="() => OnClose.InvokeAsync()">×</button>
+    </div>
+    @if (confirming is { } kind)
+    {
+        <p class="confirm-text">@PlainText.Command(new HumanCommand(kind, Inbox.Role, Zone.Zone))?</p>
+        <div class="zone-actions-buttons">
+            <button class="danger" disabled="@(!Enabled)" @onclick="ConfirmAsync">Confirm</button>
+            <button @onclick="Cancel">Cancel</button>
+        </div>
+    }
+    else
+    {
+        <p class="muted">@Status</p>
+        <div class="zone-actions-buttons">
+            @if (Zone.StoppedBy is null)
+            {
+                <button class="danger" disabled="@(!Enabled)" title="Lock the zone and halt autonomous trucks there; only a person resumes work" @onclick="() => Ask(HumanCommand.StopWork)">Stop work</button>
+            }
+            else
+            {
+                <button disabled="@(!Enabled)" title="Release this stop-work; other locks and halts stay" @onclick="() => Ask(HumanCommand.ResumeWork)">Resume work</button>
+            }
+            <button class="danger" disabled="@(!Enabled || People == 0)" title="@(People == 0 ? "Nobody works here" : "Withdraw every crew here to the muster zone")" @onclick="() => Ask(HumanCommand.Evacuate)">Evacuate</button>
+        </div>
+    }
+</div>
+
+@code {
+    private string? confirming;
+    private string? shownFor;
+
+    [Parameter, EditorRequired]
+    public ZoneView Zone { get; set; } = null!;
+
+    /// <summary>People in the zone now; Evacuate is offered only when there are some.</summary>
+    [Parameter]
+    public int People { get; set; }
+
+    /// <summary>A run is in progress, so a command has a world to act on.</summary>
+    [Parameter]
+    public bool CanSend { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback<BusEvent> OnSend { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private bool Enabled => CanSend && !Busy;
+
+    private string Status => Zone.StoppedBy is { } role
+        ? $"Work stopped by the {role.Replace('-', ' ')}. {PeopleText}"
+        : PeopleText;
+
+    private string PeopleText => People switch
+    {
+        0 => "Nobody works here.",
+        1 => "1 person works here.",
+        _ => $"{People} people work here.",
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (shownFor != Zone.Zone)
+        {
+            shownFor = Zone.Zone;
+            confirming = null; // another zone was clicked
+        }
+    }
+
+    private void Ask(string kind) => confirming = kind;
+
+    private void Cancel() => confirming = null;
+
+    private async Task ConfirmAsync()
+    {
+        if (confirming is not { } kind || !Enabled)
+        {
+            return;
+        }
+
+        confirming = null;
+        await OnSend.InvokeAsync(Control.PersonCommand(kind, Zone.Zone));
+    }
+}

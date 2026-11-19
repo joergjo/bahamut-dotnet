@@ -25,7 +25,10 @@ public sealed record ExclusionZoneState(
     /// <summary>Where every autonomous truck is (truck id to node), for rule X6.</summary>
     public ImmutableSortedDictionary<string, string> Autonomous { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
 
-    public bool IsLocked(string zone) => LockedUntil.ContainsKey(zone) || GasLocked.Contains(zone);
+    /// <summary>Zones a person stopped work in (zone to the person's role, rule X7); only a person's resume-work releases them.</summary>
+    public ImmutableSortedDictionary<string, string> StoppedBy { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+
+    public bool IsLocked(string zone) => LockedUntil.ContainsKey(zone) || GasLocked.Contains(zone) || StoppedBy.ContainsKey(zone);
 
     public bool HasPeople(string zone) => People.Values.Contains(zone);
 }
@@ -33,11 +36,12 @@ public sealed record ExclusionZoneState(
 /// <summary>
 /// What holds a zone's halt: a seismic event (until <paramref name="SeismicUntil"/>, the end of its quiet
 /// window), flammable gas (until the gas lock is released) and/or people next to an autonomous truck (until the zone
-/// has no people any more, <paramref name="People"/>, rule X6). The halt is lifted when none holds.
+/// has no people any more, <paramref name="People"/>, rule X6) and/or a person's stop-work (until a person resumes work,
+/// <paramref name="StopWork"/>, rule X7). The halt is lifted when none holds.
 /// </summary>
-public sealed record HaltCauses(long? SeismicUntil, bool Gas, bool People = false)
+public sealed record HaltCauses(long? SeismicUntil, bool Gas, bool People = false, bool StopWork = false)
 {
-    public bool Holds => SeismicUntil is not null || Gas || People;
+    public bool Holds => SeismicUntil is not null || Gas || People || StopWork;
 }
 
 /// <summary>Something the controller publishes: a subject and its payload.</summary>
@@ -52,8 +56,9 @@ public sealed record SafetyOutput(string Subject, object Payload);
 /// a new blast extends the lock. The release is published with the first world event at or after the
 /// end of the window (the kernel has no clock ticks), never earlier.</item>
 /// <item>X2: a seismic event of magnitude <see cref="HaltMagnitude"/> or more halts autonomous vehicles in its zone, immediately.</item>
-/// <item>X3: only simulated-world events count (<see cref="WorldSubjects"/>, including the clock's ticks), also for advancing time;
-/// agent output, control commands and kill-switches never change what the controller does.</item>
+/// <item>X3: only simulated-world events count (<see cref="WorldSubjects"/>, including the clock's ticks), also for advancing time,
+/// and a person's commands (<c>human.command</c> from a people's source, <see cref="HumanCommand.FromPerson"/>); agent output,
+/// control commands and kill-switches never change what the controller does.</item>
 /// <item>X4: a methane reading of <see cref="GasLockPercent"/> or more locks its zone ("flammable gas") and
 /// halts autonomous vehicles there, once until released; a reading below <see cref="GasReleasePercent"/>
 /// releases it (hysteresis, so a reading hovering at the limit does not toggle the lock).</item>
@@ -65,6 +70,10 @@ public sealed record SafetyOutput(string Subject, object Payload);
 /// <item>X6 (increment 19): when people (<c>crew.position</c>, headcount above zero) and an autonomous truck
 /// (<c>fleet.state</c>) are in the same zone, halt autonomous vehicles there, once; it holds until the zone has no
 /// people any more (X5). A runtime backstop: the envelope's E7 keeps autonomous routes out of zones with people.</item>
+/// <item>X7 (increment 21): a person's stop-work locks the zone ("stop-work by safety-officer") and halts autonomous vehicles
+/// there, once; only a person's resume-work releases the lock (unless another lock holds) and clears that cause of the halt
+/// (X5 lifts it when no other cause holds). Nothing else releases it: not the end of a re-entry window, not the methane
+/// dropping, not anything an agent publishes.</item>
 /// </list>
 /// A zone held by both a blast lock and a gas lock is released only when both have ended.
 /// </summary>
@@ -96,6 +105,12 @@ public static class ExclusionZoneRules
     /// <summary>Start of an X6 halt's lift reason ("no people in section-1 any more").</summary>
     public const string NoPeople = "no people in";
 
+    /// <summary>Start of an X7 lock's and halt's reason ("stop-work by safety-officer").</summary>
+    public const string StopWorkBy = "stop-work by";
+
+    /// <summary>Start of an X7 release's and lift's reason ("work resumed by safety-officer").</summary>
+    public const string WorkResumedBy = "work resumed by";
+
     /// <summary>The only subjects the controller reads (X3).</summary>
     public static IReadOnlyList<string> WorldSubjects { get; } =
     [
@@ -113,7 +128,8 @@ public static class ExclusionZoneRules
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(evt);
 
-        if (!WorldSubjects.Contains(evt.Subject))
+        var command = HumanCommand.FromPerson(evt);
+        if (!WorldSubjects.Contains(evt.Subject) && command is null)
         {
             return (state, []);
         }
@@ -198,6 +214,23 @@ public static class ExclusionZoneRules
                 methane.Zone,
                 Inv($"methane {methane.Percent:0.0#}%, threshold {GasLockPercent:0.0}%"))));
             Hold(methane.Zone, c => c with { Gas = true });
+        }
+
+        // X7: a person stops work in a zone (lock and halt), or resumes it; nothing else releases a person's lock.
+        if (command is { Kind: HumanCommand.StopWork, Zone: { } stopZone } && !next.StoppedBy.ContainsKey(stopZone))
+        {
+            var reason = $"{StopWorkBy} {command.Role}";
+            next = next with { StoppedBy = next.StoppedBy.SetItem(stopZone, command.Role) };
+            outputs.Add(new SafetyOutput(Subjects.ZoneLock, new ZoneLock(stopZone, Locked: true, reason)));
+            outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(stopZone, reason)));
+            Hold(stopZone, c => c with { StopWork = true });
+        }
+        else if (command is { Kind: HumanCommand.ResumeWork, Zone: { } resumeZone } && next.StoppedBy.ContainsKey(resumeZone))
+        {
+            var reason = $"{WorkResumedBy} {command.Role}";
+            next = next with { StoppedBy = next.StoppedBy.Remove(resumeZone) };
+            Release(resumeZone, reason);
+            Clear(resumeZone, c => c with { StopWork = false }, reason);
         }
 
         // X6: people and an autonomous truck in one zone halt autonomous vehicles there; the halt holds until the people

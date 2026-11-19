@@ -82,6 +82,7 @@ public static class Origins
             Provenance.Person => evt.Subject switch
             {
                 Subjects.HumanDecision => evt.Read<HumanDecision>().Role.Replace('-', ' '),
+                Subjects.HumanCommand => evt.Read<HumanCommand>().Role.Replace('-', ' '),
                 Subjects.FleetCommandProposed => FleetCommand.Controller,
                 _ => Presenter,
             },
@@ -95,7 +96,7 @@ public static class Origins
 
     /// <summary>
     /// The safety rule behind a safety-layer event: X1 blast lock and its release, X2 seismic halt, X4 gas lock, halt
-    /// and release, X5 lifting a halt, and the envelope's broken rules ("E3") or "E1–E6" for an approval. Null for any
+    /// and release, X5 lifting a halt, X6 people next to an autonomous truck, X7 a person's stop-work lock, halt and release, and the envelope's broken rules ("E3") or "E1–E6" for an approval. Null for any
     /// other event. Locks and halts carry no rule id on the bus, so it is read from their reasons (pinned against
     /// both golden logs).
     /// </summary>
@@ -104,10 +105,15 @@ public static class Origins
         ArgumentNullException.ThrowIfNull(evt);
         return evt.Subject switch
         {
-            Subjects.ZoneLock when evt.Read<ZoneLock>() is var l =>
-                l.Reason is ExclusionZoneRules.BlastReentry or ExclusionZoneRules.ReentryWindowElapsed ? "X1" : "X4",
+            Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => l.Reason switch
+            {
+                ExclusionZoneRules.BlastReentry or ExclusionZoneRules.ReentryWindowElapsed => "X1",
+                var r when ByPerson(r) => "X7",
+                _ => "X4",
+            },
             Subjects.FleetHalt => evt.Read<FleetHalt>().Reason switch
             {
+                var r when ByPerson(r) => "X7",
                 var r when r.StartsWith("seismic", StringComparison.Ordinal) => "X2",
                 var r when r.StartsWith(ExclusionZoneRules.PeopleAndTruck, StringComparison.Ordinal) => "X6",
                 _ => "X4",
@@ -119,6 +125,13 @@ public static class Origins
             Subjects.FleetCommandApproved => "E1–E6",
             _ => null,
         };
+    }
+
+    /// <summary>A lock's, halt's or release's reason that names a person's stop-work or resume-work (rule X7).</summary>
+    public static bool ByPerson(string reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return reason.StartsWith(ExclusionZoneRules.StopWorkBy, StringComparison.Ordinal) || reason.StartsWith(ExclusionZoneRules.WorkResumedBy, StringComparison.Ordinal);
     }
 }
 

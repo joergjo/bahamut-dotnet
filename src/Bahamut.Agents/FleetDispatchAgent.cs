@@ -94,10 +94,16 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         {
             case Subjects.FleetState:
                 var truck = evt.Read<FleetState>();
-                var released = state.Trucks.TryGetValue(truck.TruckId, out var was) && was.Status == TruckStatus.FailSafe && truck.Status == TruckStatus.Idle;
+                var was = state.Trucks.GetValueOrDefault(truck.TruckId)?.Status;
+                var trigger = (was, truck.Status) switch
+                {
+                    (TruckStatus.FailSafe, TruckStatus.Idle) => $"the safety layer is back after a fail-safe stop of {truck.TruckId}",
+                    (TruckStatus.ManualDispatch, TruckStatus.Idle) => $"a person switched autonomy back on for {truck.TruckId}",
+                    _ => null,
+                };
                 state = state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) };
-                return released
-                    ? SendOn(state, truck, evt.Id)
+                return trigger is not null
+                    ? SendOn(state, truck, trigger, evt.Id)
                     : AgentStep<FleetDispatchState>.Unchanged(state);
 
             case Subjects.CrewPosition:
@@ -204,10 +210,11 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
     }
 
     /// <summary>
-    /// The fail-safe stop is over (the safety layer's heartbeat is back, increment 20): the truck is sent to its loading point,
-    /// or to the nearest open one when its own is closed or has people (fixed routes, shortest first, the envelope decides).
+    /// The fail-safe stop is over (the safety layer's heartbeat is back, increment 20), or a person switched autonomy back on
+    /// (increment 21): the truck is sent to its loading point, or to the nearest open one when its own is closed or has people
+    /// (fixed routes, shortest first, the envelope decides).
     /// </summary>
-    private AgentStep<FleetDispatchState> SendOn(FleetDispatchState state, FleetState truck, string triggerId)
+    private AgentStep<FleetDispatchState> SendOn(FleetDispatchState state, FleetState truck, string trigger, string triggerId)
     {
         if (truck.Type != TruckType.Autonomous || state.Pending.ContainsKey(truck.TruckId) || state.Manual.Contains(truck.TruckId))
         {
@@ -221,7 +228,6 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         }
 
         var routes = destination is null ? [] : MineLayout.Routes(truck.Node, destination).ToImmutableList();
-        var trigger = $"the safety layer is back after a fail-safe stop of {truck.TruckId}";
         var plan = new DispatchPlan(truck.TruckId, destination ?? "none", trigger, ImmutableList.Create(triggerId), 0, "", routes, []);
         var (next, outputs) = Next(state, plan);
         return new AgentStep<FleetDispatchState>(next, outputs);
