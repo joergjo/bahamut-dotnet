@@ -1,6 +1,6 @@
 # Bahamut implementation plan
 
-As of: 2026-11-18 · Target: management cut of the demo (acts 2–5, English, about 10 minutes)
+As of: 2026-11-19 · Target: management cut of the demo (acts 2–5, English, about 10 minutes)
 
 The plan splits the demo into small increments. Each increment builds, has its own tests and ends with something that can be shown. This file keeps only what open increments need; how finished increments work is in the decision records (`docs/decisions/`) and the README.
 
@@ -68,14 +68,63 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–18 | Finished | See "Finished increments" | – | – |
-| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18 | 3, 5 |
+| 18a | Remove the cloud link | Act 5 is the kill switch only; no cloud stub, subject or panel card | 18 | 5 |
+| 18b | Control room view | One page for the show: header controls, agent strip with kill switches, large map, inbox and agent activity in one column | 18a | 2–5 |
+| 18c | Agent provenance and map callouts | Agent, model text, safety layer and people look different everywhere; agent callouts and envelope verdicts on the map | 18b | 2–5 |
+| 18d | Living map | Trucks move along roads, events animate, act caption on the map | 18b | 2–5 |
+| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18c | 3, 5 |
 | 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
 | 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
 
 ## Open increments
 
-Source: `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`). Items 23–31 there are the backlog after 22; move one here when it is picked.
+Sources: `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
+
+UI for 19–22 goes into the control room (18b), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header.
+
+### 18a · Remove the cloud link
+
+Goal: the system works only on site, by design (user, 2026-11-19). The cloud link stub is read by nothing and costs a gate in act 5.
+
+- Remove `CloudLinkSimulator`, `Subjects.CloudStatus`, the `CloudStatus` payload, `ControlCommand.CloudDisconnect` and `CloudReconnect`, their handling in `ScenarioCompiler`, `DemoComponents`, `BuiltInScenarios` and the simulator's world, texts and tones in `EventText` and `Feed`, the cloud state in `LiveControl` and the card in `/panel`.
+- Scenario: drop the `cloud.disconnect` step at T+20:00 from `seismic-after-blast.yaml`; act 5 keeps the pause and the kill at T+20:30.
+- `scripts/stage-run.mjs`: no cloud gate; act 5 is the kill gate only.
+- Golden log of the main scenario: later `sim-` ids are renumbered; check by remapping ids that nothing else changes. Rationale cache: `--check-cache`, `prerun` if entries are missing (note it for the user, who runs the model locally).
+- Tests: remove the cloud tests (`ControlResilienceTests`, `PanelTests`, `FeedTests`, `DemoKernelTests` and others that mention it); keep the kill switch tests.
+- Documents: decision 0005 (implementation notes: cloud link removed and why), README (projects, control and resilience, presenter panel, expected flow, stage operation), `docs/rehearsal-checklist.md`, `docs/improvement-plan.md` (item 28 dropped; the capstone's cloud stays in the talk track).
+
+### 18b · Control room view
+
+Goal: one view for the whole show (`docs/ux-plan.md`, "Target: one control room view").
+
+- `/` becomes the control room: header (sim time, run, state, act caption, presenter controls, bus dot), agent strip with each agent's kill switch, the map at about 70 % width and full height, a right column with "Needs a person" (inbox items, decided in place, highlighted at a gate) and "Agent activity" (agent outputs, verdicts, people's decisions; no sensor readings or telemetry).
+- The full feed moves to `/log`; `/map`, `/inbox` and `/panel` remain as fallbacks and are not used in the show. Navigation: control room and log only.
+- Keyboard shortcuts for the presenter (Space: Continue; R: Reset with a confirmation).
+- Presenter controls only in the header, no separate presenter window (user, 2026-11-19): one browser window, mirrored to the projector.
+- Models stay in `Bahamut.Presentation` (new `ActivityStream` filter or view over `Feed`, reusing `Inbox`, `MineMap`, `LiveControl`); the Blazor page composes existing components (split `Map.razor` into a map component without side lists, an inbox item component used by both the control room and `/inbox`).
+- No scrolling at 1920×1080; check with headless Chrome screenshots.
+- Ripple: `scripts/stage-run.mjs` drives the control room only (start, continue, approve, kill); `--shots` captures the control room per act; re-record the fallback videos; `docs/rehearsal-checklist.md` with one browser tab; README (web UI sections); decision 0006 (implementation notes or a new record for the control room).
+- Tests: presentation models for the activity column (what is in, what is out, order); `stage-run.mjs` twice in a row.
+
+### 18c · Agent provenance and map callouts
+
+Goal: the audience sees what the agents produced and how the safety layer and people took over (`docs/ux-plan.md`, "Agent provenance").
+
+- One provenance per event (`Agent`, `SafetyLayer`, `Person`, `World`) derived in `Bahamut.Presentation` from the existing `FeedCategory`; the rationale gets its own "model text" style, with model name and prompt version, and template text is labelled as template.
+- The same look on the map, in the activity column and on inbox items.
+- Map callouts, anchored to the object: Safety Risk's level and fused evidence at the zone (dashed lines from the evidence to the zone); fleet dispatch's proposal in the agent colour with the envelope's verdict on top (rule ids at the route); shift planning and maintenance at the crew or fan they concern. Callouts fade after a while and stay available on hover.
+- Evidence chain in place: selecting an activity or inbox item highlights its evidence and the agent outputs it builds on, on the map and in the column (`FeedFocus.ChainOf` already computes the chain).
+- Tests: provenance mapping for every subject in both golden logs; callout model (which callouts exist at which sim time) pinned against the golden logs.
+
+### 18d · Living map
+
+Goal: the simulation is visible as movement (`docs/ux-plan.md`, "The map").
+
+- Truck positions interpolated along the road between nodes from route, speed and the latest sim time, package-free in `MapLayout` / `MineMap`; ticks drive updates, CSS transitions smooth them. Remove the known limitation "drawn at the last node passed" from the README.
+- One-shot animations keyed by event id: blast ring, seismic ripple, fan vibration, methane gauge, lock hatching in, halt stop sign, crew moving to its muster zone, level fades.
+- Act caption at the bottom of the map from the scenario's `note` fields; a new optional `caption` step in the scenario model for moments without a pause (act 3). Captions must not change the golden log (they are not bus events, or they are excluded like ticks; decide in the increment).
+- Tests: interpolation (start, middle, end of a road, halted, manual dispatch) pinned against the golden logs; caption schedule.
 
 ### 19 · People geofence (E7, X6)
 
@@ -86,7 +135,7 @@ Goal: the capstone's Exclusion Zone Agent "geofences autonomous equipment around
 - **Dispatch:** treat a zone with people like a closed zone when re-planning (it already avoids them as a destination), and re-plan when a crew enters a zone on a truck's remaining route.
 - **Act 3, decided (user, 2026-11-18): all three routes are rejected.** decline → ramp → section-2 (E3), decline → section-1 → section-2 (E7, crew-b), decline → ramp → section-4 → section-3 → section-2 (E1, E2, E3). After the third rejection dispatch stops `truck-a` at the decline and publishes "Manual dispatch" at T+12:00. Act 5's kill then finds `truck-a` already stopped; check what manual dispatch looks like there and in the inbox (a dispatch item, decision 0012), and adjust the act 5 narrative.
 - **Open point, check before coding (workflow step 2a):** scenario start routes bypass the envelope. In `methane-section-2` `truck-a` starts heading for section-2, where crew-c works. X6 would halt it on arrival; decide with the user whether start routes are judged by the same rules, or the scenario changes.
-- **Ripple:** both golden logs, the rationale cache (new fleet recommendation, renumbered ids), `scripts/stage-run.mjs` (act 3 now has an inbox item; act 5 gates may change), the README's envelope, fleet dispatch and expected-flow tables, `docs/rehearsal-checklist.md`, decision 0003 (new record or implementation notes).
+- **Ripple:** both golden logs, the rationale cache (new fleet recommendation, renumbered ids), `scripts/stage-run.mjs` (act 3 now has a "Needs a person" item in the control room; act 5 gates may change), the README's envelope, fleet dispatch and expected-flow tables, `docs/rehearsal-checklist.md`, decision 0003 (new record or implementation notes).
 - **Tests:** E7 and X6 unit tests with mutation checks; a property test over every route in `MineLayout` and every crew placement; a golden-log check that no autonomous truck shares a zone with people at any tick.
 
 ### 20 · Fail-safe on stale or missing safety inputs
@@ -104,7 +153,7 @@ Goal: "humans control all evacuation and stop-work decisions" includes starting 
 
 - New `human.command` (payload with person, role, kind, zone): **stop-work** (zone lock and halt by a person, lifted only by a person), **evacuate** (crews withdrawn as after an approved withdrawal), **autonomy off / on** (all autonomous trucks to manual dispatch), **all agents off / on** (E6 for every agent).
 - The safety layer and the simulated world execute them deterministically; a person's order only restricts. Nothing an agent publishes can lift a person's lock.
-- Inbox and panel buttons, with a confirmation step; stamped with the simulator's time as other inbox decisions are.
+- Control room actions (18b): stop-work and evacuate on a zone on the map, autonomy off and all agents off in the header, each with a confirmation step; stamped with the simulator's time as other inbox decisions are.
 - Tests: each command replayed in the kernel at a gate, pinned logs; mutation check that an agent cannot lift a person's lock.
 
 ### 22 · KPI strip with radio baseline
@@ -112,7 +161,7 @@ Goal: "humans control all evacuation and stop-work decisions" includes starting 
 Goal: the capstone's success measures on screen, as demo values.
 
 - Deterministic metrics from the event stream, package-free in `Bahamut.Presentation`: tonnes per truck-hour (fixed load per trip), autonomous utilization, minutes halted or in manual dispatch, people's exposure minutes in a zone at orange or above, fan downtime.
-- Shown in the web header or panel and in the kernel table.
+- Shown in the control room header (18b) and in the kernel table.
 - A "radio baseline" run of the same scenario (no agents, fixed delays for people's dispatch and withdrawal) gives the before/after comparison; label everything as demo values.
 - Tests: metrics pinned against both golden logs.
 
@@ -175,6 +224,10 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 16 Dispatch by hand and lifting halts
 - [x] 17 Methane stage run
 - [x] 18 Clock ticks
+- [ ] 18a Remove the cloud link
+- [ ] 18b Control room view
+- [ ] 18c Agent provenance and map callouts
+- [ ] 18d Living map
 - [ ] 19 People geofence
 - [ ] 20 Fail-safe on stale or missing safety inputs
 - [ ] 21 People start stop-work, evacuation and kill switches
