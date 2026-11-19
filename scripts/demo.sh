@@ -9,7 +9,7 @@
 #   scripts/demo.sh status    which demo processes run, and whether NATS, the web UI and Ollama answer
 #   scripts/demo.sh stop      stops the processes this script started (NATS keeps running; add --nats to stop it)
 #
-# Options for start: --no-llm (template text only), --no-build, --open (open the presenter panel in the browser).
+# Options for start: --no-llm (template text only), --no-build, --open (open the control room in the browser).
 # Options for start, prerun and check: --scenario=<name> plays scenarios/<name>.yaml (default seismic-after-blast;
 # the reserve scenario is methane-section-2). Each scenario needs its own prerun; both share the cache directory.
 # Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
@@ -220,10 +220,10 @@ cmd_start() {
     pid="$(launch Bahamut.Simulator "$scenario" --live-panel --live-inbox)"
     wait_for_log "$pid" "$LOGS/Bahamut.Simulator.log" "Panel mode: waiting"
 
-    say "demo ready in $((SECONDS - started))s ($SCENARIO_NAME): presenter panel $WEB_URL/panel, feed $WEB_URL/, map $WEB_URL/map, inbox $WEB_URL/inbox"
+    say "demo ready in $((SECONDS - started))s ($SCENARIO_NAME): control room $WEB_URL/, log $WEB_URL/log"
     [ "$cache_ok" -eq 1 ] || warn "reminder: the rationale cache is incomplete (see above)"
     [ -z "$no_llm" ] || warn "--no-llm: every rationale is template text"
-    [ -z "$open_browser" ] || open "$WEB_URL/panel"
+    [ -z "$open_browser" ] || open "$WEB_URL/"
 }
 
 cmd_prerun() {

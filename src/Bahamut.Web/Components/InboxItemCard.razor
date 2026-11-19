@@ -1,0 +1,167 @@
+@* One open inbox item with its decision in place (increments 12, 16, 18b): Approve or Reject, or Dispatch on a chosen
+   route. Used by the control room ("Needs a person") and /inbox. It sends the decision itself; a failure re-opens the
+   item and is reported through OnError. *@
+@implements IDisposable
+@inject Inbox Inbox
+@inject BusPublisher Publisher
+
+<article class="inbox-item @(Awaited ? "awaited" : "") @(Item.Level is { } level ? $"tarp-{Css.Kebab(level)}" : "") @(Compact ? "compact" : "")">
+    <header>
+        <span class="kind">@KindText(Item.Kind)</span>
+        @if (Item.Level is { } tarp)
+        {
+            <span class="tarp-badge tarp-@Css.Kebab(tarp)">@tarp.ToString().ToUpperInvariant()</span>
+        }
+        @if (Awaited)
+        {
+            <span class="awaited-badge">The simulator waits for this</span>
+        }
+        <span class="muted">@Item.SimTime · @Item.Agent@(Compact ? "" : $" · {Item.Id}")</span>
+    </header>
+    <h3>@Item.Title</h3>
+    <p>@Item.Summary</p>
+    @if (Item.Flags.Count > 0)
+    {
+        <ul class="flags">
+            @foreach (var flag in Item.Flags)
+            {
+                <li>@flag</li>
+            }
+        </ul>
+    }
+    @if (Item.Rationale is { } rationale)
+    {
+        <blockquote class="rationale">@rationale.Text</blockquote>
+        <p class="meta">Rationale by @rationale.Model, prompt @(rationale.PromptVersion ?? "unversioned"). It explains the recommendation; it never makes it.</p>
+    }
+    @if (!Compact)
+    {
+        <p class="meta">
+            Evidence:
+            @foreach (var id in Item.Evidence)
+            {
+                <a class="evidence" href="@LogLink(id)">@id</a>
+            }
+            · <a href="@LogLink(Item.EventId)">Ask: show the evidence chain in the log</a>
+        </p>
+    }
+    <dl class="effects @(Item.Effect.ApproveHasEffect ? "has-effect" : "log-only")">
+        <dt>@(Item.Kind == InboxItemKind.DispatchTruck ? "Dispatch" : "Approve")</dt><dd>@Item.Effect.OnApprove</dd>
+        <dt>Reject</dt><dd>@Item.Effect.OnReject</dd>
+    </dl>
+    @if (Item.Rejection is { } rejection)
+    {
+        <p class="inbox-error">@rejection</p>
+    }
+    @if (Item.Kind == InboxItemKind.DispatchTruck)
+    {
+        <div class="decide">
+            <select aria-label="Route" @onchange="SelectRoute" disabled="@(Item.State != InboxItemState.Open)">
+                @for (var r = 0; r < Item.DispatchRoutes.Count; r++)
+                {
+                    var index = r;
+                    <option value="@index" selected="@(route == index)">@Item.DispatchRoutes[index].Text</option>
+                }
+            </select>
+            <button class="approve dispatch" @onclick="DispatchAsync" disabled="@(Item.State != InboxItemState.Open || Item.DispatchRoutes.Count == 0)">Dispatch</button>
+            @if (Item.State == InboxItemState.Sent)
+            {
+                <span class="muted">Sent @Item.Comment, waiting for the safety envelope...</span>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="decide">
+            @if (!Compact)
+            {
+                <input type="text" placeholder="Comment (optional)" aria-label="Comment" value="@comment" @onchange="e => comment = e.Value?.ToString() ?? string.Empty" disabled="@(Item.State != InboxItemState.Open)" />
+            }
+            <button class="approve" @onclick="() => DecideAsync(DecisionOutcome.Approved)" disabled="@(Item.State != InboxItemState.Open)">Approve</button>
+            <button class="reject" @onclick="() => DecideAsync(DecisionOutcome.Rejected)" disabled="@(Item.State != InboxItemState.Open)">Reject</button>
+            @if (Item.State == InboxItemState.Sent)
+            {
+                <span class="muted">Sent, waiting for the bus...</span>
+            }
+        </div>
+    }
+</article>
+
+@code {
+    private readonly CancellationTokenSource stopping = new();
+    private string comment = string.Empty;
+    private int route;
+
+    [Parameter, EditorRequired]
+    public InboxItem Item { get; set; } = null!;
+
+    /// <summary>The simulator waits at a gate for this item (decision 0008).</summary>
+    [Parameter]
+    public bool Awaited { get; set; }
+
+    /// <summary>For the control room: no comment field, no evidence links, no item id.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Raised with a message when a decision could not be sent (the item is open again).</summary>
+    [Parameter]
+    public EventCallback<string> OnError { get; set; }
+
+    public static string KindText(InboxItemKind kind) => kind switch
+    {
+        InboxItemKind.WithdrawCrew => "Withdraw crew",
+        InboxItemKind.ManualDispatch => "Manual dispatch",
+        InboxItemKind.MaintenanceWindow => "Maintenance window",
+        InboxItemKind.ShiftRoster => "Shift roster",
+        InboxItemKind.DispatchTruck => "Dispatch truck",
+        _ => kind.ToString(),
+    };
+
+    /// <summary>The full log, focused on an event and its evidence chain.</summary>
+    public static string LogLink(string eventId) => $"log?focus={Uri.EscapeDataString(eventId)}#evt-{eventId}";
+
+    private async Task DecideAsync(DecisionOutcome outcome)
+    {
+        if (Inbox.Decide(Item.Id, outcome, comment) is not { } decision)
+        {
+            return; // already decided or sent, e.g. from another browser
+        }
+
+        try
+        {
+            await Publisher.PublishAsync(decision, stopping.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Inbox.Revert(Item.Id);
+            await OnError.InvokeAsync($"Could not send the decision on {Item.Id}: {ex.Message}. It is open again.");
+        }
+    }
+
+    private void SelectRoute(ChangeEventArgs e) =>
+        route = int.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : 0;
+
+    private async Task DispatchAsync()
+    {
+        if (route >= Item.DispatchRoutes.Count || Inbox.Dispatch(Item.Id, Item.DispatchRoutes[route].Nodes) is not { } command)
+        {
+            return; // already sent, e.g. from another browser
+        }
+
+        try
+        {
+            await Publisher.PublishAsync(command, stopping.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Inbox.Revert(Item.Id);
+            await OnError.InvokeAsync($"Could not send the dispatch command for {Item.TruckId}: {ex.Message}. It is open again.");
+        }
+    }
+
+    public void Dispose()
+    {
+        stopping.Cancel();
+        stopping.Dispose();
+    }
+}

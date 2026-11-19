@@ -1,0 +1,195 @@
+@page "/"
+@implements IDisposable
+@inject Feed Feed
+@inject MineMap MineMap
+@inject Inbox Inbox
+@inject LiveControl Control
+@inject BusPublisher Publisher
+
+<PageTitle>Bahamut · Control room</PageTitle>
+
+@* The whole show on one page (increment 18b): header with the presenter's controls, agent strip with kill switches,
+   the map, and a right column with what needs a person and the agents' activity. *@
+<SectionContent SectionName="@MainLayout.HeaderSection">
+    <div class="room-status">
+        <span class="sim-time">@(LatestSimTimeMs is { } t ? SimClock.Format(t) : "T+--:--:--")</span>
+        <span class="sim-state state-@StateClass">@StateText</span>
+        @if (panel.Run > 0)
+        {
+            <span class="run">Run @panel.Run</span>
+        }
+        <span class="caption @(panel.Gate is not null ? "at-gate" : "")">@Caption</span>
+    </div>
+    <PresenterControls Panel="panel" Busy="busy" OnSend="SendAsync" />
+    <span class="bus-dot @(feed.BusConnected ? "up" : "down")" title="@(feed.BusConnected ? "Bus connected" : "Bus not connected")"></span>
+</SectionContent>
+
+<div class="control-room">
+    <AgentStrip Agents="feed.Agents" ActiveAgent="@feed.ActiveAgent" OnToggle="ToggleAsync" ExpectedAction="@panel.ExpectedPresenterAction" Busy="busy" />
+
+    @if (error is not null)
+    {
+        <p class="inbox-error room-error">@error</p>
+    }
+
+    <div class="room-grid">
+        <section class="room-map">
+            <MineMapView Map="map" Class="fill" />
+            <p class="map-legend">
+                <span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red ·
+                <span class="swatch hatched"></span>locked ·
+                ◆ autonomous · ● manned truck ·
+                <span class="swatch route"></span>route · <span class="swatch rejected"></span>rejected by the envelope
+            </p>
+        </section>
+
+        <aside class="room-side">
+            <section class="needs-person @(AwaitedItem is not null ? "awaited" : "")">
+                <h2>Needs a person <span class="count">@inbox.Open.Count</span></h2>
+                @if (inbox.Open.Count == 0)
+                {
+                    <p class="muted">Nothing waits for a person.</p>
+                }
+                else
+                {
+                    <div class="needs-items">
+                        @foreach (var item in OpenItems)
+                        {
+                            <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" OnError="ShowError" />
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="activity">
+                <h2>Agent activity</h2>
+                @if (activity.Count == 0)
+                {
+                    <p class="muted">@(feed.BusConnected ? "Nothing yet. Press Start." : "Connecting to the bus...")</p>
+                }
+                <ol class="activity-list">
+                    @foreach (var entry in activity)
+                    {
+                        <li @key="entry.Id" class="activity-item cat-@Css.Kebab(entry.Category) tone-@Css.Kebab(entry.Tone)">
+                            <div class="activity-head">
+                                <span class="time">@SimClock.Format(entry.SimTimeMs)</span>
+                                <span class="source">@entry.Source</span>
+                            </div>
+                            <p class="activity-text">@entry.Text</p>
+                            @if (entry.Rationale is { } rationale)
+                            {
+                                <p class="activity-rationale">@rationale.Text <span class="by">— @rationale.Model</span></p>
+                            }
+                        </li>
+                    }
+                </ol>
+            </section>
+        </aside>
+    </div>
+</div>
+
+@code {
+    private readonly CancellationTokenSource stopping = new();
+    private FeedSnapshot feed = null!;
+    private MapSnapshot map = null!;
+    private InboxSnapshot inbox = null!;
+    private PanelSnapshot panel = null!;
+    private IReadOnlyList<FeedEntry> activity = [];
+    private bool busy;
+    private string? error;
+
+    // The simulator's time: the panel tracks it from every event; the feed's is the fallback before the panel saw one.
+    private long? LatestSimTimeMs => panel.LatestSimTimeMs ?? feed.LatestSimTimeMs;
+
+    // The inbox item the simulator waits for at a gate, if any; it comes first in "Needs a person", then newest first.
+    private string? AwaitedItem => NeedsAPerson.AwaitedItem(inbox);
+
+    private IReadOnlyList<InboxItem> OpenItems => NeedsAPerson.Items(inbox);
+
+    private string StateClass => panel.State?.ToString().ToLowerInvariant() ?? "unknown";
+
+    private string StateText => panel.State switch
+    {
+        null => "no simulator",
+        SimState.Waiting => "waiting",
+        { } state => state.ToString().ToLowerInvariant(),
+    };
+
+    // One line in the header: what the presenter should know right now.
+    private string Caption => panel switch
+    {
+        { State: null } => "No simulator in panel mode yet: start the demo with scripts/demo.sh start.",
+        { Gate: { WaitingForRole: LiveControl.PresenterRole } gate } => $"Waiting for the presenter: {gate.WaitingFor}",
+        { Gate: { } gate } => $"Waiting for the {gate.WaitingForRole?.Replace('-', ' ')}: decide under Needs a person",
+        { State: SimState.Ready } => "Ready. Press Start.",
+        { State: SimState.Paused or SimState.Finished, Note: { Length: > 0 } note } => note,
+        _ => "",
+    };
+
+    protected override void OnInitialized()
+    {
+        Read();
+        Feed.Changed += OnChanged;
+        MineMap.Changed += OnChanged;
+        Inbox.Changed += OnChanged;
+        Control.Changed += OnChanged;
+    }
+
+    private void Read()
+    {
+        feed = Feed.Snapshot;
+        map = MineMap.Snapshot;
+        inbox = Inbox.Snapshot;
+        panel = Control.Snapshot;
+        activity = ActivityStream.Of(feed.Entries);
+    }
+
+    // Raised on the bus listener's thread: hop onto the renderer's dispatcher.
+    private async void OnChanged()
+    {
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                Read();
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private Task ToggleAsync(AgentActivity agent) => SendAsync(Control.KillSwitch(agent.Name, off: !agent.Killed));
+
+    private async Task SendAsync(BusEvent command)
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            await Publisher.PublishAsync(command, stopping.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            error = $"Could not send {EventText.ShortSubject(command.Subject)}: {ex.Message}";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void ShowError(string message) => error = message;
+
+    public void Dispose()
+    {
+        Feed.Changed -= OnChanged;
+        MineMap.Changed -= OnChanged;
+        Inbox.Changed -= OnChanged;
+        Control.Changed -= OnChanged;
+        stopping.Cancel();
+        stopping.Dispose();
+    }
+}
