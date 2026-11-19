@@ -120,7 +120,7 @@ public class InboxTests
         // The second gate (T+16:00) says what the script would decide; the inbox offers it, the person decides.
         var repairGate = await WaitForAsync(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Repair }, ct);
         Assert.Equal(
-            (SimClock.Parse("T+16:00"), (DecisionOutcome?)DecisionOutcome.Rejected, "Section-4 is orange and the fitter is over his hours"),
+            (SimClock.Parse("T+16:00"), (DecisionOutcome?)DecisionOutcome.Rejected, "Section-4 is orange and the fitter would exceed the 10-hour limit"),
             (repairGate.SimTimeMs, repairGate.Read<SimStatus>().ScriptedOutcome, repairGate.Read<SimStatus>().ScriptedComment));
         inbox = Fill([.. bus.Log, Golden.Value.Single(e => e.Id == "safety-risk-0003"), Golden.Value.Single(e => e.Id == "maintenance-0002")]);
         await bus.PublishAsync(inbox.Decide(Repair, DecisionOutcome.Rejected, "no")!, ct);
@@ -232,7 +232,7 @@ public class InboxTests
         Assert.Equal("safety-risk-0003", withdraw.EventId);
         Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "maint-fan-4b-sim-0006").State);
         var repair = inbox.Decided.Single(i => i.Id == "maint-fan-4b-crew-sim-0001");
-        Assert.Equal((InboxItemState.Rejected, "sim-0009", "Section-4 is orange and the fitter is over his hours"), (repair.State, repair.DecisionEventId, repair.Comment));
+        Assert.Equal((InboxItemState.Rejected, "sim-0009", "Section-4 is orange and the fitter would exceed the 10-hour limit"), (repair.State, repair.DecisionEventId, repair.Comment));
         Assert.Null(inbox.Gate);
         Assert.Equal(SimClock.Parse("T+42:00"), inbox.LatestSimTimeMs); // the clock ran on after the script (decision 0013)
     }

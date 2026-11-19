@@ -313,7 +313,7 @@ Act 5: failures do not change safety (decision 0005).
 | T+12:00 | Act 3 (second pause): fleet dispatch re-plans `truck-a` to section-2 | Envelope **rejects** decline → ramp → section-2 (**E3**), **approves** decline → section-1 → section-2 | – |
 | T+15:00 | Act 4, gate 1: the safety officer **approves** the withdrawal | – | crew-a moves to section-1 (by `crew-sim`); section-4 stays orange (0.70) |
 | T+15:00 | Shift planning reassigns crew-a; maintenance brings the window forward | – | crew-a works in section-1 until T+08:00 (section-2 has `truck-a` coming); **flagged:** the fitter would work 10.6 h (> 10 h). Section-4 is orange and empty, so the repair of fan-4b moves to now; the item shows the fitter's flag |
-| T+16:00 | Act 4, gate 2: the safety officer **rejects** the repair ("Section-4 is orange and the fitter is over his hours") | – | The fan's callout: "repair rejected by the safety officer"; the roster stays open |
+| T+16:00 | Act 4, gate 2: the safety officer **rejects** the repair ("Section-4 is orange and the fitter would exceed the 10-hour limit") | – | The fan's callout: "repair rejected by the safety officer"; the roster stays open |
 | T+20:30 | Act 5: presenter kills `fleet-dispatch` | Envelope would reject any further dispatch proposal (**E6**) | `truck-a` stops for **manual dispatch** (reported at section-1, on its way to section-2) |
 | T+23:00 | End card: the five key sentences (live only) | – | – |
 

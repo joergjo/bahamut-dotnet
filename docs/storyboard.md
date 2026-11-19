@@ -10,7 +10,7 @@ A review on 2026-11-19 (after increment 18d) found the flow confusing, although 
 
 - Several things happened with no visible consequence: two maintenance proposals and a shift roster that were only logged, a halt in a zone without trucks, a manned truck without a role, and a lock and halt lifted in the hour after the script.
 - Acts 2 and 3 fell on the same simulated second (T+12:00), so the agent chain was over before the presenter could say anything.
-- The audience could catch contradictions: a truck re-routed through the zone where both crews end up, and a maintenance agent asking to send the fitter who is over his hours into an orange zone.
+- The audience could catch contradictions: a truck re-routed through the zone where both crews end up, and a maintenance agent asking to send the fitter who would exceed the 10-hour limit into an orange zone.
 - Act 5's kill switch had no motive.
 
 ## The guiding question
@@ -71,7 +71,7 @@ Each act answers part of it and has one key sentence, one visible consequence an
   2. Two agents follow up on the same decision, at once:
      - Shift Planning re-rosters crew-a for the rest of the shift and flags the fitter: he would work 10.6 h.
      - Maintenance sees that section-4 is now empty and proposes repairing fan-4b now. The job needs a fitter, and the item shows Shift Planning's flag on that fitter next to it.
-  3. **Gate 2 (T+16:00):** the safety officer rejects the repair: section-4 is orange, and the only fitter is over his hours. The fan callout shows "repair rejected by the safety officer".
+  3. **Gate 2 (T+16:00):** the safety officer rejects the repair: section-4 is orange, and the only fitter would exceed the 10-hour limit. The fan callout shows "repair rejected by the safety officer".
 - **Presenter:** approve at gate 1, reject at gate 2. At each gate the button the script expects pulses, and at gate 2 the comment field already holds the prepared comment (from the scripted step, via `sim.status`).
 
 ### Act 5 · AI off, safety stays on · T+20:30, gate (target after increment 21)

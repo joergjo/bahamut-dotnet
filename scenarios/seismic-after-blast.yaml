@@ -90,7 +90,7 @@ steps:
     decision: rejected
     recommendation: maint-fan-4b-crew-sim-0001
     role: safety-officer
-    comment: Section-4 is orange and the fitter is over his hours
+    comment: Section-4 is orange and the fitter would exceed the 10-hour limit
 
   # Act 5 - disruption: the dispatch kill-switch: autonomous trucks stop and fall back to manual
   # dispatch; the safety layer is unchanged. Live, the presenter panel sends the kill switch instead
