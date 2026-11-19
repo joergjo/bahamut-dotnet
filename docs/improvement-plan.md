@@ -107,7 +107,7 @@ This puts the business case on screen without claiming real numbers.
 
 ### P3: production path and governance
 
-**28 · Store-and-forward to the cloud.** While the cloud link is down, audit events queue at the edge and drain on reconnect, with the backlog visible in act 5. Cross-site optimisation stays in the talk track.
+**28 · Store-and-forward to the cloud.** *Dropped (user, 2026-11-19): the system works only on site, and increment 18a removes the cloud link stub (`docs/ux-plan.md`). Cloud training and cross-site optimisation stay in the talk track.*
 
 **29 · Accountability and access.**
 
@@ -133,9 +133,10 @@ This puts the business case on screen without claiming real numbers.
 
 - Real TARP values, real mine standards or real sensor integrations. Demo values stay labelled as such.
 - An LLM in any decision path, including dispatch optimisation (item 26 stays deterministic).
-- Multi-site deployment. Three countries stay in the talk track; cross-site work would need item 28 first.
+- Multi-site deployment. Three countries stay in the talk track; cross-site work is out of scope (item 28 is dropped).
 
 ### Decisions (2026-11-18)
 
 1. Item 19: **option A**. All three routes in act 3 are rejected, and `truck-a` goes to manual dispatch at T+12:00.
 2. Items 19–22 are now open increments in `docs/implementation-plan.md`, which holds their working scope. Items 23–31 stay here as the backlog.
+3. 2026-11-19: a usability review added increments 18a–18d before 19 (`docs/ux-plan.md`): remove the cloud link, one control room view, agent provenance on screen, a living map. UI for 19–22 goes into the control room.
