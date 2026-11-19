@@ -34,10 +34,10 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | --- | --- | --- |
 | 0001 | Agent Framework for rationales, prompts, rubric | 0b, 1b |
 | 0002 | Deterministic kernel, event components, event-driven time | 1–3 |
-| 0003 | Fleet commands, safety envelope, dispatch, loading point | 3–5, 10a |
+| 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks | 3–5, 10a, 18g |
 | 0004 | Human decisions, crew withdrawal, shift planning, the second gate | 7, 8, 18e |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
-| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language | 10, 11, 18b–18f |
+| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips | 10, 11, 18b–18g |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
 | 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
@@ -53,7 +53,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 ### Working notes
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames` and `Origins` (display name); a new node or zone needs a position in `MapLayout`. A new safety-layer event needs its rule in `Origins.SafetyRuleOf` (pinned in `ProvenanceTests`); an agent output with a place on the map gets a callout in `Callouts.CalloutOf`, a world event agents cite as evidence a mark in `Callouts.MarkOf` (decision 0006, 18c); a world event that should animate on the map a case in `MineMap.Animate`, a CSS animation and a test in `LivingMapTests` (18d).
-- **Storyline (18e):** the main scenario follows `docs/storyboard.md`; change the storyboard first. Every caption is an act's key sentence; act 2 and act 3 each have a pause at T+12:00. A moment with more than three agent or safety outputs is revealed step by step in the web UI (`RevealQueue`, `RevealPump`); a stage-run step that waits for an agent output must wait for its reveal, not just its arrival. Live gates carry the scripted outcome and comment (`SimStatus`); `stage-run.mjs` decides with `decideAtGate(label, 'approve'|'reject')` on the pulsing button. Scripted decisions after T+16:00 renumber the kill switch (`sim-0010` now).
+- **Storyline (18e, 18g):** the main scenario follows `docs/storyboard.md`; change the storyboard first. Every caption is an act's key sentence; acts 2 and 3 share one pause at T+12:00, act 3 being a chapter (`caption:` with `holds:` right after the pause) that the control room's first Continue reveals while the simulator stays paused; a stage-run step after it must check the simulator is still paused, and the second Continue resumes. A moment with more than three agent or safety outputs is revealed step by step in the web UI (`RevealQueue`, `RevealPump`); a stage-run step that waits for an agent output must wait for its reveal, not just its arrival. Live gates carry the scripted outcome and comment (`SimStatus`); `stage-run.mjs` decides with `decideAtGate(label, 'approve'|'reject')` on the pulsing button. Scripted events after T+16:00 renumber the kill switch (`sim-0011` since the survey report at T+20:00, 18g). A truck added to a scenario without moving `sim-` ids: `parked: true` (own id sequence, `parked-0001`).
 - **Plain language (18f):** new control room text goes through `PlainText.Short` / `RuleText` (no ids, rule ids or scores; the regex test in `PlainLanguageTests` checks both golden logs); a new rule needs its catalogue text. Technical detail goes to `EventText.Describe` (log) and tooltips.
 - **Control room renders:** a click lambda in `ControlRoom.razor` that captured a pattern variable made every render re-create the header's components, and the circuit died in `PresenterControls` (18e, decision 0006). Put such markup in its own component; if the stage run hangs, look for "Unhandled exception in circuit" in `.demo/logs/Bahamut.Web.log`.
 - **Scenario captions:** a pause's `note` and a `caption:` step become `sim.caption` events, published only by the live simulator (`Schedule(..., captions: true)`); the kernel, golden logs and hosted components never see them (decision 0006, 18d). Keep captions at 70 characters or less (`MapLayout.CaptionMaxLength`, tested); a new act moment without a pause gets a `caption:` step in the YAML only (`BuiltInScenarios` carries none).
@@ -71,9 +71,8 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–18f | Finished | See "Finished increments" | – | – |
-| 18g | Pacing, agent chips, act 5 fault | One pause at T+12:00 with act 3 revealed on Continue; agent chips light up with their reveal and use neutral switches; act 5: Fleet Dispatch acts on a wrong survey report and a person switches it off | 18f (done) | 2, 3, 5 |
-| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18g | 3, 5 |
+| 0–18g | Finished | See "Finished increments" | – | – |
+| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18g (done) | 3, 5 |
 | 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
 | 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
@@ -84,20 +83,6 @@ Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e, done
 
 UI for 19–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: E7/X6 and the heartbeat failures (19, 20) need their rules in `Origins.SafetyRuleOf`, people's commands (21) are `Provenance.Person` with their role. In 19 the three rejected routes of act 3 each get a verdict badge on the map; check that the badges of decline > ramp > section-2 and decline > ramp > section-4 > section-3 > section-2 (same longest leg) do not overlap, and offset them if they do. A badge on the decline > ramp leg also covers the callouts below section-1 and section-2 (seen in the methane scenario from T+08:00 to T+11:00, where the approved ramp route's badge is still fresh); place badges so they avoid callout slots too, and extend the 18c layout test to callouts. In 19 trucks move on the map (18d): a truck halted by X6 stops at its last node passed, like any stop.
 
-### 18g · Pacing, agent chips, act 5 fault
-
-Goal: three findings from the user's run of 18f (2026-11-19), with the storyboard updated first (`docs/storyboard.md`, acts 2, 3 and 5, "On-screen language").
-
-- **One pause at T+12:00:** remove the second pause. The reveal stops after act 2's last step (the recommendation); act 3's steps (dispatch proposals, verdicts, fleet recommendation) are held until the presenter presses Continue, which then reveals them with act 3's caption instead of resuming the simulator; the next Continue resumes it. Presentation only (`RevealQueue` gets a held chapter; the header's Continue releases it first). Decide how act 3's caption is attached (e.g. a caption step at T+12:00 after the pause marks the chapter) and keep it in the golden log as today's captions are. Gates and the inbox are never held back. Update decision 0006 ("Two pauses at T+12:00").
-- **Agent chips:** no lasting "active" state. A chip lights up for about two seconds when one of its outputs is revealed (driven by the reveal queue, not by the feed), and shows the agent's last output as a short plain text (`EventText.Short`), not "n outputs, last at". Switches are neutral ("Switch off" / "Switch on"); only the switch a presenter gate expects is red and pulses. A chip whose last three proposals were all rejected shows a warning ("3 proposals rejected in a row"), computed in `Bahamut.Presentation` from verdicts.
-- **Act 5 fault:**
-    - New world event for a survey report (subject and payload in `Subjects.cs` / `Payloads.cs`, e.g. `survey.report` with zone and status "cleared"), as a scenario step at T+20:00. Only Fleet Dispatch reads it: a cleared loading zone counts as open for its planning until a newer lock event says otherwise. The exclusion zone controller and the envelope ignore it (only their rules or a person lift a lock; a test pins that).
-    - New autonomous truck `truck-c`, idle at the crusher, loading point section-3. Fleet Dispatch gains one rule: send an idle autonomous truck to its loading point when that zone becomes open (deterministic, fixed routes, shortest first). On the survey report it proposes routes into section-3; the envelope rejects each (E1); after three attempts dispatch publishes "Manual dispatch" for truck-c (existing rule). Check that every route to section-3 is rejected at T+20:00 with and without increment 19.
-    - The act 5 gate stays at T+20:30 (kill `fleet-dispatch`), caption and end card line 5 become "When an agent goes wrong, the guard rails hold and a person switches it off."
-    - Check before coding: adding truck-c at the scenario start renumbers every later `sim-` id, including the recommendation ids the scenario's decision steps refer to; prefer a way that keeps earlier ids (e.g. truck-c reported by the fleet simulator after the scripted start events), or remap ids in the scenario and the cache. A new Fleet Dispatch rationale situation may need a prompt change (version bump, pinned hash).
-- **Ripple:** golden log of the main scenario (pause removed, survey report, truck-c, new dispatch outputs), rationale cache (`prerun`), `scripts/stage-run.mjs` (one Continue reveals act 3, the second resumes; waits for the rejection warning before the kill), fallback video, `docs/rehearsal-checklist.md` (acts 2, 3 and 5), README (expected flow, fleet dispatch, control room), decision 0003 (survey report, idle trucks) and 0006 (pacing, chips).
-- **Tests:** held chapter released by Continue, gates not held; chip highlight follows the reveal; rejection warning after three rejected proposals in a row (and reset by an approval); survey report ignored by the safety layer; act 5 in the kernel: three E1 rejections for truck-c, manual dispatch, then E6 after the kill.
-
 ### 19 · People geofence (E7, X6)
 
 Goal: the capstone's Exclusion Zone Agent "geofences autonomous equipment around people and blasting". Today no rule reads crew positions, and in act 3 the envelope approves `truck-a` through section-1, where crew-b works.
@@ -107,6 +92,7 @@ Goal: the capstone's Exclusion Zone Agent "geofences autonomous equipment around
 - **X6 (exclusion zone controller, runtime):** when people and an autonomous truck are in the same zone, halt autonomous vehicles there; lift the halt when the zone has no people any more (as X5). `crew.position` is already one of its world subjects.
 - **Dispatch:** treat a zone with people like a closed zone when re-planning (it already avoids them as a destination), and re-plan when a crew enters a zone on a truck's remaining route.
 - **Act 3, decided (user, 2026-11-18): all three routes are rejected.** decline → ramp → section-2 (E3), decline → section-1 → section-2 (E7, crew-b), decline → ramp → section-4 → section-3 → section-2 (E1, E2, E3). After the third rejection dispatch stops `truck-a` at the decline and publishes "Manual dispatch" at T+12:00. Follow `docs/storyboard.md` (acts 3 and 5): the three verdicts are revealed one by one (18e: the reveal paces any moment with more than three outputs, so the extra proposal and the fleet recommendation are paced too), the dispatch item stays open through act 4, and in act 5 (optional step 4 since 18g) a person dispatches `truck-a` by hand: the ramp route to section-2 is rejected (E3), the route back to the crusher is approved. Confirm with a kernel test that exactly that holds at T+20:30, and update the storyboard if not.
+- **Act 5 after 18g:** truck-c's three routes to section-3 at T+20:00 all enter locked section-3, so E1 rejects each with or without E7 (the route via section-1 also gets E7). Dispatch's new opened-zone rule (18g) sends idle trucks; with E7 it must also skip a loading point with people. The hand-over card for truck-c is superseded by its dispatch item after the switch-off; act 3's new manual dispatch of truck-a will behave the same way. The verdict line names only the first broken rule (18g), so E1 stays the reason shown for truck-c.
 - **Open point, check before coding (workflow step 2a):** scenario start routes bypass the envelope. In `methane-section-2` `truck-a` starts heading for section-2, where crew-c works. X6 would halt it on arrival; decide with the user whether start routes are judged by the same rules, or the scenario changes.
 - **Ripple:** both golden logs, the rationale cache (new fleet recommendation, renumbered ids), `scripts/stage-run.mjs` (act 3 now has a "Needs a person" item in the control room; act 5 gates may change), the README's envelope, fleet dispatch and expected-flow tables, `docs/rehearsal-checklist.md`, decision 0003 (new record or implementation notes).
 - **Tests:** E7 and X6 unit tests with mutation checks; a property test over every route in `MineLayout` and every crew placement; a golden-log check that no autonomous truck shares a zone with people at any tick.
@@ -175,6 +161,7 @@ Goal: the capstone's success measures on screen, as demo values.
 | 18d | Living map | 0006 (implementation notes), README (control room, mine map, scenario captions, known limitations, projects, next steps), `docs/rehearsal-checklist.md` |
 | 18e | Storyline | 0006 and 0004 (implementation notes), `docs/storyboard.md`, README (projects, pre-generating rationales, control room, mine map, scenario captions, safety officer inbox, presenter controls, human decisions, maintenance, expected flow, next steps), `docs/rehearsal-checklist.md` |
 | 18f | Plain language | 0006 (implementation notes), `docs/storyboard.md` (examples), README (control room, mine map, scenario captions, expected flow, projects, next steps), `docs/rehearsal-checklist.md` |
+| 18g | Pacing, agent chips, act 5 fault | 0003 and 0006 (implementation notes), `docs/storyboard.md` (acts 3 and 5), README (stage operation, pre-generating rationales, control room, mine map, scenario captions, presenter controls, mine layout and fleet, fleet dispatch, expected flow, next steps), `docs/rehearsal-checklist.md` |
 
 ## Status
 
@@ -210,7 +197,7 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 18d Living map
 - [x] 18e Storyline
 - [x] 18f Plain language
-- [ ] 18g Pacing, agent chips, act 5 fault
+- [x] 18g Pacing, agent chips, act 5 fault
 - [ ] 19 People geofence
 - [ ] 20 Fail-safe on stale or missing safety inputs
 - [ ] 21 People start stop-work, evacuation and kill switches
