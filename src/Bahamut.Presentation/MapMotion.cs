@@ -56,3 +56,22 @@ public sealed record MapEffect(string Id, MarkKind Kind, string Zone, long SimTi
 /// <summary>The act caption at the bottom of the map (increment 18d), from <c>sim.caption</c>.</summary>
 /// <param name="EndCard">The show's key sentences, shown over the map (increment 18e); null for an act caption.</param>
 public sealed record MapCaption(string Text, long SimTimeMs, IReadOnlyList<string>? EndCard = null);
+
+/// <summary>
+/// Whether the end card is on screen (increment 18f): the script's end card caption makes it ready, the presenter shows it
+/// ("Show summary" or F) and hides it (again, or a click on the card). Remembered by the card's time, so a new run's end card
+/// waits for the presenter again. One per page: the show is one window, mirrored to the projector.
+/// </summary>
+public sealed class SummaryToggle
+{
+    private long? shownFor;
+
+    /// <summary>The script's end card has arrived.</summary>
+    public static bool IsReady(MapCaption? caption) => caption?.EndCard is not null;
+
+    /// <summary>The presenter asked for this end card.</summary>
+    public bool IsShown(MapCaption? caption) => IsReady(caption) && shownFor == caption!.SimTimeMs;
+
+    /// <summary>Shows a ready end card, or hides the one on screen.</summary>
+    public void Toggle(MapCaption? caption) => shownFor = IsShown(caption) || !IsReady(caption) ? null : caption!.SimTimeMs;
+}

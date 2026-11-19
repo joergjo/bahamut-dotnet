@@ -56,6 +56,8 @@ public sealed record InboxEffect(bool ApproveHasEffect, string OnApprove, string
 /// <param name="Zone">The zone the item concerns (a maintenance window's zone), if any.</param>
 /// <param name="StartsAtSimTimeMs">When a maintenance window starts (increment 18e).</param>
 /// <param name="RequiredQualification">Who must do a maintenance window's work, e.g. "fitter".</param>
+/// <param name="Why">One plain line on why the item is here, for the control room (increment 18f).</param>
+/// <param name="Flag">At most one flag in plain words, e.g. "Fitter would work 10.6 h (limit 10 h)" (increment 18f).</param>
 /// <param name="Conflicts">
 /// Another agent's flags that bear on this item (increment 18e): for a maintenance window, Shift Planning's latest fatigue
 /// flags on people with the required qualification in the crew that worked the window's zone. A join in the inbox, so it
@@ -85,7 +87,9 @@ public sealed record InboxItem(
     string? Zone = null,
     long? StartsAtSimTimeMs = null,
     string? RequiredQualification = null,
-    IReadOnlyList<string>? Conflicts = null)
+    IReadOnlyList<string>? Conflicts = null,
+    string? Why = null,
+    string? Flag = null)
 {
     /// <summary>Flags from other agents on this item (see <c>Conflicts</c>); empty if none.</summary>
     public IReadOnlyList<string> ConflictFlags => Conflicts ?? [];
@@ -143,6 +147,8 @@ public sealed class Inbox
     private readonly Lock gate = new();
     private readonly HashSet<string> seen = new(StringComparer.Ordinal);
     private ImmutableList<InboxItem> items = [];
+    private readonly Dictionary<string, string> subjects = new(StringComparer.Ordinal);
+    private ImmutableSortedDictionary<string, CrewPosition> crews = ImmutableSortedDictionary.Create<string, CrewPosition>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, ShiftRosterProposal> rosters = ImmutableSortedDictionary.Create<string, ShiftRosterProposal>(StringComparer.Ordinal);
     private int run;
     private int commands;
@@ -206,6 +212,7 @@ public sealed class Inbox
                 return false;
             }
 
+            subjects[evt.Id] = evt.Subject;
             var before = (latest, waiting);
             latest = latest is { } l ? Math.Max(l, evt.SimTimeMs) : evt.SimTimeMs;
             if (evt.Subject == Subjects.SimStatus)
@@ -305,30 +312,42 @@ public sealed class Inbox
     {
         switch (evt.Subject)
         {
+            case Subjects.CrewPosition:
+                var crew = evt.Read<CrewPosition>();
+                crews = crews.SetItem(crew.CrewId, crew);
+                return false;
+
             case Subjects.RiskRecommendation:
                 var risk = evt.Read<RiskRecommendation>();
+                string[] here = [.. crews.Values.Where(c => c.Zone == risk.Zone && c.Headcount > 0).Select(c => c.CrewId)];
                 return Offer(new InboxItem(
                     risk.Id, InboxItemKind.WithdrawCrew, evt.Id, risk.Agent, evt.SimTimeMs,
-                    $"Withdraw crews from {risk.Zone}",
+                    $"Withdraw {(here.Length == 0 ? "everyone" : PlainText.Join(here))} from {risk.Zone}",
                     $"{risk.Tarp.Id} at {Lower(risk.Tarp.Level)}: {risk.Recommendation}",
-                    risk.Tarp.Level, [], risk.Evidence, risk.Rationale), risk.DecisionType);
+                    risk.Tarp.Level, [], risk.Evidence, risk.Rationale,
+                    Zone: risk.Zone,
+                    Why: PlainText.LevelLine(risk.Zone, risk.Tarp.Level, risk.Evidence, id => subjects.GetValueOrDefault(id))), risk.DecisionType);
 
             case Subjects.FleetRecommendation:
                 var fleet = evt.Read<FleetRecommendation>();
                 return Offer(new InboxItem(
                     fleet.Id, InboxItemKind.ManualDispatch, evt.Id, fleet.Agent, evt.SimTimeMs,
-                    $"{fleet.TruckId}: {fleet.Recommendation}",
+                    $"Hand {fleet.TruckId} over to a person",
                     $"Fleet dispatch gave up re-planning {fleet.TruckId}.",
-                    null, [], fleet.Evidence, fleet.Rationale), fleet.DecisionType);
+                    null, [], fleet.Evidence, fleet.Rationale,
+                    Why: $"Fleet Dispatch found no safe route for {fleet.TruckId}"), fleet.DecisionType);
 
             case Subjects.MaintenanceWindowProposed:
                 var window = evt.Read<MaintenanceWindow>();
                 var offered = Offer(new InboxItem(
                     window.Id, InboxItemKind.MaintenanceWindow, evt.Id, window.Agent, evt.SimTimeMs,
-                    window.BroughtForward ? $"Repair {window.Equipment} in {window.Zone} now" : $"Maintenance on {window.Equipment} in {window.Zone}",
+                    window.BroughtForward ? $"Repair {window.Equipment} in {window.Zone} now" : $"Service {window.Equipment} at the next shift change",
                     $"{SimClock.Format(window.StartSimTimeMs)} to {SimClock.Format(window.EndSimTimeMs)}{(window.BroughtForward ? ", brought forward" : "")}; needs a {window.RequiredQualification} — {window.Reason}",
                     null, [], window.Evidence, window.Rationale,
-                    Zone: window.Zone, StartsAtSimTimeMs: window.StartSimTimeMs, RequiredQualification: window.RequiredQualification), window.DecisionType);
+                    Zone: window.Zone, StartsAtSimTimeMs: window.StartSimTimeMs, RequiredQualification: window.RequiredQualification,
+                    Why: window.BroughtForward
+                        ? $"{window.Zone} is empty and closed anyway; the work needs a {window.RequiredQualification}"
+                        : $"{window.Equipment} vibration is rising"), window.DecisionType);
                 return Supersede(window.Supersedes) | offered;
 
             case Subjects.ShiftRosterProposed:
@@ -337,9 +356,11 @@ public sealed class Inbox
                 rosters = rosters.SetItem(roster.CrewId, roster);
                 return joined | Offer(new InboxItem(
                     roster.Id, InboxItemKind.ShiftRoster, evt.Id, roster.Agent, evt.SimTimeMs,
-                    $"Reassign {roster.CrewId}: {roster.FromZone} to {roster.ToZone}",
+                    $"Move {roster.CrewId} to {roster.ToZone} for the rest of the shift",
                     $"Until {SimClock.Format(roster.UntilSimTimeMs)}; {(roster.Violations.Count == 0 ? "no violations" : $"{roster.Violations.Count} flagged")}.",
-                    null, roster.Violations, roster.Evidence, roster.Rationale), roster.DecisionType);
+                    null, roster.Violations, roster.Evidence, roster.Rationale,
+                    Why: $"{roster.CrewId} was withdrawn from {roster.FromZone}",
+                    Flag: roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired ? PlainText.FatigueFlag(tired) : null), roster.DecisionType);
 
             case Subjects.HumanDecision:
                 var decision = evt.Read<HumanDecision>();
@@ -404,7 +425,8 @@ public sealed class Inbox
                 $"dispatch-{truck.TruckId}-{evt.Id}", InboxItemKind.DispatchTruck, evt.Id, evt.Source, evt.SimTimeMs,
                 $"Dispatch {truck.TruckId} by hand",
                 $"{truck.TruckId} (autonomous) waits in manual dispatch at {truck.Node}; its loading point is {truck.LoadingPoint}. Fleet dispatch no longer drives it.",
-                null, [], [evt.Id], null, TruckId: truck.TruckId, Routes: routes));
+                null, [], [evt.Id], null, TruckId: truck.TruckId, Routes: routes,
+                Why: $"{truck.TruckId} waits at {PlainText.Place(truck.Node)}; no agent drives it"));
             return true;
         }
 
@@ -432,16 +454,17 @@ public sealed class Inbox
             return item;
         }
 
+        var flagged = rosters.Values
+            .Where(r => r.FromZone == zone)
+            .SelectMany(r => r.Members.Where(m => m.FatigueViolation && m.Qualification == qualification).Select(m => (Roster: r, Member: m)))
+            .ToList();
         string[] conflicts =
         [
-            .. rosters.Values
-                .Where(r => r.FromZone == zone)
-                .SelectMany(r => r.Members
-                    .Where(m => m.FatigueViolation && m.Qualification == qualification)
-                    .SelectMany(m => r.Violations.Where(v => v.StartsWith(m.PersonId + " ", StringComparison.Ordinal)))
-                    .Select(v => $"{Origins.AgentDisplayName(r.Agent)} flags {v}")),
+            .. flagged.SelectMany(f => f.Roster.Violations
+                .Where(v => v.StartsWith(f.Member.PersonId + " ", StringComparison.Ordinal))
+                .Select(v => $"{Origins.AgentDisplayName(f.Roster.Agent)} flags {v}")),
         ];
-        return conflicts.Length == 0 ? item : item with { Conflicts = conflicts };
+        return conflicts.Length == 0 ? item : item with { Conflicts = conflicts, Flag = PlainText.FatigueFlag(flagged[0].Member) };
     }
 
     private bool Offer(InboxItem item, DecisionType type)
@@ -472,6 +495,8 @@ public sealed class Inbox
         seen.Clear();
         items = [];
         rosters = rosters.Clear();
+        crews = crews.Clear();
+        subjects.Clear();
         commands = 0;
         latest = null;
         waiting = null;

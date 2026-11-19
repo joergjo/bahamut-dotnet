@@ -6,62 +6,90 @@
 @inject BusPublisher Publisher
 
 <article class="inbox-item prov-@Css.Kebab(Item.Provenance) @(Awaited ? "awaited" : "") @(Item.Level is { } level ? $"tarp-{Css.Kebab(level)}" : "") @(Compact ? "compact" : "") @(Selected ? "selected" : "") @(InChain ? "in-chain" : "")">
-    <header class="@(OnSelect.HasDelegate ? "selectable" : "")" @onclick="SelectAsync" title="@(OnSelect.HasDelegate ? "Show the evidence chain" : null)">
-        <ProvenanceMark Origin="Item.Provenance" Label="@Item.By" />
-        <span class="kind">@KindText(Item.Kind)</span>
-        @if (Item.Level is { } tarp)
-        {
-            <span class="tarp-badge tarp-@Css.Kebab(tarp)">@tarp.ToString().ToUpperInvariant()</span>
-        }
-        @if (Awaited)
-        {
-            <span class="awaited-badge">The simulator waits for this</span>
-        }
-        <span class="muted">@Item.SimTime@(Compact ? "" : $" · {Item.Id}")</span>
-    </header>
-    <h3>@Item.Title</h3>
-    <p>@Item.Summary</p>
-    @if (Item.Flags.Count > 0)
+    @if (Compact)
     {
-        <ul class="flags">
-            @foreach (var flag in Item.Flags)
+        @* The control room's short card (increment 18f): the action, one line on why, at most one flag, the model's text
+           behind "Why?", the buttons. Effects, ids and evidence stay on /inbox and /log. *@
+        <header class="@(OnSelect.HasDelegate ? "selectable" : "")" @onclick="SelectAsync" title="@(OnSelect.HasDelegate ? "Show the evidence chain" : null)">
+            <ProvenanceMark Origin="Item.Provenance" Label="@Item.By" />
+            @if (Awaited)
             {
-                <li>@flag</li>
+                <span class="now-tag" title="The simulator waits for this decision">now</span>
             }
-        </ul>
+        </header>
+        <h3>@Item.Title</h3>
+        <p class="why-line">@(Item.Why ?? Item.Summary)</p>
+        @if (Item.Flag is { } flag)
+        {
+            <p class="flag">@flag</p>
+        }
+        @if (Item.Rationale is { } why)
+        {
+            <details class="why-details">
+                <summary>Why?</summary>
+                <RationaleText Rationale="why" />
+            </details>
+        }
     }
-    @if (Item.ConflictFlags.Count > 0)
+    else
     {
-        <ul class="flags conflicts">
-            @foreach (var conflict in Item.ConflictFlags)
+        <header class="@(OnSelect.HasDelegate ? "selectable" : "")" @onclick="SelectAsync" title="@(OnSelect.HasDelegate ? "Show the evidence chain" : null)">
+            <ProvenanceMark Origin="Item.Provenance" Label="@Item.By" />
+            <span class="kind">@KindText(Item.Kind)</span>
+            @if (Item.Level is { } tarp)
             {
-                <li>@conflict</li>
+                <span class="tarp-badge tarp-@Css.Kebab(tarp)">@tarp.ToString().ToUpperInvariant()</span>
             }
-        </ul>
-    }
-    @if (Item.Rationale is { } rationale)
-    {
-        <RationaleText Rationale="rationale" />
+            @if (Awaited)
+            {
+                <span class="awaited-badge">The simulator waits for this</span>
+            }
+            <span class="muted">@Item.SimTime@(Compact ? "" : $" · {Item.Id}")</span>
+        </header>
+        <h3>@Item.Title</h3>
+        <p>@Item.Summary</p>
+        @if (Item.Flags.Count > 0)
+        {
+            <ul class="flags">
+                @foreach (var flag in Item.Flags)
+                {
+                    <li>@flag</li>
+                }
+            </ul>
+        }
+        @if (Item.ConflictFlags.Count > 0)
+        {
+            <ul class="flags conflicts">
+                @foreach (var conflict in Item.ConflictFlags)
+                {
+                    <li>@conflict</li>
+                }
+            </ul>
+        }
+        @if (Item.Rationale is { } rationale)
+        {
+            <RationaleText Rationale="rationale" />
+            @if (!Compact)
+            {
+                <p class="meta">The text explains the recommendation; the agent's rules made it.</p>
+            }
+        }
         @if (!Compact)
         {
-            <p class="meta">The text explains the recommendation; the agent's rules made it.</p>
+            <p class="meta">
+                Evidence:
+                @foreach (var id in Item.Evidence)
+                {
+                    <a class="evidence" href="@LogLink(id)">@id</a>
+                }
+                · <a href="@LogLink(Item.EventId)">Ask: show the evidence chain in the log</a>
+            </p>
         }
+        <dl class="effects @(Item.Effect.ApproveHasEffect ? "has-effect" : "log-only")">
+            <dt>@(Item.Kind == InboxItemKind.DispatchTruck ? "Dispatch" : "Approve")</dt><dd>@Item.Effect.OnApprove</dd>
+            <dt>Reject</dt><dd>@Item.Effect.OnReject</dd>
+        </dl>
     }
-    @if (!Compact)
-    {
-        <p class="meta">
-            Evidence:
-            @foreach (var id in Item.Evidence)
-            {
-                <a class="evidence" href="@LogLink(id)">@id</a>
-            }
-            · <a href="@LogLink(Item.EventId)">Ask: show the evidence chain in the log</a>
-        </p>
-    }
-    <dl class="effects @(Item.Effect.ApproveHasEffect ? "has-effect" : "log-only")">
-        <dt>@(Item.Kind == InboxItemKind.DispatchTruck ? "Dispatch" : "Approve")</dt><dd>@Item.Effect.OnApprove</dd>
-        <dt>Reject</dt><dd>@Item.Effect.OnReject</dd>
-    </dl>
     @if (Item.Rejection is { } rejection)
     {
         <p class="inbox-error">@rejection</p>
@@ -86,9 +114,14 @@
     else
     {
         <div class="decide">
-            @if (!Compact || Awaited)
+            @if (!Compact)
             {
                 <input type="text" placeholder="Comment (optional)" aria-label="Comment" value="@comment" @onchange="e => comment = e.Value?.ToString() ?? string.Empty" disabled="@(Item.State != InboxItemState.Open)" />
+            }
+            else if (Awaited && comment.Length > 0)
+            {
+                @* At a gate, the script's comment as one line the presenter may still edit (increment 18f). *@
+                <input type="text" class="comment-line" aria-label="Comment" value="@comment" @onchange="e => comment = e.Value?.ToString() ?? string.Empty" disabled="@(Item.State != InboxItemState.Open)" />
             }
             <button class="approve @(Awaited && ScriptedOutcome == DecisionOutcome.Approved ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Approved)" disabled="@(Item.State != InboxItemState.Open)">Approve</button>
             <button class="reject @(Awaited && ScriptedOutcome == DecisionOutcome.Rejected ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Rejected)" disabled="@(Item.State != InboxItemState.Open)">Reject</button>

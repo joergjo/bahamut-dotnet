@@ -159,7 +159,7 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
 
     // Act 4, gate 2 (T+16:00): the repair brought forward shows Shift Planning's flag on the fitter; the safety officer
     // rejects it with the prepared comment, and the fan's callout says so.
-    await waitFor("Shift Planning's flag on the repair", "!!document.querySelector('.inbox-item.awaited .conflicts li')", 120);
+    await waitFor("Shift Planning's flag on the repair", "(document.querySelector('.inbox-item.awaited .flag')?.textContent ?? '').startsWith('Fitter would work')", 120);
     await decideAtGate('act4-repair', 'reject');
     await waitFor('the fan callout after the rejection', "[...document.querySelectorAll('.callout-line')].some(t => t.textContent.trim() === 'repair rejected')", 30);
 
@@ -169,8 +169,12 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await scene('act5');
     await evaluate("document.querySelector('.agent-chip .kill-switch.expected').click(); true");
 
-    // The end card with the five key sentences, over the map.
-    await waitFor('the end card', "document.querySelectorAll('.end-card li').length === 5", 60);
+    // The end card with the five key sentences, over the map: the script makes it ready, the presenter shows it (18f).
+    await waitFor('Show summary in the header', "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Show summary')", 60);
+    if (await evaluate("!!document.querySelector('.end-card')")) throw new Error('the end card showed before the presenter asked for it');
+    await scene('act5-end');
+    await click('Show summary');
+    await waitFor('the end card', "document.querySelectorAll('.end-card li').length === 5", 10);
 }
 
 // The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00.

@@ -113,7 +113,7 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 | E4 | cannot be checked safely |
 | E6 | its agent is switched off |
 | E7 (increment 19) | enters a zone with people |
-| X rules | the reason the exclusion zone controller already gives, shortened ("locked for 30 min after the blast", "closed to autonomous trucks after the seismic event") |
+| X rules | the reason the exclusion zone controller already gives, shortened ("locked for 30 min after the blast", "closed to autonomous trucks (seismic event)"), short enough for one line in the activity column |
 
 ### Examples
 
@@ -121,5 +121,5 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 | --- | --- |
 | `fleet-dispatch-cmd-0001 REJECTED: E3 section-5-ramp is adjacent to section-4 at orange` | Fleet Dispatch · Route via the ramp: rejected, runs next to orange section-4 |
 | `section-4: orange, score 0.90` | Safety Risk · section-4 is orange: blast, fan and seismic event together |
-| `HALT autonomous vehicles in section-4 (seismic event M1.8, threshold M1.5)` | Safety layer · section-4 closed to autonomous trucks after the seismic event |
+| `HALT autonomous vehicles in section-4 (seismic event M1.8, threshold M1.5)` | Safety layer · section-4 closed to autonomous trucks (seismic event) |
 | Map badge `E3 rejected` | ✗ next to orange zone |

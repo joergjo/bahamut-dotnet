@@ -206,6 +206,10 @@
         <g @key="@($"verdict-{proposal.EventId}")" class="proposal-anchor">
             <polyline class="proposal-hit" points="@MapLayout.Polyline(proposal.Route)" />
             <g class="verdict-badge prov-@Kebab(proposal.Provenance) verdict-@Kebab(proposal.Verdict) @Freshness(proposal.SimTimeMs) @(IsFocused(proposal) ? "focused" : "")" transform="translate(@F(label.X) @F(label.Y))">
+                @if (proposal.RuleTooltip is { } tooltip)
+                {
+                    <title>@tooltip</title>
+                }
                 <rect x="@F(-MapLayout.BadgeHalfWidth)" y="@F(-MapLayout.BadgeHalfHeight)" width="@F(2 * MapLayout.BadgeHalfWidth)" height="@F(2 * MapLayout.BadgeHalfHeight)" rx="6" />
                 <text class="badge-by" x="-86" y="-7">@proposal.By · @proposal.TruckId</text>
                 <path class="badge-shield" d="M-86 3 L-77 0 L-68 3 V9 C-68 14 -72 17 -77 19 C-82 17 -86 14 -86 9 Z" />

@@ -37,7 +37,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0003 | Fleet commands, safety envelope, dispatch, loading point | 3–5, 10a |
 | 0004 | Human decisions, crew withdrawal, shift planning, the second gate | 7, 8, 18e |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
-| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card) | 10, 11, 18b–18e |
+| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language | 10, 11, 18b–18f |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
 | 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
@@ -54,6 +54,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames` and `Origins` (display name); a new node or zone needs a position in `MapLayout`. A new safety-layer event needs its rule in `Origins.SafetyRuleOf` (pinned in `ProvenanceTests`); an agent output with a place on the map gets a callout in `Callouts.CalloutOf`, a world event agents cite as evidence a mark in `Callouts.MarkOf` (decision 0006, 18c); a world event that should animate on the map a case in `MineMap.Animate`, a CSS animation and a test in `LivingMapTests` (18d).
 - **Storyline (18e):** the main scenario follows `docs/storyboard.md`; change the storyboard first. Every caption is an act's key sentence; act 2 and act 3 each have a pause at T+12:00. A moment with more than three agent or safety outputs is revealed step by step in the web UI (`RevealQueue`, `RevealPump`); a stage-run step that waits for an agent output must wait for its reveal, not just its arrival. Live gates carry the scripted outcome and comment (`SimStatus`); `stage-run.mjs` decides with `decideAtGate(label, 'approve'|'reject')` on the pulsing button. Scripted decisions after T+16:00 renumber the kill switch (`sim-0010` now).
+- **Plain language (18f):** new control room text goes through `PlainText.Short` / `RuleText` (no ids, rule ids or scores; the regex test in `PlainLanguageTests` checks both golden logs); a new rule needs its catalogue text. Technical detail goes to `EventText.Describe` (log) and tooltips.
 - **Control room renders:** a click lambda in `ControlRoom.razor` that captured a pattern variable made every render re-create the header's components, and the circuit died in `PresenterControls` (18e, decision 0006). Put such markup in its own component; if the stage run hangs, look for "Unhandled exception in circuit" in `.demo/logs/Bahamut.Web.log`.
 - **Scenario captions:** a pause's `note` and a `caption:` step become `sim.caption` events, published only by the live simulator (`Schedule(..., captions: true)`); the kernel, golden logs and hosted components never see them (decision 0006, 18d). Keep captions at 70 characters or less (`MapLayout.CaptionMaxLength`, tested); a new act moment without a pause gets a `caption:` step in the YAML only (`BuiltInScenarios` carries none).
 - **Golden log:** built from `ScenarioCompiler.Schedule` (compile plus clock ticks, decision 0013): it includes the hour after the script, but not the ticks themselves. One per built-in scenario (`tests/golden/<scenario>.jsonl`; a new scenario also needs a `BuiltInScenarios` entry and an `InlineData` line in the golden-log and YAML tests, decision 0011). Regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
@@ -70,9 +71,8 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–18e | Finished | See "Finished increments" | – | – |
-| 18f | Plain language | No codes in the control room, one line per activity entry, short "Needs a person" cards, end card only after the presenter confirms | 18e (done) | 1–5 |
-| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18f | 3, 5 |
+| 0–18f | Finished | See "Finished increments" | – | – |
+| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18f (done) | 3, 5 |
 | 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
 | 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
@@ -82,18 +82,6 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e, done; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d, all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
 
 UI for 19–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: E7/X6 and the heartbeat failures (19, 20) need their rules in `Origins.SafetyRuleOf`, people's commands (21) are `Provenance.Person` with their role. In 19 the three rejected routes of act 3 each get a verdict badge on the map; check that the badges of decline > ramp > section-2 and decline > ramp > section-4 > section-3 > section-2 (same longest leg) do not overlap, and offset them if they do. A badge on the decline > ramp leg also covers the callouts below section-1 and section-2 (seen in the methane scenario from T+08:00 to T+11:00, where the approved ramp route's badge is still fresh); place badges so they avoid callout slots too, and extend the 18c layout test to callouts. In 19 trucks move on the map (18d): a truck halted by X6 stops at its last node passed, like any stop.
-
-### 18f · Plain language
-
-Goal: the control room speaks to management (`docs/storyboard.md`, "On-screen language", decided with the user 2026-11-19): no codes, short texts, and the end card only when the presenter says the show is over.
-
-- **Rule texts:** a catalogue in `Bahamut.Presentation` (e.g. `RuleText.Of(rule, context)`) with the plain text for every rule `Origins.SafetyRuleOf` can return (E1–E6, X rules; E7 and X6 join in 19). Rule ids stay in `/log` and as a tooltip. A test fails if a rule has no text.
-- **Short event texts:** a second text per event for the control room (e.g. `EventText.Short`), next to today's `Describe`, which stays for the log and the kernel table. No ids, no scores, levels as words. Map labels and callouts use the same texts (verdict badges: "✗ next to orange zone").
-- **Activity column:** one line per entry; a fleet proposal and its envelope verdict merge into one entry (verdict arrives after the proposal; the reveal queue of 18e shows the proposal first, then completes the line). Rationale and "builds on" only for the selected entry.
-- **"Needs a person":** title as the action, one "why" line, at most one flag, buttons; rationale behind "Why?"; no effects list, ids or evidence links (those stay in `/inbox`). Gate: highlight plus a "now" tag; the script's comment as one editable line instead of a text field.
-- **End card on confirmation:** the `endCard:` step provides the lines and enables a "Show summary" button in the header (shortcut F); the card shows only after it is pressed. No simulator gate, so the clock runs on and a truck dispatched by hand keeps driving. Decide in the increment whether pressing it is a bus message (all viewers and `stage-run.mjs` see it) or local to the page; the stage run must be able to press it.
-- **Ripple:** `scripts/stage-run.mjs` (selectors and texts it waits for; presses Show summary), fallback video, `docs/rehearsal-checklist.md` (end of the show), README (control room, scenario captions), decision 0006 (implementation notes). Golden logs unchanged, unless the end card needs a scenario change.
-- **Tests:** rule catalogue complete; short texts for every subject in both golden logs contain no rule id, event id or score (a regex check); merged proposal and verdict entries; the end card is hidden until confirmed.
 
 ### 19 · People geofence (E7, X6)
 
@@ -171,6 +159,7 @@ Goal: the capstone's success measures on screen, as demo values.
 | 18c | Agent provenance and map callouts | 0006 (implementation notes), README (control room, mine map, safety officer inbox, projects, next steps), `docs/rehearsal-checklist.md` |
 | 18d | Living map | 0006 (implementation notes), README (control room, mine map, scenario captions, known limitations, projects, next steps), `docs/rehearsal-checklist.md` |
 | 18e | Storyline | 0006 and 0004 (implementation notes), `docs/storyboard.md`, README (projects, pre-generating rationales, control room, mine map, scenario captions, safety officer inbox, presenter controls, human decisions, maintenance, expected flow, next steps), `docs/rehearsal-checklist.md` |
+| 18f | Plain language | 0006 (implementation notes), `docs/storyboard.md` (examples), README (control room, mine map, scenario captions, expected flow, projects, next steps), `docs/rehearsal-checklist.md` |
 
 ## Status
 
@@ -205,7 +194,7 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 18c Agent provenance and map callouts
 - [x] 18d Living map
 - [x] 18e Storyline
-- [ ] 18f Plain language
+- [x] 18f Plain language
 - [ ] 19 People geofence
 - [ ] 20 Fail-safe on stale or missing safety inputs
 - [ ] 21 People start stop-work, evacuation and kill switches

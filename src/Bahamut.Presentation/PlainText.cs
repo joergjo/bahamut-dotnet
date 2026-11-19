@@ -1,0 +1,298 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Bahamut.Contracts;
+using Bahamut.Safety.Envelope;
+using Bahamut.Safety.ExclusionZone;
+
+namespace Bahamut.Presentation;
+
+/// <summary>
+/// The safety rules in plain words for the control room (increment 18f, <c>docs/storyboard.md</c> "On-screen language").
+/// Rule ids stay in <c>/log</c> and as a tooltip; the control room shows these texts.
+/// </summary>
+public static partial class RuleText
+{
+    /// <summary>The safety envelope's approval: no rule broken.</summary>
+    public const string AllChecks = "E1–E6";
+
+    private static readonly Dictionary<string, string> Plain = new(StringComparer.Ordinal)
+    {
+        [EnvelopeRules.E1] = "runs through a locked zone",
+        [EnvelopeRules.E2] = "enters an orange zone (or red)",
+        [EnvelopeRules.E3] = "runs next to an orange zone",
+        [EnvelopeRules.E4] = "cannot be checked safely",
+        [EnvelopeRules.E6] = "its agent is switched off",
+        ["X1"] = "locked for 30 min after a blast",
+        ["X2"] = "closed to autonomous trucks after a seismic event",
+        ["X4"] = "locked and closed to autonomous trucks: flammable gas",
+        ["X5"] = "open to autonomous trucks again",
+        [AllChecks] = "passes every safety check",
+    };
+
+    private static readonly Dictionary<string, string> Badges = new(StringComparer.Ordinal)
+    {
+        [EnvelopeRules.E1] = "✗ through locked zone",
+        [EnvelopeRules.E2] = "✗ into orange zone",
+        [EnvelopeRules.E3] = "✗ next to orange zone",
+        [EnvelopeRules.E4] = "✗ cannot be checked",
+        [EnvelopeRules.E6] = "✗ agent switched off",
+    };
+
+    /// <summary>Every rule with a text: the envelope's (E1–E4, E6), the exclusion zone controller's (X1, X2, X4, X5) and the approval.</summary>
+    public static IReadOnlyCollection<string> Rules => Plain.Keys;
+
+    /// <summary>The plain text of a rule, e.g. "runs next to an orange zone" for E3; null for an unknown rule.</summary>
+    public static string? Of(string rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return Plain.GetValueOrDefault(rule);
+    }
+
+    /// <summary>
+    /// What a broken rule means for this route, naming the zone: "runs next to orange section-4" (E3), "enters orange
+    /// section-4" (E2), "runs through locked section-3" (E1); the rule's plain text for any other.
+    /// </summary>
+    public static string Of(RuleViolation violation)
+    {
+        ArgumentNullException.ThrowIfNull(violation);
+        var match = violation.Rule switch
+        {
+            EnvelopeRules.E1 => Locked().Match(violation.Detail),
+            EnvelopeRules.E2 => AtLevel().Match(violation.Detail),
+            EnvelopeRules.E3 => Adjacent().Match(violation.Detail),
+            _ => Match.Empty,
+        };
+        return (violation.Rule, match.Success) switch
+        {
+            (EnvelopeRules.E1, true) => $"runs through locked {match.Groups["zone"].Value}",
+            (EnvelopeRules.E2, true) => $"enters {match.Groups["level"].Value} {match.Groups["zone"].Value}",
+            (EnvelopeRules.E3, true) => $"runs next to {match.Groups["level"].Value} {match.Groups["zone"].Value}",
+            _ => Of(violation.Rule) ?? "breaks a safety rule",
+        };
+    }
+
+    /// <summary>The verdict badge on the map for a rejection that broke <paramref name="rule"/>: "✗ next to orange zone".</summary>
+    public static string Badge(string rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return Badges.GetValueOrDefault(rule, "✗ rejected");
+    }
+
+    [GeneratedRegex(@"^(?<zone>\S+) is locked$")]
+    private static partial Regex Locked();
+
+    [GeneratedRegex(@"^(?<zone>\S+) is at (?<level>\S+)$")]
+    private static partial Regex AtLevel();
+
+    [GeneratedRegex(@"^\S+ is adjacent to (?<zone>\S+) at (?<level>\S+)$")]
+    private static partial Regex Adjacent();
+}
+
+/// <summary>
+/// Plain, short texts for the control room (increment 18f): one line, no rule ids, event ids or scores, levels as words.
+/// <see cref="EventText.Describe"/> stays the technical text for <c>/log</c> and the kernel table.
+/// </summary>
+public static class PlainText
+{
+    /// <summary>
+    /// One line for an event. <paramref name="subjectOf"/> resolves an evidence id to its event's subject, so a risk level
+    /// can name its causes ("section-4 is orange: blast, fan and seismic event together"); without it, no causes.
+    /// </summary>
+    public static string Short(BusEvent evt, Func<string, string?>? subjectOf = null)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return evt.Subject switch
+        {
+            Subjects.CrewPosition when evt.Read<CrewPosition>() is var c => $"{c.CrewId} ({c.Headcount} people) in {c.Zone}",
+            Subjects.BlastFired => $"Blast in {evt.Read<BlastFired>().Zone}",
+            Subjects.SensorSeismic when evt.Read<SeismicEvent>() is var s => Inv($"Seismic event, magnitude {s.Magnitude:0.0}, near {s.NearZone}"),
+            Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => $"{v.Fan} vibration {v.Trend} in {v.Zone}",
+            Subjects.SensorGas when evt.Read<GasReading>() is var g => Inv($"Methane at {g.Percent:0.0#}% in {g.Zone}"),
+            Subjects.FleetState when evt.Read<FleetState>() is var f => f.Status switch
+            {
+                TruckStatus.EnRoute => $"{f.TruckId} at {Place(f.Node)}, driving to {f.Route[^1]}",
+                TruckStatus.ManualDispatch => $"{f.TruckId} waits for a person at {Place(f.Node)}",
+                TruckStatus.Halted => $"{f.TruckId} stopped at {Place(f.Node)}",
+                _ => $"{f.TruckId} at {Place(f.Node)}",
+            },
+            Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => (l.Locked, l.Reason) switch
+            {
+                (true, ExclusionZoneRules.BlastReentry) => $"{l.Zone} locked for 30 min after the blast",
+                (true, _) => $"{l.Zone} locked: flammable gas",
+                (false, ExclusionZoneRules.ReentryWindowElapsed) => $"{l.Zone} open again after the blast",
+                (false, _) => $"{l.Zone} open again: methane back down",
+            },
+            Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => h.Reason.StartsWith("seismic", StringComparison.Ordinal)
+                ? $"{h.Zone} closed to autonomous trucks (seismic event)"
+                : $"{h.Zone} closed to autonomous trucks (methane)",
+            Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is var l => l.Reason.StartsWith("methane", StringComparison.Ordinal)
+                ? $"{l.Zone} open to autonomous trucks again (methane down)"
+                : $"{l.Zone} open to autonomous trucks again (quiet for 30 min)",
+            Subjects.FleetCommandProposed when evt.Read<FleetCommand>() is var c => c.Route.Count <= 1
+                ? $"Stop {c.TruckId}"
+                : $"Route {Via(c.Route)}to {c.Route[^1]}",
+            Subjects.FleetCommandApproved when evt.Read<FleetCommand>() is var c => $"{c.TruckId} cleared to drive to {c.Route[^1]}",
+            Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved ? "Route approved" : $"Route rejected, {Reasons(v)}",
+            Subjects.FleetRecommendation when evt.Read<FleetRecommendation>() is var r => $"No safe route for {r.TruckId}: a person takes over",
+            Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is var m => m.BroughtForward
+                ? $"Repair {m.Equipment} now, needs a {m.RequiredQualification}"
+                : $"Service {m.Equipment} at the next shift change",
+            Subjects.ShiftRosterProposed when evt.Read<ShiftRosterProposal>() is var r =>
+                $"{r.CrewId} to {r.ToZone} for the rest of the shift{(Flagged(r) is { } who ? $"; flags the {who}" : "")}",
+            Subjects.RiskZone when evt.Read<RiskZone>() is var r => RiskLine(r, evt.Evidence(), subjectOf),
+            Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r => $"Withdraw everyone from {r.Zone}",
+            Subjects.HumanDecision when evt.Read<HumanDecision>() is var d => $"{Outcome(d.Outcome)} {WhatWasDecided(d.RecommendationId)}",
+            Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {Origins.AgentDisplayName(c.Target)}",
+            Subjects.SimStatus when evt.Read<SimStatus>() is var s => s.State switch
+            {
+                SimState.Waiting => $"Waiting for the {s.WaitingForRole?.Replace('-', ' ')}",
+                SimState.Paused => "Paused",
+                _ => $"Simulator {s.State.ToString().ToLowerInvariant()}",
+            },
+            Subjects.SimCaption => evt.Read<SimCaption>().Text,
+            Subjects.SimControl when evt.Read<SimControl>() is var c => $"Presenter: {c.Action}",
+            Subjects.SimTick => "Clock tick",
+            var subject when Subjects.IsKillSwitch(subject, out var agent) =>
+                $"{Origins.AgentDisplayName(agent)} switched {(evt.Read<ControlCommand>().SwitchesOff ? "off" : "back on")}",
+            _ => EventText.ShortSubject(evt.Subject),
+        };
+    }
+
+    /// <summary>
+    /// The route between its first and last node in words, with a trailing space: "via the ramp ", "via section-1 ", or
+    /// nothing for a direct route. The crusher and the decline are the trunk every route takes, so they are left out.
+    /// </summary>
+    public static string Via(IReadOnlyList<string> route)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        var between = route.Skip(1).SkipLast(1).Where(n => n is not (MineLayout.Crusher or MineLayout.Decline)).Select(Place).ToList();
+        return between.Count == 0 ? "" : $"via {Join(between)} ";
+    }
+
+    /// <summary>
+    /// A proposal and its verdict as one line (increment 18f): "Route via the ramp: rejected, runs next to orange section-4",
+    /// "Route via section-1 to section-2: approved".
+    /// </summary>
+    public static string WithVerdict(FleetCommand proposal, EnvelopeVerdict verdict)
+    {
+        ArgumentNullException.ThrowIfNull(proposal);
+        ArgumentNullException.ThrowIfNull(verdict);
+        if (proposal.Route.Count <= 1)
+        {
+            return $"Stop {proposal.TruckId}: {(verdict.Approved ? "approved" : $"rejected, {Reasons(verdict)}")}";
+        }
+
+        var via = Via(proposal.Route);
+        return verdict.Approved
+            ? $"Route {via}to {proposal.Route[^1]}: approved"
+            : $"Route {(via.Length > 0 ? via.TrimEnd() : $"to {proposal.Route[^1]}")}: rejected, {Reasons(verdict)}";
+    }
+
+    /// <summary>
+    /// What the evidence of a risk level or recommendation shows, in a fixed order: "blast, fan and seismic event"; crews
+    /// and outputs of other components are left out. Empty if nothing is known.
+    /// </summary>
+    public static string Causes(IEnumerable<string> evidence, Func<string, string?>? subjectOf)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        if (subjectOf is null)
+        {
+            return "";
+        }
+
+        var subjects = evidence.Select(subjectOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        string[] causes =
+        [
+            .. new (string Subject, string Name)[]
+            {
+                (Subjects.BlastFired, "blast"),
+                (Subjects.SensorVentVibration, "fan"),
+                (Subjects.SensorGas, "methane"),
+                (Subjects.SensorSeismic, "seismic event"),
+            }.Where(c => subjects.Contains(c.Subject)).Select(c => c.Name),
+        ];
+        return Join(causes);
+    }
+
+    /// <summary>"a", "a and b", "a, b and c".</summary>
+    public static string Join(IReadOnlyList<string> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        return parts.Count switch
+        {
+            0 => "",
+            1 => parts[0],
+            _ => $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}",
+        };
+    }
+
+    /// <summary>A node as people say it: "the ramp", "the decline", "the crusher", or the section's name.</summary>
+    public static string Place(string node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node switch
+        {
+            "section-5-ramp" => "the ramp",
+            MineLayout.Decline => "the decline",
+            MineLayout.Crusher => "the crusher",
+            _ => node,
+        };
+    }
+
+    /// <summary>The qualification of the first flagged person in a roster ("fitter"), or null.</summary>
+    public static string? Flagged(ShiftRosterProposal roster)
+    {
+        ArgumentNullException.ThrowIfNull(roster);
+        return roster.Members.FirstOrDefault(m => m.FatigueViolation)?.Qualification;
+    }
+
+    /// <summary>One flag for a person: "Fitter would work 10.6 h (limit 10 h)".</summary>
+    public static string FatigueFlag(RosterAssignment member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        return Inv($"{Capitalize(member.Qualification)} would work {member.ProjectedHours:0.0} h (limit 10 h)");
+    }
+
+    public static string Capitalize(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    private static string RiskLine(RiskZone risk, IReadOnlyList<string> evidence, Func<string, string?>? subjectOf) =>
+        LevelLine(risk.Zone, risk.Level, evidence, subjectOf);
+
+    /// <summary>A zone's level and what caused it: "section-4 is orange: blast, fan and seismic event together"; "section-2 is green again".</summary>
+    public static string LevelLine(string zone, TarpLevel level, IEnumerable<string> evidence, Func<string, string?>? subjectOf)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(evidence);
+        if (level == TarpLevel.Green)
+        {
+            return $"{zone} is green again";
+        }
+
+        var word = level.ToString().ToLowerInvariant();
+        var causes = Causes(evidence, subjectOf);
+        return causes.Length == 0 ? $"{zone} is {word}" : $"{zone} is {word}: {causes}{(causes.Contains(" and ", StringComparison.Ordinal) ? " together" : "")}";
+    }
+
+    private static string Reasons(EnvelopeVerdict verdict) =>
+        verdict.Violations.Count == 0 ? "breaks a safety rule" : Join([.. verdict.Violations.Select(RuleText.Of).Distinct(StringComparer.Ordinal)]);
+
+    private static string Outcome(DecisionOutcome outcome) => outcome == DecisionOutcome.Approved ? "Approved" : "Rejected";
+
+    // What a decision names, from its id's shape: withdrawal recommendations, maintenance windows, rosters, manual dispatch.
+    private static string WhatWasDecided(string id) => id switch
+    {
+        _ when id.Contains("-manual-", StringComparison.Ordinal) => "the hand-over to a person",
+        _ when id.StartsWith("rec-", StringComparison.Ordinal) => "the withdrawal",
+        _ when id.StartsWith("maint-", StringComparison.Ordinal) => "the maintenance work",
+        _ when id.StartsWith("roster-", StringComparison.Ordinal) => "the shift roster",
+        _ => "the recommendation",
+    };
+
+    private static IReadOnlyList<string> Evidence(this BusEvent evt) => EventText.EvidenceOf(evt);
+
+    private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}

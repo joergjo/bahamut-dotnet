@@ -20,7 +20,7 @@
         }
         <span class="caption @(panel.Gate is not null ? "at-gate" : "")">@Caption</span>
     </div>
-    <PresenterControls Panel="panel" Busy="busy" OnSend="SendAsync" />
+    <PresenterControls Panel="panel" Busy="busy" OnSend="SendAsync" SummaryReady="SummaryReady" SummaryShown="SummaryShown" OnToggleSummary="ToggleSummary" />
     <span class="bus-dot @(feed.BusConnected ? "up" : "down")" title="@(feed.BusConnected ? "Bus connected" : "Bus not connected")"></span>
 </SectionContent>
 
@@ -35,7 +35,7 @@
     <div class="room-grid">
         <section class="room-map">
             <MineMapView Map="map" Class="fill" Focus="focus" />
-            <EndCard Caption="map.Caption" />
+            <EndCard Caption="map.Caption" Visible="SummaryShown" OnHide="ToggleSummary" />
             <p class="map-legend">
                 <span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red ·
                 <span class="swatch hatched"></span>locked ·
@@ -86,33 +86,19 @@
                     <p class="muted">@(feed.BusConnected ? "Nothing yet. Press Start." : "Connecting to the bus...")</p>
                 }
                 <ol class="activity-list">
-                    @foreach (var entry in activity)
+                    @foreach (var line in activity)
                     {
-                        var (outputs, world) = ActivityStream.BuildsOn(feed.Entries, entry);
-                        <li @key="entry.Id" class="activity-item prov-@Css.Kebab(entry.Provenance) tone-@Css.Kebab(entry.Tone) @(entry.Id == selected ? "selected" : "") @(chain.Contains(entry.Id) ? "in-chain" : "")"
-                            @onclick="() => Select(entry.Id)" title="Show the evidence chain">
-                            <div class="activity-head">
-                                <ProvenanceMark Origin="entry.Provenance" Label="@entry.By" Rule="@entry.Rule" />
-                                <span class="time">@SimClock.Format(entry.SimTimeMs)</span>
+                        @* One plain line per entry (increment 18f); the rationale and what it builds on only for the selected one. *@
+                        <li @key="line.Entry.Id" class="activity-item prov-@Css.Kebab(line.Entry.Provenance) tone-@Css.Kebab(line.Tone) @(line.Entry.Id == selected ? "selected" : "") @(line.Ids.Any(chain.Contains) ? "in-chain" : "")"
+                            @onclick="() => Select(line.Entry.Id)" title="@ActivityTooltip(line)">
+                            <div class="activity-line">
+                                <ProvenanceMark Origin="line.Entry.Provenance" Label="@line.Entry.By" />
+                                <span class="activity-text">@line.Text</span>
+                                <span class="time">@SimClock.Format(line.Entry.SimTimeMs)</span>
                             </div>
-                            <p class="activity-text">@entry.Text</p>
-                            @if (entry.Rationale is { } rationale)
+                            @if (line.Entry.Id == selected)
                             {
-                                <RationaleText Rationale="rationale" Class="clamp" />
-                            }
-                            @if (outputs.Count > 0 || world > 0)
-                            {
-                                <p class="builds-on">
-                                    builds on
-                                    @foreach (var output in outputs)
-                                    {
-                                        <span class="builds-on-item prov-@Css.Kebab(output.Provenance)">@output.By @SimClock.Format(output.SimTimeMs)</span>
-                                    }
-                                    @if (world > 0)
-                                    {
-                                        <span class="builds-on-item prov-world">@(world == 1 ? "1 world event" : $"{world} world events")</span>
-                                    }
-                                </p>
+                                <ActivityDetails Entry="line.Entry" Entries="feed.Entries" />
                             }
                         </li>
                     }
@@ -128,7 +114,7 @@
     private MapSnapshot map = null!;
     private InboxSnapshot inbox = null!;
     private PanelSnapshot panel = null!;
-    private IReadOnlyList<FeedEntry> activity = [];
+    private IReadOnlyList<ActivityLine> activity = [];
     private bool busy;
     private string? error;
 
@@ -146,6 +132,19 @@
     private IReadOnlyList<InboxItem> OpenItems => NeedsAPerson.Items(inbox);
 
     private IReadOnlyList<InboxItem> LaterItems => NeedsAPerson.Later(inbox);
+
+    // The hover text of an activity line: the safety rule behind it (the rule id stays out of the line itself, 18f).
+    private static string ActivityTooltip(ActivityLine line) =>
+        line.Rule is { } rule ? $"Rule {rule}: {RuleText.Of(rule.Split(' ')[0]) ?? rule}. Click for the evidence chain." : "Click for the evidence chain";
+
+    // The end card (increment 18f): the script provides it, the presenter shows it; local to this page.
+    private readonly SummaryToggle summary = new();
+
+    private bool SummaryReady => SummaryToggle.IsReady(map.Caption);
+
+    private bool SummaryShown => summary.IsShown(map.Caption);
+
+    private void ToggleSummary() => summary.Toggle(map.Caption);
 
     private string StateClass => panel.State?.ToString().ToLowerInvariant() ?? "unknown";
 
@@ -182,7 +181,7 @@
         map = MineMap.Snapshot;
         inbox = Inbox.Snapshot;
         panel = Control.Snapshot;
-        activity = ActivityStream.Of(feed.Entries);
+        activity = ActivityStream.Lines(feed.Entries);
         if (selected is not null && !feed.Entries.Any(e => e.Id == selected))
         {
             selected = null; // a new run cleared it

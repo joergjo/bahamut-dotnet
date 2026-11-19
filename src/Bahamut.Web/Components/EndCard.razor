@@ -1,10 +1,11 @@
-@* The show's key sentences over the map (increment 18e), from an end card caption; the clock runs on behind them. A click
-   hides it for this viewer until the next run's end card. Its own component: a click handler in the control room that
-   captured the caption made Blazor re-create the header's components on every render. *@
+@* The show's key sentences over the map (increment 18e), from the script's end card. Since increment 18f it shows only when
+   the presenter confirms the end ("Show summary" or F in the header), so act 5 can take as long as it needs; a click on
+   the card hides it again. Its own component: a click handler in the control room that captured the caption made Blazor
+   re-create the header's components on every render (18e). *@
 
-@if (Caption is { EndCard: { } lines } && hiddenAt != Caption.SimTimeMs)
+@if (Visible && Caption is { EndCard: { } lines })
 {
-    <div class="end-card" @onclick="Hide" title="Click to show the map">
+    <div class="end-card" @onclick="() => OnHide.InvokeAsync()" title="Click to show the map">
         <h2>What the demo showed</h2>
         <ol>
             @foreach (var line in lines)
@@ -16,12 +17,15 @@
 }
 
 @code {
-    // The end card this viewer clicked away (its caption's time), so a new run's end card shows again.
-    private long? hiddenAt;
-
-    /// <summary>The map's current caption; only one with end card lines shows anything.</summary>
+    /// <summary>The map's current caption; only one with end card lines can show anything.</summary>
     [Parameter]
     public MapCaption? Caption { get; set; }
 
-    private void Hide() => hiddenAt = Caption?.SimTimeMs;
+    /// <summary>The presenter asked for the summary.</summary>
+    [Parameter]
+    public bool Visible { get; set; }
+
+    /// <summary>Raised when the card is clicked away.</summary>
+    [Parameter]
+    public EventCallback OnHide { get; set; }
 }

@@ -291,7 +291,7 @@ public class InboxTests
             new RiskRecommendation("rec-advisory", "safety-risk", "0.2.0", "section-1", new TarpRef("T", TarpLevel.Yellow), "watch", DecisionType.Advisory, [], "sha256:y")));
 
         var item = Assert.Single(inbox.Snapshot.Open);
-        Assert.Equal((InboxItemKind.ManualDispatch, "truck-a: Manual dispatch"), (item.Kind, item.Title));
+        Assert.Equal((InboxItemKind.ManualDispatch, "Hand truck-a over to a person"), (item.Kind, item.Title));
     }
 
     [Fact]
