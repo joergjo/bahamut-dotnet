@@ -137,22 +137,40 @@ async function startRecording(show) {
 
 // ---- The show ---------------------------------------------------------------------------------------------
 // Acts 2-5 of the main scenario, all in the control room.
-async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, state, caption }) {
-    // Acts 2 and 3: blast, seismic events, the risk recommendation and the rejected ramp route (T+12:00); then a pause.
-    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.proposal.verdict-rejected.fresh')", 90);
+async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption }) {
+    // Act 2: the simulator pauses at T+12:00; the control room reveals the chain step by step (increment 18e), from the
+    // seismic event to the approved route via section-1. The fan's window at the shift change is a quiet "later" line.
     await waitFor('paused', `${state} === 'paused'`, 90);
     await waitFor('the act 2 caption on the map', `${caption}.startsWith('Act 2')`, 10);
+    await waitFor('the quiet maintenance window', "!!document.querySelector('.later-item')", 10);
+    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.proposal.verdict-rejected.fresh')", 30);
+    await waitFor('the approved route, the last step of the reveal', "!!document.querySelector('.proposal.verdict-approved.fresh')", 30);
     await scene('act2');
     await click('Continue');
 
-    // Act 4: the simulator waits at T+15:00 for the safety officer; the item is highlighted under "Needs a person".
+    // Act 3: a second pause at T+12:00, for its own caption.
+    await waitFor('the act 3 caption on the map', `${caption}.startsWith('Act 3')`, 10);
+    await waitFor('paused (act 3)', `${state} === 'paused'`, 10);
+    await scene('act3');
+    await click('Continue');
+
+    // Act 4, gate 1: the simulator waits at T+15:00 for the safety officer; the item is highlighted under "Needs a person".
     await approveAtGate('act4');
+
+    // Act 4, gate 2 (T+16:00): the repair brought forward shows Shift Planning's flag on the fitter; the safety officer
+    // rejects it with the prepared comment, and the fan's callout says so.
+    await waitFor("Shift Planning's flag on the repair", "!!document.querySelector('.inbox-item.awaited .conflicts li')", 120);
+    await decideAtGate('act4-repair', 'reject');
+    await waitFor('the fan callout after the rejection', "[...document.querySelectorAll('.callout-line')].some(t => t.textContent.trim() === 'repair rejected')", 30);
 
     // Act 5: the presenter kills fleet dispatch at its gate (its Kill button on the agent strip is highlighted).
     await waitFor('the kill-switch gate', "!!document.querySelector('.agent-chip .kill-switch.expected')", 120);
     await waitFor('the act 5 caption on the map', `${caption}.startsWith('Act 5')`, 10);
     await scene('act5');
     await evaluate("document.querySelector('.agent-chip .kill-switch.expected').click(); true");
+
+    // The end card with the five key sentences, over the map.
+    await waitFor('the end card', "document.querySelectorAll('.end-card li').length === 5", 60);
 }
 
 // The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00.
@@ -208,16 +226,19 @@ try {
         if (shots) await shot(label);
         log('shown', label);
     };
-    // At a safety officer's gate: the awaited item under "Needs a person" is highlighted; approve it in place.
-    const approveAtGate = async label => {
-        await waitFor('the inbox gate', "!!document.querySelector('.inbox-item.awaited button.approve')", 120);
+    // At a safety officer's gate: the awaited item under "Needs a person" is highlighted, and so is the button the script
+    // would press (increment 18e); decide in place, with the script's comment the card offers.
+    const decideAtGate = async (label, button) => {
+        const selector = `.inbox-item.awaited button.${button}.expected`;
+        await waitFor(`the inbox gate (${button})`, `!!document.querySelector('${selector}')`, 120);
         await scene(label);
         const decisions = "document.querySelectorAll('.activity-item.prov-person').length";
         const before = await evaluate(decisions);
-        await evaluate("document.querySelector('.inbox-item.awaited button.approve').click(); true");
-        await waitFor('approved', `${decisions} > ${before}`, 30);
+        await evaluate(`document.querySelector('${selector}').click(); true`);
+        await waitFor(button === 'approve' ? 'approved' : 'rejected', `${decisions} > ${before}`, 30);
         await sleep(hold / 2);
     };
+    const approveAtGate = label => decideAtGate(label, 'approve');
 
     if (shots) await mkdir(shots, { recursive: true });
     if (record) stopRecording = await startRecording(show);
@@ -244,7 +265,7 @@ try {
         throw new Error(`the demo plays another scenario than ${scenario} (no ${plan.crew} on the map); start it with scripts/demo.sh start --scenario=${scenario}`);
     }
 
-    await plan.show({ waitFor, click, evaluate, scene, approveAtGate, state, caption });
+    await plan.show({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption });
     await waitFor('finished', `${state} === 'finished'`, 120);
     await sleep(2000);
     await scene('end');

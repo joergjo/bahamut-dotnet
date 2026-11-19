@@ -39,22 +39,24 @@ trucks:
     start: crusher
     loadingPoint: section-1
 
-# Captions (a pause's note, or a caption step) are one line at the bottom of the map for the audience. Only the live
-# simulator publishes them; the kernel and the golden log never see them (decision 0006, increment 18d).
+# Captions (a pause's note, or a caption step) are one line at the bottom of the map for the audience: the storyboard's
+# key sentence per act (docs/storyboard.md). Only the live simulator publishes them, and the end card; the kernel and the
+# golden log never see them (decision 0006, increments 18d and 18e).
 steps:
   - at: "T-05:00"
-    caption: "Shift start: two crews at work, two trucks on their way down"
+    caption: "Shift start: crew-a works in section-4, crew-b in section-1"
 
   # Act 1 - blast; the deterministic exclusion zone layer locks section-3 (no agent involved)
   - at: "T+00:00"
-    caption: "Act 1: blast in section-3; the safety layer locks it on its own"
+    caption: "Act 1: safety reflexes need no AI"
   - at: "T+00:00"
     event: blast.fired
     zone: section-3
 
-  # Act 2 - signals that would not alarm on their own
+  # Act 2 - signals that would not alarm on their own. The fan's window lies hours ahead, so it is a quiet callout,
+  # not an item for a person yet. The control room reveals the T+12:00 chain step by step during the pause.
   - at: "T+11:30"
-    caption: "Act 2: fan-4b vibrates in section-4, then a small seismic event"
+    caption: "Act 2: no single sensor raises an alarm; the agent sees the pattern"
   - at: "T+11:30"
     event: sensor.vent.vibration
     fan: fan-4b
@@ -66,30 +68,45 @@ steps:
     magnitude: 1.8
   - at: "T+12:00"
     pause: true
-    note: "Act 2: Safety Risk fuses the signals and recommends withdrawing crew-a"
+    note: "Act 2: no single sensor raises an alarm; the agent sees the pattern"
 
-  # Act 3 happens at T+12:00 too, before the pause: the envelope rejects the ramp route and dispatch re-plans.
+  # Act 3 happens at T+12:00 too: the envelope rejects the ramp route and dispatch re-plans. A second pause at the
+  # same time gives it a caption of its own.
   - at: "T+12:00"
-    caption: "Act 3: the ramp route is rejected; truck-a takes section-1 instead"
+    pause: true
+    note: "Act 3: agents may move trucks within guard rails; people move people"
 
-  # Act 4 - the safety officer approves the withdrawal; the simulator moves crew-a to the
-  # muster zone (section-1). Live, this decision comes from the inbox instead.
+  # Act 4 - the safety officer approves the withdrawal; the simulator moves crew-a to the muster zone (section-1).
+  # Shift Planning flags the fitter; Maintenance brings the fan's window forward, and the work needs that fitter.
+  # Live, both decisions come from the inbox instead (two gates).
   - at: "T+15:00"
-    caption: "Act 4: the safety officer decides on withdrawing crew-a"
+    caption: "Act 4: agents bring information, a person makes the better decision"
   - at: "T+15:00"
     decision: approved
     recommendation: rec-section-4-orange-sim-0007
     role: safety-officer
     comment: Withdraw crew-a as recommended
+  - at: "T+16:00"
+    decision: rejected
+    recommendation: maint-fan-4b-crew-sim-0001
+    role: safety-officer
+    comment: Section-4 is orange and the fitter is over his hours
 
   # Act 5 - disruption: the dispatch kill-switch: autonomous trucks stop and fall back to manual
   # dispatch; the safety layer is unchanged. Live, the presenter panel sends the kill switch instead
   # of this scripted step.
   - at: "T+20:30"
     pause: true
-    note: "Act 5: the presenter engages the dispatch kill switch"
+    note: "Act 5: without agents, the safety layer still protects"
   - at: "T+20:30"
     action: kill
     target: fleet-dispatch
-  - at: "T+20:30"
-    caption: "Act 5: dispatch is off; truck-a waits for a person, safety unchanged"
+
+  # End card: the five key sentences over the map; the clock runs on behind it (decision 0013).
+  - at: "T+23:00"
+    endCard:
+      - "Safety reflexes need no AI."
+      - "No single sensor raises an alarm. The agent sees the pattern."
+      - "An agent may move trucks, within the guard rails. Only a person moves people."
+      - "The agents bring the information. The person makes the better decision."
+      - "Without agents, the safety layer protects."

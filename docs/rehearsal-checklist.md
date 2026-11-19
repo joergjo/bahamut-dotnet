@@ -24,14 +24,18 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 
 ## During the show
 
-1. **Start** in the header. Acts 0–2 play: blast, seismic events, Safety Risk at orange. Everything happens on this one page; no tab switching. The trucks drive down the decline, each event animates once on the map, and the line at the bottom of the map says which act is playing (from the script).
-2. **Act 3 happens on its own** at T+12:00, before the pause: the envelope rejects the ramp route (red on the map, badge "E3 rejected"), fleet dispatch re-plans via section-1 ("approved"). Safety Risk's callout above section-4 shows the evidence it fused. Then the simulator pauses and the header and the map's caption show the act's note. `truck-a` turns back to the decline before it takes section-1: the simulator restarts a re-routed truck at its last node. Talk, then press **Continue** (or Space).
-3. **Act 4: approve under "Needs a person" at the gate.** Wait until the header says the simulator waits for the safety officer (T+15:00) and the withdrawal item pulses at the top of the column. Approve only then. A decision made earlier (during the act 2 pause) carries the earlier time, so the withdrawal and everything after it differ from the rehearsed run and two rationales show template text (decision 0008).
-4. **Act 5:** at T+20:30 press **Kill** on the fleet-dispatch chip in the agent strip (it pulses). The truck stops in manual dispatch.
-5. After the end the simulated clock runs on for an hour (two minutes at ×1; the header says until when): about 20 s after the end section-3 unlocks on the map, about 45 s after it the HALT on section-4 disappears. That is intended (decision 0013).
-6. Follow-up, if asked who moves the truck now: under "Needs a person", "Dispatch truck-a by hand" offers its routes. A route into section-4 is rejected by the envelope (E2, E3); section-2 via section-1 is approved. It does not change the rehearsed run. While the clock runs, the truck arrives in section-2 about 10 s later.
-7. Follow-up, if asked "where is the AI?" or "how did they work together?": click an item under "Agent activity" (e.g. Fleet Dispatch's approved route). The map shows what it builds on: Safety Risk's callout, the earlier rejection, the zone and the sensor events. Violet is an agent's decision, the violet quotation is the model's text, the shield is the deterministic safety layer. Click again to clear.
-8. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.
+The talk track and the key sentence of every act are in `docs/storyboard.md`; the caption at the bottom of the map shows the key sentence.
+
+1. **Start** in the header. Prologue and act 1 play: the blast, section-3 locked by the safety layer, section-4 yellow. Everything happens on this one page; no tab switching. The trucks drive down the decline, each event animates once on the map; `truck-b` (manned) is drawn subdued, it is background.
+2. **Act 2 pause** at T+12:00: fan-4b vibrates (Maintenance's window at the shift change is a quiet "later" line under "Needs a person", and a callout at the fan), then the seismic event. During the pause the control room reveals the chain one step every 1.5 s: seismic event, halt, Safety Risk at orange with dashed lines from its evidence, the recommendation, then Fleet Dispatch's routes and the envelope's verdicts. Explain the fusion while it plays, then press **Continue** (or Space).
+3. **Act 3 pause**, still at T+12:00, with its own caption: the ramp route is rejected (red, "E3 rejected"), the route via section-1 approved; the recommendation for crew-a still waits for a person. `truck-a` turns back to the decline before it takes section-1: the simulator restarts a re-routed truck at its last node. Press **Continue**.
+4. **Act 4, gate 1: approve under "Needs a person".** Wait until the header says the simulator waits for the safety officer (T+15:00) and the withdrawal item pulses at the top of the column. Approve only then (the Approve button pulses). A decision made earlier (during the act 2 pause) carries the earlier time, so the withdrawal and everything after it differ from the rehearsed run and two rationales show template text (decision 0008). crew-a walks to section-1; Shift Planning flags the fitter, Maintenance proposes repairing fan-4b now.
+5. **Act 4, gate 2: reject the repair** at T+16:00. The item shows Shift Planning's flag on the fitter next to it, the comment field already holds the prepared comment, and the Reject button pulses. Reject; the fan's callout says "repair rejected by the safety officer". The shift roster stays open (no gate).
+6. **Act 5:** at T+20:30 press **Kill** on the fleet-dispatch chip in the agent strip (it pulses). The truck stops in manual dispatch.
+7. **End card** at T+23:00 (about 5 s later): the five key sentences over the map. Click it to see the map again. The simulated clock runs on behind it for an hour (two minutes at ×1; the header says until when): section-3 unlocks and the HALT on section-4 disappears. That is intended (decision 0013), and not part of the story.
+8. Follow-up, if asked who moves the truck now: under "Needs a person", "Dispatch truck-a by hand" offers its routes. A route into section-4 is rejected by the envelope (E2, E3); section-2 via section-1 is approved. It does not change the rehearsed run. While the clock runs, the truck arrives in section-2 about 10 s later.
+9. Follow-up, if asked "where is the AI?" or "how did they work together?": click an item under "Agent activity" (e.g. Fleet Dispatch's approved route). The map shows what it builds on: Safety Risk's callout, the earlier rejection, the zone and the sensor events. Violet is an agent's decision, the violet quotation is the model's text, the shield is the deterministic safety layer. Click again to clear.
+10. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.
 
 ## Follow-up questions: the methane scenario
 
@@ -40,7 +44,7 @@ To show gas after the main show: `scripts/demo.sh stop`, then `scripts/demo.sh s
 ## When something goes wrong
 
 - **A gate was skipped** ("Skip" pressed at a gate; Space never skips): nothing was decided, and the rest of the run follows the script without that decision. Press **Reset**, then **Start** and play again.
-- **A wrong click** (rejected instead of approved, wrong agent killed): **Reset** (or R, then R again), then **Start**.
+- **A wrong click** (rejected instead of approved or the other way round, wrong agent killed): **Reset** (or R, then R again), then **Start**.
 - **The bus dot turns red** or the page stops updating: reload the page. If it stays, `scripts/demo.sh status`.
 - **A host crashed** (`scripts/demo.sh status` shows STOPPED; its log is in `.demo/logs/`): `scripts/demo.sh stop`, then `scripts/demo.sh start --no-build`, reload the control room, and press Start. A host started in the middle of a run misses that run's events, so always start the run again.
 - **The web UI shows an old run** after a restart: it has no replay; press Start for a new run.

@@ -33,7 +33,10 @@ public enum CalloutKind
     /// <summary>Safety Risk's level and score at a zone, with the evidence it fused (above the zone).</summary>
     Risk,
 
-    /// <summary>A maintenance window, at the equipment's zone (below the zone).</summary>
+    /// <summary>
+    /// A maintenance window, at the equipment's zone (below the zone): "later" for a window at the shift change, "now" when
+    /// brought forward, and a person's decision on it once made (increment 18e).
+    /// </summary>
     Maintenance,
 
     /// <summary>A shift roster, at the zone the crew moves to (below the zone).</summary>
@@ -169,8 +172,8 @@ internal static class Callouts
                 string[] maintenance =
                 [
                     $"{Origins.AgentDisplayName(evt.Source)} · {window.Equipment}",
+                    window.BroughtForward ? $"repair now, needs a {window.RequiredQualification}" : "later: at the next shift change",
                     $"{SimClock.Format(window.StartSimTimeMs)} to {SimClock.Format(window.EndSimTimeMs)}",
-                    .. window.BroughtForward ? ["brought forward"] : Array.Empty<string>(),
                 ];
                 return new MapCallout(evt.Id, CalloutKind.Maintenance, evt.Source, window.Zone, maintenance, [.. window.Evidence], evt.SimTimeMs, window.BroughtForward);
 
@@ -192,6 +195,22 @@ internal static class Callouts
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// The maintenance callout after a person decided on <paramref name="window"/> (increment 18e): "repair rejected by the
+    /// safety officer". It replaces the window's callout and carries the decision's event id.
+    /// </summary>
+    public static MapCallout Decided(BusEvent decisionEvent, MaintenanceWindow window, string agent)
+    {
+        ArgumentNullException.ThrowIfNull(decisionEvent);
+        ArgumentNullException.ThrowIfNull(window);
+        var decision = decisionEvent.Read<HumanDecision>();
+        var what = window.BroughtForward ? "repair" : "window";
+        var outcome = decision.Outcome == DecisionOutcome.Approved ? "approved" : "rejected";
+        var by = decision.Role.Replace('-', ' ');
+        string[] lines = [$"{Origins.AgentDisplayName(agent)} · {window.Equipment}", $"{what} {outcome}", $"by the {by}"];
+        return new MapCallout(decisionEvent.Id, CalloutKind.Maintenance, agent, window.Zone, lines, [window.Id], decisionEvent.SimTimeMs, Alert: false);
     }
 
     private static IEnumerable<string> Shorten(IReadOnlyList<string> lines, int count) =>

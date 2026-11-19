@@ -54,4 +54,5 @@ public static class TruckMotion
 public sealed record MapEffect(string Id, MarkKind Kind, string Zone, long SimTimeMs, string Label, double? Level);
 
 /// <summary>The act caption at the bottom of the map (increment 18d), from <c>sim.caption</c>.</summary>
-public sealed record MapCaption(string Text, long SimTimeMs);
+/// <param name="EndCard">The show's key sentences, shown over the map (increment 18e); null for an act caption.</param>
+public sealed record MapCaption(string Text, long SimTimeMs, IReadOnlyList<string>? EndCard = null);

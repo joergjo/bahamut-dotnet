@@ -364,6 +364,7 @@ public sealed class MineMap
     private ImmutableDictionary<string, FleetCommand> proposals = ImmutableDictionary.Create<string, FleetCommand>(StringComparer.Ordinal);
     private ImmutableDictionary<string, EvidenceMark> marks = ImmutableDictionary.Create<string, EvidenceMark>(StringComparer.Ordinal);
     private ImmutableList<MapCallout> callouts = [];
+    private ImmutableDictionary<string, (MaintenanceWindow Window, string Agent)> windows = ImmutableDictionary.Create<string, (MaintenanceWindow, string)>(StringComparer.Ordinal);
     private ImmutableList<RouteProposal> routes = [];
     private ImmutableList<MapEffect> effects = [];
     private MapCaption? caption;
@@ -450,7 +451,8 @@ public sealed class MineMap
                 return true;
 
             case Subjects.SimCaption:
-                caption = new MapCaption(evt.Read<SimCaption>().Text, evt.SimTimeMs);
+                var simCaption = evt.Read<SimCaption>();
+                caption = new MapCaption(simCaption.Text, evt.SimTimeMs, simCaption.EndCard is { Count: > 0 } card ? [.. card] : null);
                 return true;
 
             case Subjects.CrewPosition:
@@ -516,10 +518,20 @@ public sealed class MineMap
         return true;
     }
 
-    // An agent output with a place on the map replaces the earlier callout with the same key.
+    // An agent output with a place on the map replaces the earlier callout with the same key; so does a person's decision
+    // on a maintenance window (increment 18e).
     private bool Call(BusEvent evt)
     {
-        if (Callouts.CalloutOf(evt, marks) is not { } callout || !Callouts.IsZone(callout.Zone))
+        if (evt.Subject == Subjects.MaintenanceWindowProposed)
+        {
+            var window = evt.Read<MaintenanceWindow>();
+            windows = windows.SetItem(window.Id, (window, evt.Source));
+        }
+
+        var callout = evt.Subject == Subjects.HumanDecision && windows.TryGetValue(evt.Read<HumanDecision>().RecommendationId, out var decided)
+            ? Callouts.Decided(evt, decided.Window, decided.Agent)
+            : Callouts.CalloutOf(evt, marks);
+        if (callout is null || !Callouts.IsZone(callout.Zone))
         {
             return false;
         }
@@ -580,6 +592,7 @@ public sealed class MineMap
         proposals = proposals.Clear();
         marks = marks.Clear();
         callouts = [];
+        windows = windows.Clear();
         routes = [];
         effects = [];
         caption = null;

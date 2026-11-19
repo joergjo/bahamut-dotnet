@@ -63,7 +63,7 @@ public class LivingMapTests
     [InlineData(Seismic, "T+12:00", null, "truck-a decline>section-1 0.00", "truck-b decline>section-1 0.40")]
     [InlineData(Seismic, "T+15:00", null, "truck-a decline>section-1 0.60", "truck-b at section-1")]
     [InlineData(Seismic, "T+17:00", null, "truck-a section-1>section-2 0.00", "truck-b at section-1")]
-    [InlineData(Seismic, "T+20:30", "sim-0009", "truck-a section-1>section-2 0.78", "truck-b at section-1")]
+    [InlineData(Seismic, "T+20:30", "sim-0010", "truck-a section-1>section-2 0.78", "truck-b at section-1")]
     // Act 5: manual dispatch stops it at its last node passed (decision 0003).
     [InlineData(Seismic, "T+20:30", null, "truck-a at section-1", "truck-b at section-1")]
     [InlineData(Methane, "T+05:00", null, "truck-a crusher>decline 0.67", "truck-b crusher>decline 0.67")]
@@ -172,20 +172,21 @@ public class LivingMapTests
         string[] expected =
         [
             "sim-0001", "sim-0002", "sim-0003", "sim-0004",
-            "caption-0001 Shift start: two crews at work, two trucks on their way down",
-            "caption-0002 Act 1: blast in section-3; the safety layer locks it on its own",
+            "caption-0001 Shift start: crew-a works in section-4, crew-b in section-1",
+            "caption-0002 Act 1: safety reflexes need no AI",
             "sim-0005",
-            "caption-0003 Act 2: fan-4b vibrates in section-4, then a small seismic event",
+            "caption-0003 Act 2: no single sensor raises an alarm; the agent sees the pattern",
             "sim-0006", "sim-0007",
-            "caption-0004 Act 2: Safety Risk fuses the signals and recommends withdrawing crew-a",
+            "caption-0004 Act 2: no single sensor raises an alarm; the agent sees the pattern",
             "pause",
-            "caption-0005 Act 3: the ramp route is rejected; truck-a takes section-1 instead",
-            "caption-0006 Act 4: the safety officer decides on withdrawing crew-a",
-            "sim-0008",
-            "caption-0007 Act 5: the presenter engages the dispatch kill switch",
+            "caption-0005 Act 3: agents may move trucks within guard rails; people move people", // a second pause at T+12:00 (increment 18e)
             "pause",
-            "sim-0009",
-            "caption-0008 Act 5: dispatch is off; truck-a waits for a person, safety unchanged",
+            "caption-0006 Act 4: agents bring information, a person makes the better decision",
+            "sim-0008", "sim-0009",
+            "caption-0007 Act 5: without agents, the safety layer still protects",
+            "pause",
+            "sim-0010",
+            "caption-0008 End of the show",                                                        // the end card at T+23:00
         ];
 
         Assert.Equal(expected, Script(ScenarioCompiler.Schedule(Yaml(Seismic), afterEnd: 0, captions: true)));

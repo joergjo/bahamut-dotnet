@@ -168,7 +168,8 @@ public sealed class SimulationRunner(
         var (role, what) = ScenarioHandover.Describe(item);
         var note = $"waiting for {role}: {what}";
         log.WriteLine($"  {SimClock.Format(item.SimTimeMs)}  ?? {note}{(waitForPresenter is null ? "" : " (continue skips)")}");
-        await PublishStatusAsync(item.SimTimeMs, new SimStatus(SimState.Waiting, note, role, what), cancellationToken);
+        var scripted = item.Event!.Subject == Subjects.HumanDecision ? item.Event.Read<HumanDecision>() : null;
+        await PublishStatusAsync(item.SimTimeMs, new SimStatus(SimState.Waiting, note, role, what, scripted?.Outcome, scripted?.Comment), cancellationToken);
 
         using var gateCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var person = handover.WaitAsync(item, gateCts.Token);

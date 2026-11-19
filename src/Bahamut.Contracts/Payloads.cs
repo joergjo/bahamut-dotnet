@@ -154,6 +154,7 @@ public sealed record RiskRecommendation(
 /// <summary>
 /// A proposed maintenance window for one piece of equipment, in simulated time.
 /// <paramref name="Supersedes"/> names the earlier proposal this one replaces (e.g. when brought forward).
+/// <paramref name="RequiredQualification"/> is who must do the work (e.g. "fitter" for a fan, increment 18e).
 /// </summary>
 public sealed record MaintenanceWindow(
     string Id,
@@ -161,6 +162,7 @@ public sealed record MaintenanceWindow(
     string AgentVersion,
     string Equipment,
     string Zone,
+    string RequiredQualification,
     long StartSimTimeMs,
     long EndSimTimeMs,
     bool BroughtForward,
@@ -203,9 +205,17 @@ public enum SimState
 /// <summary>
 /// The live simulator's state; the event's <c>SimTimeMs</c> is the simulator's current time.
 /// At a gate, <paramref name="WaitingFor"/> names the role and what it should decide, e.g.
-/// ("safety-officer", "rec-section-4-orange-sim-0007").
+/// ("safety-officer", "rec-section-4-orange-sim-0007"). For a scripted decision, <paramref name="ScriptedOutcome"/> and
+/// <paramref name="ScriptedComment"/> say what the script would have decided (increment 18e): the inbox offers the
+/// comment and marks the button, and the person still decides.
 /// </summary>
-public sealed record SimStatus(SimState State, string? Note = null, string? WaitingForRole = null, string? WaitingFor = null);
+public sealed record SimStatus(
+    SimState State,
+    string? Note = null,
+    string? WaitingForRole = null,
+    string? WaitingFor = null,
+    DecisionOutcome? ScriptedOutcome = null,
+    string? ScriptedComment = null);
 
 /// <summary>A tick of the simulated clock on <c>bahamut.sim.tick</c>; the event's <c>SimTimeMs</c> is the time. Carries nothing else.</summary>
 public sealed record SimTick;
@@ -213,8 +223,10 @@ public sealed record SimTick;
 /// <summary>
 /// One line for the audience on <c>bahamut.sim.caption</c>: what the act is about, shown at the bottom of the map until
 /// the next caption (increment 18d). From the scenario's pause notes and <c>caption:</c> steps; for people only.
+/// <paramref name="EndCard"/> is set by an <c>endCard:</c> step (increment 18e): the show's key sentences, shown over the
+/// map while the clock runs on behind them.
 /// </summary>
-public sealed record SimCaption(string Text);
+public sealed record SimCaption(string Text, IReadOnlyList<string>? EndCard = null);
 
 /// <summary>
 /// A presenter command for the simulator in panel mode, on <c>bahamut.sim.control</c>. <paramref name="Speed"/>

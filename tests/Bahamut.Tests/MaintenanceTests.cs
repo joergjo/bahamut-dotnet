@@ -123,7 +123,8 @@ public class MaintenanceTests
         var forward = proposals[1].Read<MaintenanceWindow>();
         Assert.True(forward.BroughtForward);
         Assert.Contains(withdrawal.Id, forward.Evidence);
-        Assert.Equal(("template", "maintenance/v1"), (forward.Rationale?.Model, forward.Rationale?.PromptVersion));
+        Assert.Equal(("template", "maintenance/v2"), (forward.Rationale?.Model, forward.Rationale?.PromptVersion));
+        Assert.Equal("fitter", forward.RequiredQualification);
     }
 
     [Fact]

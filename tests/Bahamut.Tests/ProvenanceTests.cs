@@ -84,7 +84,7 @@ public class ProvenanceTests
         Assert.All(feed.Where(e => e.Provenance == Provenance.Agent), e => Assert.Equal(Origins.AgentDisplayName(e.Source), e.By));
         Assert.All(feed.Where(e => e.Provenance == Provenance.SafetyLayer), e => Assert.Equal(("Safety layer", true), (e.By, e.Rule is { Length: > 0 })));
         Assert.All(feed.Where(e => e.Provenance != Provenance.SafetyLayer), e => Assert.Null(e.Rule));
-        Assert.Equal("safety officer", Assert.Single(feed, e => e.Subject == "human.decision").By);
+        Assert.All(feed.Where(e => e.Subject == "human.decision"), e => Assert.Equal("safety officer", e.By));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class ProvenanceTests
     [Fact]
     public void People_are_labelled_by_their_role()
     {
-        var kill = Feed.ToEntry(1, Logs[Seismic].Single(e => e.Id == "sim-0009"));
+        var kill = Feed.ToEntry(1, Logs[Seismic].Single(e => e.Id == "sim-0010"));
         Assert.Equal((Provenance.Person, Origins.Presenter), (kill.Provenance, kill.By));
 
         var byHand = Feed.ToEntry(2, BusEvent.Create("inbox-1", Subjects.FleetCommandProposed, 0, "web", new FleetCommand("cmd-1", "truck-a", ["decline", "section-1"], FleetCommand.Controller, "by hand", [])));
@@ -193,7 +193,7 @@ public class ProvenanceTests
         // Act 3: Safety Risk fuses four pieces of evidence; Fleet Dispatch proposes twice, the envelope rejects the ramp (E3).
         Assert.Equal(
             [
-                "maintenance-0001 Maintenance section-4 fresh: Maintenance · fan-4b / T+08:00:00 to T+10:00:00",
+                "maintenance-0001 Maintenance section-4 fresh: Maintenance · fan-4b / later: at the next shift change / T+08:00:00 to T+10:00:00",
                 "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange 0.90 / fused: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
                 "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: E3 rejected",
                 "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: approved",
@@ -204,16 +204,21 @@ public class ProvenanceTests
         Assert.Equal(
             [
                 "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange 0.90 / fused: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
-                "maintenance-0002 Maintenance section-4 fresh: Maintenance · fan-4b / T+00:15:00 to T+02:15:00 / brought forward",
+                "maintenance-0002 Maintenance section-4 fresh: Maintenance · fan-4b / repair now, needs a fitter / T+00:15:00 to T+02:15:00",
                 "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-a / section-4 → section-1 / FLAGGED: a-fitter (fitter) would / work 10.6 h by T+08:00:00, more …",
                 "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: E3 rejected",
                 "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: approved",
             ],
             Describe(MapAt(Seismic, "T+15:00")));
 
-        // Act 5 and after: everything is old, nothing new appears (the kill switch is no agent output).
-        Assert.All(Describe(MapAt(Seismic, "T+20:30")), line => Assert.Contains(" old: ", line, StringComparison.Ordinal));
-        Assert.Equal(Describe(MapAt(Seismic, "T+20:30")).Length, Describe(MapAt(Seismic, "T+42:00")).Length);
+        // Act 4, second gate: the safety officer's rejection replaces the repair's callout at the fan (increment 18e).
+        Assert.Contains(
+            "sim-0009 Maintenance section-4 fresh: Maintenance · fan-4b / repair rejected / by the safety officer",
+            Describe(MapAt(Seismic, "T+16:00")));
+
+        // Five minutes after that everything is old, and nothing new appears (the kill switch is no agent output).
+        Assert.All(Describe(MapAt(Seismic, "T+21:00")), line => Assert.Contains(" old: ", line, StringComparison.Ordinal));
+        Assert.Equal(Describe(MapAt(Seismic, "T+21:00")).Length, Describe(MapAt(Seismic, "T+42:00")).Length);
     }
 
     [Fact]
@@ -222,14 +227,14 @@ public class ProvenanceTests
         Assert.Empty(Describe(MapAt(Methane, "T+00:00")));
         Assert.Equal(
             [
-                "maintenance-0001 Maintenance section-2 fresh: Maintenance · fan-2a / T+08:00:00 to T+10:00:00",
+                "maintenance-0001 Maintenance section-2 fresh: Maintenance · fan-2a / later: at the next shift change / T+08:00:00 to T+10:00:00",
                 "safety-risk-0002 Risk section-2 fresh: Safety Risk · orange 0.70 / fused: fan-2a vibration, / methane 0.6%, crew-c (3)",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: approved",
             ],
             Describe(MapAt(Methane, "T+06:00")));
         Assert.Equal(
             [
-                "maintenance-0002 Maintenance section-2 fresh: Maintenance · fan-2a / T+00:08:00 to T+02:08:00 / brought forward",
+                "maintenance-0002 Maintenance section-2 fresh: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
                 "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-c / section-2 → section-1 / until T+08:00:00, no violations",
                 "safety-risk-0005 Risk section-2 fresh: Safety Risk · orange 0.80 / fused: fan-2a vibration, / methane 1.3%",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: approved",
@@ -237,7 +242,7 @@ public class ProvenanceTests
             Describe(MapAt(Methane, "T+10:00")));
         Assert.Equal(
             [
-                "maintenance-0002 Maintenance section-2 old: Maintenance · fan-2a / T+00:08:00 to T+02:08:00 / brought forward",
+                "maintenance-0002 Maintenance section-2 old: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
                 "shift-planning-0001 Roster section-1 old: Shift Planning · crew-c / section-2 → section-1 / until T+08:00:00, no violations",
                 "safety-risk-0006 Risk section-2 fresh: Safety Risk · green 0.20 / fused: fan-2a vibration",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 old: approved",

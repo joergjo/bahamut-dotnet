@@ -35,6 +35,19 @@
     <div class="room-grid">
         <section class="room-map">
             <MineMapView Map="map" Class="fill" Focus="focus" />
+            @if (map.Caption is { EndCard: { } endCard } card && hiddenEndCard != card.SimTimeMs)
+            {
+                @* The show's key sentences over the map (increment 18e); the clock runs on behind them. A click hides it for this viewer. *@
+                <div class="end-card" @onclick="() => hiddenEndCard = card.SimTimeMs" title="Click to show the map">
+                    <h2>What the demo showed</h2>
+                    <ol>
+                        @foreach (var line in endCard)
+                        {
+                            <li>@line</li>
+                        }
+                    </ol>
+                </div>
+            }
             <p class="map-legend">
                 <span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red ·
                 <span class="swatch hatched"></span>locked ·
@@ -46,8 +59,8 @@
 
         <aside class="room-side">
             <section class="needs-person @(AwaitedItem is not null ? "awaited" : "")">
-                <h2>Needs a person <span class="count">@inbox.Open.Count</span></h2>
-                @if (inbox.Open.Count == 0)
+                <h2>Needs a person <span class="count">@OpenItems.Count</span></h2>
+                @if (OpenItems.Count == 0)
                 {
                     <p class="muted">Nothing waits for a person.</p>
                 }
@@ -57,9 +70,24 @@
                         @foreach (var item in OpenItems)
                         {
                             <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" OnError="ShowError"
+                                           ScriptedOutcome="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedOutcome : null)"
+                                           ScriptedComment="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedComment : null)"
                                            Selected="@(item.EventId == selected)" InChain="@chain.Contains(item.EventId)" OnSelect="Select" />
                         }
                     </div>
+                }
+                @if (LaterItems.Count > 0)
+                {
+                    @* Proposals that can wait (increment 18e): one quiet line each; still a person's decision, later. *@
+                    <ul class="later-items">
+                        @foreach (var item in LaterItems)
+                        {
+                            <li @key="item.Id" class="later-item @(item.EventId == selected ? "selected" : "")" @onclick="() => Select(item.EventId)" title="Show the evidence chain">
+                                <span class="later-tag">later</span> @item.Title, @(item.StartsAtSimTimeMs is { } start ? SimClock.Format(start) : "")
+                                <span class="muted">· @item.By</span>
+                            </li>
+                        }
+                    </ul>
                 }
             </section>
 
@@ -128,6 +156,11 @@
     private string? AwaitedItem => NeedsAPerson.AwaitedItem(inbox);
 
     private IReadOnlyList<InboxItem> OpenItems => NeedsAPerson.Items(inbox);
+
+    private IReadOnlyList<InboxItem> LaterItems => NeedsAPerson.Later(inbox);
+
+    // The end card this viewer clicked away (its caption's time), so a new run's end card shows again.
+    private long? hiddenEndCard;
 
     private string StateClass => panel.State?.ToString().ToLowerInvariant() ?? "unknown";
 

@@ -16,6 +16,9 @@ public class InboxTests
     private const string Recommendation = "rec-section-4-orange-sim-0007";
     private const string ScriptedDecisionId = "sim-0008";
 
+    /// <summary>The brought-forward maintenance window the safety officer rejects at the second gate (T+16:00, increment 18e).</summary>
+    private const string Repair = "maint-fan-4b-crew-sim-0001";
+
     private static readonly Lazy<IReadOnlyList<BusEvent>> Golden = new(() =>
         [.. File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl"))
             .Where(l => l.Length > 0)
@@ -44,7 +47,7 @@ public class InboxTests
         var items = MainScript();
 
         Assert.All(items.Where(i => i.IsPause), i => Assert.Equal(StepActor.Presenter, i.Actor));
-        Assert.Equal([ScriptedDecisionId], items.Where(i => i.Actor == StepActor.SafetyOfficer).Select(i => i.Event!.Id));
+        Assert.Equal([ScriptedDecisionId, "sim-0009"], items.Where(i => i.Actor == StepActor.SafetyOfficer).Select(i => i.Event!.Id));
         Assert.Equal(
             [Subjects.KillSwitch("fleet-dispatch")],
             items.Where(i => i.Actor == StepActor.Presenter && !i.IsPause).Select(i => i.Event!.Subject));
@@ -113,15 +116,23 @@ public class InboxTests
         var decision = inbox.Decide(Recommendation, DecisionOutcome.Approved, "go")!;
         Assert.Equal(waiting.SimTimeMs, decision.SimTimeMs);
         await bus.PublishAsync(decision, ct);
+
+        // The second gate (T+16:00) says what the script would decide; the inbox offers it, the person decides.
+        var repairGate = await WaitForAsync(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Repair }, ct);
+        Assert.Equal(
+            (SimClock.Parse("T+16:00"), (DecisionOutcome?)DecisionOutcome.Rejected, "Section-4 is orange and the fitter is over his hours"),
+            (repairGate.SimTimeMs, repairGate.Read<SimStatus>().ScriptedOutcome, repairGate.Read<SimStatus>().ScriptedComment));
+        inbox = Fill([.. bus.Log, Golden.Value.Single(e => e.Id == "safety-risk-0003"), Golden.Value.Single(e => e.Id == "maintenance-0002")]);
+        await bus.PublishAsync(inbox.Decide(Repair, DecisionOutcome.Rejected, "no")!, ct);
         await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
         var log = bus.Log;
-        Assert.DoesNotContain(log, e => e.Id == ScriptedDecisionId);
-        Assert.Equal(1, log.Count(e => e.Subject == Subjects.HumanDecision));
+        Assert.DoesNotContain(log, e => e.Id is ScriptedDecisionId or "sim-0009");
+        Assert.Equal(2, log.Count(e => e.Subject == Subjects.HumanDecision));
         Assert.Equal(
-            [SimState.Waiting, SimState.Running, SimState.Finished],
+            [SimState.Waiting, SimState.Running, SimState.Waiting, SimState.Running, SimState.Finished],
             log.Where(e => e.Subject == Subjects.SimStatus).Select(e => e.Read<SimStatus>().State));
-        Assert.Contains(log, e => e.Id == "sim-0009"); // later scripted ids are unchanged
+        Assert.Contains(log, e => e.Id == "sim-0010"); // later scripted ids are unchanged
         await stop();
         await listening;
     }
@@ -133,6 +144,7 @@ public class InboxTests
         await using var bus = new InMemoryEventBus();
         var handover = new ScenarioHandover([StepActor.SafetyOfficer]);
         handover.Observe(BusEvent.Create($"inbox-{Recommendation}", Subjects.HumanDecision, SimClock.Parse("T+12:00"), Inbox.Source, new HumanDecision(Recommendation, DecisionOutcome.Approved, Inbox.Role)));
+        handover.Observe(BusEvent.Create($"inbox-{Repair}", Subjects.HumanDecision, SimClock.Parse("T+15:00"), Inbox.Source, new HumanDecision(Repair, DecisionOutcome.Rejected, Inbox.Role)));
 
         await new SimulationRunner(bus, TextWriter.Null, handover: handover).RunAsync(MainScript(), 30, fast: true, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
         Assert.DoesNotContain(bus.Log, e => e.Id == ScriptedDecisionId);
@@ -156,12 +168,13 @@ public class InboxTests
         var run = new SimulationRunner(bus, log, async token => await presses.Reader.ReadAsync(token), handover: handover)
             .RunAsync(MainScript(), 30, fast: true, ct);
 
-        await WaitForAsync(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, ct);
-        presses.Writer.TryWrite(true); // act 2 pause
-        await WaitForAsync(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Waiting, ct);
-        presses.Writer.TryWrite(true); // skip the gate
-        await WaitForAsync(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused && e.SimTimeMs > SimClock.Parse("T+15:00"), ct);
-        presses.Writer.TryWrite(true); // act 5 pause
+        // Act 2 and act 3 pause (both T+12:00), two gates (T+15:00, T+16:00), the act 5 pause.
+        foreach (var (state, count) in new[] { (SimState.Paused, 1), (SimState.Paused, 2), (SimState.Waiting, 1), (SimState.Waiting, 2), (SimState.Paused, 3) })
+        {
+            await WaitForAsync(bus, _ => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == state) >= count, ct);
+            presses.Writer.TryWrite(true);
+        }
+
         await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
         Assert.DoesNotContain(bus.Log, e => e.Subject == Subjects.HumanDecision);
@@ -206,8 +219,9 @@ public class InboxTests
         var inbox = Fill(Golden.Value).Snapshot;
 
         // truck-a waits in manual dispatch after the act 5 kill switch, so a person may dispatch it (increment 16).
-        Assert.Equal(["maint-fan-4b-crew-sim-0001", "roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0006"], inbox.Open.Select(i => i.Id));
-        var roster = inbox.Open[1];
+        // The repair brought forward was rejected at T+16:00 (increment 18e); the roster stays open.
+        Assert.Equal(["roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0006"], inbox.Open.Select(i => i.Id));
+        var roster = inbox.Open[0];
         Assert.Equal((InboxItemKind.ShiftRoster, 1, false), (roster.Kind, roster.Flags.Count, roster.Effect.ApproveHasEffect));
 
         var withdraw = inbox.Decided.Single(i => i.Id == Recommendation);
@@ -217,6 +231,8 @@ public class InboxTests
         Assert.NotNull(withdraw.Rationale);
         Assert.Equal("safety-risk-0003", withdraw.EventId);
         Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "maint-fan-4b-sim-0006").State);
+        var repair = inbox.Decided.Single(i => i.Id == "maint-fan-4b-crew-sim-0001");
+        Assert.Equal((InboxItemState.Rejected, "sim-0009", "Section-4 is orange and the fitter is over his hours"), (repair.State, repair.DecisionEventId, repair.Comment));
         Assert.Null(inbox.Gate);
         Assert.Equal(SimClock.Parse("T+42:00"), inbox.LatestSimTimeMs); // the clock ran on after the script (decision 0013)
     }

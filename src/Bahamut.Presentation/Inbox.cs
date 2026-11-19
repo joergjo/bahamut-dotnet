@@ -53,6 +53,14 @@ public sealed record InboxEffect(bool ApproveHasEffect, string OnApprove, string
 /// <param name="Id">The recommendation or proposal id a decision names.</param>
 /// <param name="EventId">The bus event that carried it (to link into the feed).</param>
 /// <param name="Flags">Rule breaches the agent flagged (fatigue violations).</param>
+/// <param name="Zone">The zone the item concerns (a maintenance window's zone), if any.</param>
+/// <param name="StartsAtSimTimeMs">When a maintenance window starts (increment 18e).</param>
+/// <param name="RequiredQualification">Who must do a maintenance window's work, e.g. "fitter".</param>
+/// <param name="Conflicts">
+/// Another agent's flags that bear on this item (increment 18e): for a maintenance window, Shift Planning's latest fatigue
+/// flags on people with the required qualification in the crew that worked the window's zone. A join in the inbox, so it
+/// follows when the roster arrives after the window.
+/// </param>
 public sealed record InboxItem(
     string Id,
     InboxItemKind Kind,
@@ -73,8 +81,15 @@ public sealed record InboxItem(
     string? TruckId = null,
     IReadOnlyList<DispatchRoute>? Routes = null,
     string? CommandId = null,
-    string? Rejection = null)
+    string? Rejection = null,
+    string? Zone = null,
+    long? StartsAtSimTimeMs = null,
+    string? RequiredQualification = null,
+    IReadOnlyList<string>? Conflicts = null)
 {
+    /// <summary>Flags from other agents on this item (see <c>Conflicts</c>); empty if none.</summary>
+    public IReadOnlyList<string> ConflictFlags => Conflicts ?? [];
+
     /// <summary>For <see cref="InboxItemKind.DispatchTruck"/>: the routes a person can choose from.</summary>
     public IReadOnlyList<DispatchRoute> DispatchRoutes => Routes ?? [];
 
@@ -128,6 +143,7 @@ public sealed class Inbox
     private readonly Lock gate = new();
     private readonly HashSet<string> seen = new(StringComparer.Ordinal);
     private ImmutableList<InboxItem> items = [];
+    private ImmutableSortedDictionary<string, ShiftRosterProposal> rosters = ImmutableSortedDictionary.Create<string, ShiftRosterProposal>(StringComparer.Ordinal);
     private int run;
     private int commands;
     private long? latest;
@@ -144,8 +160,8 @@ public sealed class Inbox
             {
                 return new InboxSnapshot(
                     run,
-                    [.. items.Where(i => i.IsOpen).OrderBy(i => i.SimTimeMs)],
-                    [.. items.Where(i => !i.IsOpen).Reverse()],
+                    [.. items.Where(i => i.IsOpen).OrderBy(i => i.SimTimeMs).Select(Join)],
+                    [.. items.Where(i => !i.IsOpen).Reverse().Select(Join)],
                     latest,
                     waiting);
             }
@@ -309,14 +325,17 @@ public sealed class Inbox
                 var window = evt.Read<MaintenanceWindow>();
                 var offered = Offer(new InboxItem(
                     window.Id, InboxItemKind.MaintenanceWindow, evt.Id, window.Agent, evt.SimTimeMs,
-                    $"Maintenance on {window.Equipment} in {window.Zone}",
-                    $"{SimClock.Format(window.StartSimTimeMs)} to {SimClock.Format(window.EndSimTimeMs)}{(window.BroughtForward ? ", brought forward" : "")} — {window.Reason}",
-                    null, [], window.Evidence, window.Rationale), window.DecisionType);
+                    window.BroughtForward ? $"Repair {window.Equipment} in {window.Zone} now" : $"Maintenance on {window.Equipment} in {window.Zone}",
+                    $"{SimClock.Format(window.StartSimTimeMs)} to {SimClock.Format(window.EndSimTimeMs)}{(window.BroughtForward ? ", brought forward" : "")}; needs a {window.RequiredQualification} — {window.Reason}",
+                    null, [], window.Evidence, window.Rationale,
+                    Zone: window.Zone, StartsAtSimTimeMs: window.StartSimTimeMs, RequiredQualification: window.RequiredQualification), window.DecisionType);
                 return Supersede(window.Supersedes) | offered;
 
             case Subjects.ShiftRosterProposed:
                 var roster = evt.Read<ShiftRosterProposal>();
-                return Offer(new InboxItem(
+                var joined = items.Any(i => i.Kind == InboxItemKind.MaintenanceWindow && i.Zone == roster.FromZone);
+                rosters = rosters.SetItem(roster.CrewId, roster);
+                return joined | Offer(new InboxItem(
                     roster.Id, InboxItemKind.ShiftRoster, evt.Id, roster.Agent, evt.SimTimeMs,
                     $"Reassign {roster.CrewId}: {roster.FromZone} to {roster.ToZone}",
                     $"Until {SimClock.Format(roster.UntilSimTimeMs)}; {(roster.Violations.Count == 0 ? "no violations" : $"{roster.Violations.Count} flagged")}.",
@@ -405,6 +424,26 @@ public sealed class Inbox
         return true;
     }
 
+    // A maintenance window shows Shift Planning's latest flags on the people who would do the work (increment 18e).
+    private InboxItem Join(InboxItem item)
+    {
+        if (item is not { Kind: InboxItemKind.MaintenanceWindow, Zone: { } zone, RequiredQualification: { } qualification })
+        {
+            return item;
+        }
+
+        string[] conflicts =
+        [
+            .. rosters.Values
+                .Where(r => r.FromZone == zone)
+                .SelectMany(r => r.Members
+                    .Where(m => m.FatigueViolation && m.Qualification == qualification)
+                    .SelectMany(m => r.Violations.Where(v => v.StartsWith(m.PersonId + " ", StringComparison.Ordinal)))
+                    .Select(v => $"{Origins.AgentDisplayName(r.Agent)} flags {v}")),
+        ];
+        return conflicts.Length == 0 ? item : item with { Conflicts = conflicts };
+    }
+
     private bool Offer(InboxItem item, DecisionType type)
     {
         if (type != DecisionType.HumanDecision || items.Any(i => i.Id == item.Id))
@@ -432,6 +471,7 @@ public sealed class Inbox
         run++;
         seen.Clear();
         items = [];
+        rosters = rosters.Clear();
         commands = 0;
         latest = null;
         waiting = null;

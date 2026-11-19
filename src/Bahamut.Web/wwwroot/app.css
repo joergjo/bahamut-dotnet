@@ -484,3 +484,30 @@ h1:focus { outline: none; }
 .mine-map .map-caption text { font-size: 18px; font-weight: 600; fill: var(--text); paint-order: stroke; stroke: #0b1016; stroke-width: 5px; stroke-linejoin: round; }
 .mine-map .map-caption { animation: caption-in 0.8s ease-out both; }
 @keyframes caption-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Storyline (increment 18e) ------------------------------------------------------------------------ */
+
+/* Manned trucks are background: drawn quietly, no beat of their own. */
+.mine-map .truck-manned { opacity: 0.45; }
+.mine-map .route-manned { opacity: 0.35; }
+
+/* The button the script would press at a gate; the person still decides. */
+.inbox-item button.expected { box-shadow: 0 0 0 3px var(--alert); animation: badge-pulse 1.4s ease-in-out infinite; }
+.inbox-item .flags.conflicts { color: var(--warning); }
+.inbox-item.compact input[type="text"] { flex: 1 1 12rem; min-width: 0; }
+
+/* Proposals that can wait: one quiet line under "Needs a person". */
+.later-items { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.25rem; color: var(--muted); font-size: 0.9rem; }
+.later-item { padding: 0.25rem 0.5rem; border: 1px dashed var(--line); border-radius: 6px; cursor: pointer; }
+.later-item.selected { border-color: var(--accent); }
+.later-tag { text-transform: uppercase; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; margin-right: 0.3rem; }
+
+/* The end card over the map; the clock runs on behind it. */
+.room-map { position: relative; }
+.end-card {
+    position: absolute; inset: 8% 10%; display: flex; flex-direction: column; justify-content: center;
+    background: rgba(15, 20, 25, 0.92); border: 1px solid var(--line); border-radius: 12px; padding: 2rem 3rem;
+    cursor: pointer; animation: caption-in 1.2s ease-out both;
+}
+.end-card h2 { margin: 0 0 1.2rem; font-size: 1.1rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.end-card ol { margin: 0; padding-left: 1.6rem; display: grid; gap: 0.9rem; font-size: 1.6rem; line-height: 1.3; }
