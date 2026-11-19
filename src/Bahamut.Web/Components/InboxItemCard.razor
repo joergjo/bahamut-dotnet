@@ -5,8 +5,9 @@
 @inject Inbox Inbox
 @inject BusPublisher Publisher
 
-<article class="inbox-item @(Awaited ? "awaited" : "") @(Item.Level is { } level ? $"tarp-{Css.Kebab(level)}" : "") @(Compact ? "compact" : "")">
-    <header>
+<article class="inbox-item prov-@Css.Kebab(Item.Provenance) @(Awaited ? "awaited" : "") @(Item.Level is { } level ? $"tarp-{Css.Kebab(level)}" : "") @(Compact ? "compact" : "") @(Selected ? "selected" : "") @(InChain ? "in-chain" : "")">
+    <header class="@(OnSelect.HasDelegate ? "selectable" : "")" @onclick="SelectAsync" title="@(OnSelect.HasDelegate ? "Show the evidence chain" : null)">
+        <ProvenanceMark Origin="Item.Provenance" Label="@Item.By" />
         <span class="kind">@KindText(Item.Kind)</span>
         @if (Item.Level is { } tarp)
         {
@@ -16,7 +17,7 @@
         {
             <span class="awaited-badge">The simulator waits for this</span>
         }
-        <span class="muted">@Item.SimTime · @Item.Agent@(Compact ? "" : $" · {Item.Id}")</span>
+        <span class="muted">@Item.SimTime@(Compact ? "" : $" · {Item.Id}")</span>
     </header>
     <h3>@Item.Title</h3>
     <p>@Item.Summary</p>
@@ -31,8 +32,11 @@
     }
     @if (Item.Rationale is { } rationale)
     {
-        <blockquote class="rationale">@rationale.Text</blockquote>
-        <p class="meta">Rationale by @rationale.Model, prompt @(rationale.PromptVersion ?? "unversioned"). It explains the recommendation; it never makes it.</p>
+        <RationaleText Rationale="rationale" />
+        @if (!Compact)
+        {
+            <p class="meta">The text explains the recommendation; the agent's rules made it.</p>
+        }
     }
     @if (!Compact)
     {
@@ -103,6 +107,18 @@
     [Parameter]
     public bool Compact { get; set; }
 
+    /// <summary>The item is the selected one in the control room (its evidence chain is highlighted).</summary>
+    [Parameter]
+    public bool Selected { get; set; }
+
+    /// <summary>The item is part of the selected evidence chain.</summary>
+    [Parameter]
+    public bool InChain { get; set; }
+
+    /// <summary>Raised with the item's event id when its header is clicked; the control room selects it.</summary>
+    [Parameter]
+    public EventCallback<string> OnSelect { get; set; }
+
     /// <summary>Raised with a message when a decision could not be sent (the item is open again).</summary>
     [Parameter]
     public EventCallback<string> OnError { get; set; }
@@ -119,6 +135,8 @@
 
     /// <summary>The full log, focused on an event and its evidence chain.</summary>
     public static string LogLink(string eventId) => $"log?focus={Uri.EscapeDataString(eventId)}#evt-{eventId}";
+
+    private Task SelectAsync() => OnSelect.InvokeAsync(Item.EventId);
 
     private async Task DecideAsync(DecisionOutcome outcome)
     {

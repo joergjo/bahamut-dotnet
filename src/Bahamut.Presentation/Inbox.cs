@@ -84,6 +84,15 @@ public sealed record InboxItem(
     public bool IsOpen => State is InboxItemState.Open or InboxItemState.Sent;
 
     public string SimTime => SimClock.Format(SimTimeMs);
+
+    /// <summary>
+    /// Who raised the item (increment 18c): an agent's recommendation, or the simulated fleet reporting a truck that
+    /// waits in manual dispatch.
+    /// </summary>
+    public Provenance Provenance => Feed.AgentNames.Contains(Agent) ? Provenance.Agent : Provenance.World;
+
+    /// <summary>The label next to the provenance mark: the agent's name, or the source.</summary>
+    public string By => Origins.AgentDisplayName(Agent);
 }
 
 /// <summary>A consistent view of the inbox.</summary>

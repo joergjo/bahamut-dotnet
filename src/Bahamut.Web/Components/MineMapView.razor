@@ -1,4 +1,5 @@
-@* The mine map as SVG (increments 11, 18b): zones, roads, routes, rejections, crews and trucks from a snapshot. Used by the control room and /map. *@
+@* The mine map as SVG (increments 11, 18b, 18c): zones, roads, routes, crews and trucks from a snapshot; route proposals with
+   the envelope's verdicts, agent callouts at their zones, and the selected evidence chain. Used by the control room and /map. *@
 @using System.Globalization
 
 <svg class="mine-map @Class" viewBox="0 0 @F(MapLayout.Width) @F(MapLayout.Height)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mine map">
@@ -12,7 +13,7 @@
     <rect class="surface" x="0" y="0" width="@F(MapLayout.Width)" height="@F(MapLayout.Surface)" />
     <line class="surface-line" x1="0" y1="@F(MapLayout.Surface)" x2="@F(MapLayout.Width)" y2="@F(MapLayout.Surface)" />
     <text class="surface-label" x="@F(MapLayout.Width - 16)" y="28">Surface</text>
-    <text class="surface-label" x="@F(MapLayout.Width - 16)" y="@F(MapLayout.Surface + 26)">Underground</text>
+    <text class="surface-label" x="@F(MapLayout.Width - 16)" y="@F(MapLayout.Height - 14)">Underground</text>
 
     @* Roads with their lengths *@
     @foreach (var road in MineLayout.Roads)
@@ -28,10 +29,11 @@
         <polyline @key="RouteKey(truck)" class="route route-@Kebab(truck.Type)" points="@MapLayout.Polyline(truck.Route)" />
     }
 
-    @* Routes the envelope rejected: red at first, then fading (keyed, so the animation runs once) *@
-    @foreach (var rejection in map.Rejections)
+    @* Routes proposed by Fleet Dispatch or the controller, coloured by the envelope's verdict: rejected red, approved
+       solid, pending dashed; they fade once old (an approved route is then the truck's own route) *@
+    @foreach (var proposal in Proposals)
     {
-        <polyline @key="rejection.CommandId" class="rejected-route @(map.IsRecent(rejection) ? "recent" : "old")" points="@MapLayout.Polyline(rejection.Route)" />
+        <polyline @key="proposal.EventId" class="proposal prov-@Kebab(proposal.Provenance) verdict-@Kebab(proposal.Verdict) @Freshness(proposal.SimTimeMs) @(IsFocused(proposal) ? "focused" : "")" points="@MapLayout.Polyline(proposal.Route)" />
     }
 
     @* Zones *@
@@ -40,7 +42,7 @@
         var p = MapLayout.PositionOf(zone.Zone);
         var x = p.X - (MapLayout.ZoneWidth / 2);
         var y = p.Y - (MapLayout.ZoneHeight / 2);
-        <g @key="zone.Zone" class="zone tarp-@Kebab(zone.Level) @(zone.Locked ? "locked" : "")">
+        <g @key="zone.Zone" class="zone tarp-@Kebab(zone.Level) @(zone.Locked ? "locked" : "") @(FocusedZones.Contains(zone.Zone) ? "focused" : "")">
             <rect class="zone-base" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" />
             <rect class="zone-box" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" />
             @if (zone.Locked)
@@ -109,6 +111,79 @@
             </g>
         }
     }
+
+    @* Agent callouts at their zone (risk above, maintenance and roster below), with dashed lines from the evidence Safety
+       Risk fused. Old ones are hidden until the zone is hovered or the callout is part of the selected chain. *@
+    @foreach (var group in map.Callouts.GroupBy(c => c.Zone))
+    {
+        var centre = MapLayout.PositionOf(group.Key);
+        var above = 0.0;
+        var below = 0.0;
+        <g @key="@($"callouts-{group.Key}")" class="callout-anchor">
+            <rect class="callout-hit" x="@F(centre.X - (MapLayout.ZoneWidth / 2))" y="@F(centre.Y - (MapLayout.ZoneHeight / 2))" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" />
+            @foreach (var callout in group)
+            {
+                var height = MapLayout.CalloutHeight(callout.Lines.Count);
+                var at = MapLayout.CalloutAt(group.Key, callout.Above, height, callout.Above ? above : below);
+                if (callout.Above)
+                {
+                    above += height + MapLayout.CalloutGap;
+                }
+                else
+                {
+                    below += height + MapLayout.CalloutGap;
+                }
+
+                var anchorX = at.X + (MapLayout.CalloutWidth / 2);
+                var anchorY = callout.Above ? at.Y + height : at.Y;
+                <g @key="callout.Id" class="callout kind-@Kebab(callout.Kind) @Freshness(callout.SimTimeMs) @(callout.Alert ? "alert" : "") @(IsFocused(callout.Id) ? "focused" : "")">
+                    @if (callout.Kind == CalloutKind.Risk)
+                    {
+                        @foreach (var mark in callout.Evidence.Where(map.Marks.ContainsKey).Select(id => map.Marks[id]))
+                        {
+                            var p = MapLayout.MarkPoint(mark);
+                            <line class="evidence-line" x1="@F(p.X)" y1="@F(p.Y)" x2="@F(anchorX)" y2="@F(anchorY)" />
+                            @Mark(mark, "")
+                        }
+                    }
+                    <rect class="callout-box" x="@F(at.X)" y="@F(at.Y)" width="@F(MapLayout.CalloutWidth)" height="@F(height)" rx="6" />
+                    <polygon class="callout-icon" points="@Hexagon(at.X + 14, at.Y + 15, 6)" />
+                    <text class="callout-title" x="@F(at.X + 26)" y="@F(at.Y + 20)">@callout.Lines[0]</text>
+                    @for (var i = 1; i < callout.Lines.Count; i++)
+                    {
+                        <g class="callout-detail"><text class="callout-line" x="@F(at.X + 12)" y="@F(at.Y + MapLayout.CalloutTitleHeight + 10 + ((i - 1) * MapLayout.CalloutLineHeight))">@callout.Lines[i]</text></g>
+                    }
+                </g>
+            }
+        </g>
+    }
+
+    @* The envelope's verdict on each proposed route, at the middle of its longest leg; hover the route to see an old one *@
+    @foreach (var proposal in Proposals)
+    {
+        var label = MapLayout.LabelPoint(proposal.Route);
+        <g @key="@($"verdict-{proposal.EventId}")" class="proposal-anchor">
+            <polyline class="proposal-hit" points="@MapLayout.Polyline(proposal.Route)" />
+            <g class="verdict-badge prov-@Kebab(proposal.Provenance) verdict-@Kebab(proposal.Verdict) @Freshness(proposal.SimTimeMs) @(IsFocused(proposal) ? "focused" : "")" transform="translate(@F(label.X) @F(label.Y))">
+                <rect x="@F(-MapLayout.BadgeHalfWidth)" y="@F(-MapLayout.BadgeHalfHeight)" width="@F(2 * MapLayout.BadgeHalfWidth)" height="@F(2 * MapLayout.BadgeHalfHeight)" rx="6" />
+                <text class="badge-by" x="-86" y="-7">@proposal.By · @proposal.TruckId</text>
+                <path class="badge-shield" d="M-86 3 L-77 0 L-68 3 V9 C-68 14 -72 17 -77 19 C-82 17 -86 14 -86 9 Z" />
+                <text class="badge-verdict" x="-62" y="16">@proposal.VerdictText</text>
+            </g>
+        </g>
+    }
+
+    @* The selected evidence chain: its world events as marks, named in one line at the bottom *@
+    @if (FocusedMarks.Count > 0)
+    {
+        <g class="focus-marks">
+            @foreach (var mark in FocusedMarks)
+            {
+                @Mark(mark, "focused")
+            }
+            <text class="evidence-legend" x="16" y="@F(MapLayout.Height - 16)">Evidence: @string.Join("  ·  ", FocusedMarks.Select(m => $"{m.Glyph} {m.Label}"))</text>
+        </g>
+    }
 </svg>
 
 @code {
@@ -119,7 +194,38 @@
     [Parameter]
     public string? Class { get; set; }
 
+    /// <summary>
+    /// Event ids of the selected item and its evidence chain (increment 18c): their callouts, routes and marks are
+    /// highlighted; null or empty when nothing is selected.
+    /// </summary>
+    [Parameter]
+    public IReadOnlySet<string>? Focus { get; set; }
+
     private MapSnapshot map => Map;
+
+    private IEnumerable<RouteProposal> Proposals => map.Proposals.Where(p => p.Route.Count > 1);
+
+    private bool IsFocused(string id) => Focus?.Contains(id) == true;
+
+    private bool IsFocused(RouteProposal proposal) => IsFocused(proposal.EventId) || (proposal.VerdictEventId is { } verdict && IsFocused(verdict));
+
+    // World events of the chain have a mark; an agent output about a zone highlights the zone instead.
+    private IReadOnlyList<EvidenceMark> FocusedMarks =>
+        Focus is null ? [] : [.. Focus.Where(map.Marks.ContainsKey).Select(id => map.Marks[id]).Where(m => m.Kind != MarkKind.Output).OrderBy(m => m.Id, StringComparer.Ordinal)];
+
+    private IReadOnlySet<string> FocusedZones =>
+        Focus is null ? new HashSet<string>() : Focus.Where(map.Marks.ContainsKey).Select(id => map.Marks[id]).Where(m => m.Kind == MarkKind.Output).Select(m => m.Zone).ToHashSet(StringComparer.Ordinal);
+
+    private string Freshness(long simTimeMs) => map.IsFresh(simTimeMs) ? "fresh" : "old";
+
+    private static RenderFragment Mark(EvidenceMark mark, string css)
+    {
+        var p = MapLayout.MarkPoint(mark);
+        return @<g class="evidence-mark mark-@Kebab(mark.Kind) @css" transform="translate(@F(p.X) @F(p.Y))"><circle r="10" /><text y="4.5">@mark.Glyph</text><title>@mark.Label</title></g>;
+    }
+
+    private static string Hexagon(double x, double y, double r) =>
+        string.Join(' ', Enumerable.Range(0, 6).Select(i => (Angle: (Math.PI / 3 * i) - (Math.PI / 2), i)).Select(a => $"{F(x + (r * Math.Cos(a.Angle)))},{F(y + (r * Math.Sin(a.Angle)))}"));
 
     // SVG coordinates must not depend on the server's culture (a German locale would write "170,5").
     private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);

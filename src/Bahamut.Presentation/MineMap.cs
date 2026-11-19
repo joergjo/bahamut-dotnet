@@ -33,7 +33,7 @@ public static class MapLayout
         ["section-2"] = new(575, 300),
         ["section-3"] = new(805, 300),
         ["section-4"] = new(1035, 300),
-        ["section-5-ramp"] = new(805, 515),
+        ["section-5-ramp"] = new(805, 535),
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
     /// <summary>Every node of the road graph, in <see cref="MineLayout.Nodes"/> order.</summary>
@@ -81,6 +81,89 @@ public static class MapLayout
         var centre = PositionOf(zone);
         return new MapPoint(centre.X + (ZoneWidth / 2) - 22, centre.Y + (ZoneHeight / 2) - 24 - (index * 30));
     }
+
+    /// <summary>Width of a callout box (increment 18c); narrower than the gap between two zone centres.</summary>
+    public const double CalloutWidth = 220;
+
+    /// <summary>Height of a callout's title line and of each further line.</summary>
+    public const double CalloutTitleHeight = 26;
+    public const double CalloutLineHeight = 17;
+
+    /// <summary>Gap between a zone box and its callouts, and between stacked callouts.</summary>
+    public const double CalloutGap = 8;
+
+    public static double CalloutHeight(int lines) => CalloutTitleHeight + (Math.Max(0, lines - 1) * CalloutLineHeight) + 8;
+
+    /// <summary>
+    /// Top-left corner of a callout <paramref name="height"/> high: centred above a zone box (risk) or below it,
+    /// <paramref name="offset"/> further out for stacked callouts. The ramp has no room above (section-3) or below (the
+    /// map's edge), so its callouts sit to its right.
+    /// </summary>
+    public static MapPoint CalloutAt(string zone, bool above, double height, double offset)
+    {
+        var centre = PositionOf(zone);
+        var top = centre.Y - (ZoneHeight / 2);
+        var bottom = centre.Y + (ZoneHeight / 2);
+        if (zone == "section-5-ramp")
+        {
+            return new MapPoint(centre.X + (ZoneWidth / 2) + CalloutGap, (above ? top : bottom - height) + (above ? offset : -offset));
+        }
+
+        var x = centre.X - (CalloutWidth / 2);
+        return above
+            ? new MapPoint(x, top - CalloutGap - height - offset)
+            : new MapPoint(x, bottom + CalloutGap + offset);
+    }
+
+    /// <summary>
+    /// Where an evidence mark is drawn: sensors and blasts in a row in the zone's top-right corner (the zone's name and
+    /// level are on the left), a crew at its first badge slot, an output about a zone at the zone's centre.
+    /// </summary>
+    public static MapPoint MarkPoint(EvidenceMark mark)
+    {
+        ArgumentNullException.ThrowIfNull(mark);
+        var centre = PositionOf(mark.Zone);
+        var top = centre.Y - (ZoneHeight / 2) + 22;
+        return mark.Kind switch
+        {
+            MarkKind.Blast => new MapPoint(centre.X + 12, top),
+            MarkKind.Seismic => new MapPoint(centre.X + 38, top),
+            MarkKind.Gas => new MapPoint(centre.X + 64, top),
+            MarkKind.Vibration => new MapPoint(centre.X + 88, top),
+            MarkKind.Crew => CrewSlot(mark.Zone, 0),
+            _ => centre,
+        };
+    }
+
+    /// <summary>Half the size of a route's verdict badge.</summary>
+    public const double BadgeHalfWidth = 96;
+    public const double BadgeHalfHeight = 25;
+
+    /// <summary>
+    /// Centre of a route's verdict badge: the middle of the route's longest leg. A badge there that would cover a zone
+    /// box (a leg along the level drive, where zones are only 30 apart) moves above that zone instead.
+    /// </summary>
+    public static MapPoint LabelPoint(IReadOnlyList<string> route)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        if (route.Count == 0)
+        {
+            throw new ArgumentException("A route needs at least one node.", nameof(route));
+        }
+
+        if (route.Count == 1)
+        {
+            return PositionOf(route[0]);
+        }
+
+        var (a, b) = route.Zip(route.Skip(1))
+            .Select(leg => (A: PositionOf(leg.First), B: PositionOf(leg.Second)))
+            .MaxBy(leg => Math.Pow(leg.B.X - leg.A.X, 2) + Math.Pow(leg.B.Y - leg.A.Y, 2));
+        var middle = new MapPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+        var covered = MineLayout.Zones.Select(PositionOf).FirstOrDefault(c =>
+            Math.Abs(middle.X - c.X) < (ZoneWidth / 2) + BadgeHalfWidth && Math.Abs(middle.Y - c.Y) < (ZoneHeight / 2) + BadgeHalfHeight);
+        return covered == default ? middle : middle with { Y = covered.Y - (ZoneHeight / 2) - CalloutGap - BadgeHalfHeight };
+    }
 }
 
 /// <summary>One zone as the map shows it.</summary>
@@ -117,14 +200,26 @@ public sealed record CrewView(string CrewId, string Zone, int Headcount);
 public sealed record RejectedRoute(string CommandId, string TruckId, IReadOnlyList<string> Route, IReadOnlyList<string> Rules, long SimTimeMs, bool Superseded);
 
 /// <summary>A consistent view of the map at one moment.</summary>
+/// <param name="Callouts">Agent outputs anchored to their zone (increment 18c), oldest first.</param>
+/// <param name="Proposals">Every route proposed in this run with the envelope's verdict, oldest first.</param>
+/// <param name="Marks">Where the events agents name as evidence happened, by event id.</param>
 public sealed record MapSnapshot(
     int Run,
     IReadOnlyList<ZoneView> Zones,
     IReadOnlyList<TruckView> Trucks,
     IReadOnlyList<CrewView> Crews,
     IReadOnlyList<RejectedRoute> Rejections,
-    long? LatestSimTimeMs)
+    long? LatestSimTimeMs,
+    IReadOnlyList<MapCallout> Callouts,
+    IReadOnlyList<RouteProposal> Proposals,
+    IReadOnlyDictionary<string, EvidenceMark> Marks)
 {
+    /// <summary>How long a callout or verdict stays on the map before it fades (simulated time; it stays while the simulator waits).</summary>
+    public static readonly long CalloutFreshMs = SimClock.Minutes(5);
+
+    /// <summary>Something from <paramref name="simTimeMs"/> is still fresh at the latest simulated time.</summary>
+    public bool IsFresh(long simTimeMs) => LatestSimTimeMs is not { } now || now - simTimeMs < CalloutFreshMs;
+
     public ZoneView Zone(string zone) => Zones.Single(z => z.Zone == zone);
 
     public TruckView Truck(string truckId) => Trucks.Single(t => t.TruckId == truckId);
@@ -162,6 +257,9 @@ public sealed class MineMap
     private ImmutableSortedDictionary<string, CrewView> crews = Empty<CrewView>();
     private ImmutableList<RejectedRoute> rejections = [];
     private ImmutableDictionary<string, FleetCommand> proposals = ImmutableDictionary.Create<string, FleetCommand>(StringComparer.Ordinal);
+    private ImmutableDictionary<string, EvidenceMark> marks = ImmutableDictionary.Create<string, EvidenceMark>(StringComparer.Ordinal);
+    private ImmutableList<MapCallout> callouts = [];
+    private ImmutableList<RouteProposal> routes = [];
     private int run;
     private long? latest;
 
@@ -174,7 +272,7 @@ public sealed class MineMap
         {
             lock (gate)
             {
-                return new MapSnapshot(run, [.. zones.Values], [.. trucks.Values], [.. crews.Values], rejections, latest);
+                return new MapSnapshot(run, [.. zones.Values], [.. trucks.Values], [.. crews.Values], rejections, latest, callouts, routes, marks);
             }
         }
     }
@@ -198,7 +296,13 @@ public sealed class MineMap
 
             var before = latest;
             latest = latest is { } l ? Math.Max(l, evt.SimTimeMs) : evt.SimTimeMs;
-            changed = Apply(evt) || (evt.Subject == Subjects.SimTick && before != latest); // a tick moves the clock shown
+            if (Callouts.MarkOf(evt) is { } mark && Callouts.IsZone(mark.Zone))
+            {
+                marks = marks.SetItem(mark.Id, mark); // shown only through a callout or the selected chain, so no change by itself
+            }
+
+            var called = Call(evt);
+            changed = Apply(evt) | called || (evt.Subject == Subjects.SimTick && before != latest); // a tick moves the clock shown
         }
 
         if (changed)
@@ -244,14 +348,41 @@ public sealed class MineMap
             case Subjects.FleetCommandProposed:
                 var proposal = evt.Read<FleetCommand>();
                 proposals = proposals.SetItem(proposal.Id, proposal);
-                return false;
+                var provenance = proposal.ProposedBy == FleetCommand.Controller ? Provenance.Person : Provenance.Agent;
+                routes = routes.Add(new RouteProposal(
+                    evt.Id, proposal.Id, proposal.TruckId, [.. proposal.Route], provenance, Origins.LabelOf(evt, provenance), evt.SimTimeMs, RouteVerdict.Pending, null, []));
+                return proposal.Route.Count > 0;
 
             case Subjects.EnvelopeVerdict when evt.Source == SafetyEnvelope.ComponentName:
-                return Judge(evt.Read<EnvelopeVerdict>(), evt.SimTimeMs);
+                var verdict = evt.Read<EnvelopeVerdict>();
+                var index = routes.FindLastIndex(r => r.CommandId == verdict.CommandId);
+                if (index >= 0)
+                {
+                    routes = routes.SetItem(index, routes[index] with
+                    {
+                        Verdict = verdict.Approved ? RouteVerdict.Approved : RouteVerdict.Rejected,
+                        VerdictEventId = evt.Id,
+                        Rules = [.. verdict.Violations.Select(v => v.Rule).Distinct(StringComparer.Ordinal)],
+                    });
+                }
+
+                return Judge(verdict, evt.SimTimeMs) || index >= 0;
 
             default:
                 return false;
         }
+    }
+
+    // An agent output with a place on the map replaces the earlier callout with the same key.
+    private bool Call(BusEvent evt)
+    {
+        if (Callouts.CalloutOf(evt, marks) is not { } callout || !Callouts.IsZone(callout.Zone))
+        {
+            return false;
+        }
+
+        callouts = callouts.RemoveAll(c => c.Key == callout.Key).Add(callout);
+        return true;
     }
 
     private bool Judge(EnvelopeVerdict verdict, long simTimeMs)
@@ -304,6 +435,9 @@ public sealed class MineMap
         crews = Empty<CrewView>();
         rejections = [];
         proposals = proposals.Clear();
+        marks = marks.Clear();
+        callouts = [];
+        routes = [];
         latest = null;
     }
 

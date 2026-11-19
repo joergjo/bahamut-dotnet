@@ -34,12 +34,13 @@
 
     <div class="room-grid">
         <section class="room-map">
-            <MineMapView Map="map" Class="fill" />
+            <MineMapView Map="map" Class="fill" Focus="focus" />
             <p class="map-legend">
                 <span class="swatch tarp-green"></span>green <span class="swatch tarp-yellow"></span>yellow <span class="swatch tarp-orange"></span>orange <span class="swatch tarp-red"></span>red ·
                 <span class="swatch hatched"></span>locked ·
                 ◆ autonomous · ● manned truck ·
-                <span class="swatch route"></span>route · <span class="swatch rejected"></span>rejected by the envelope
+                <span class="swatch route"></span>route · <span class="swatch proposed"></span>proposed by an agent · <span class="swatch rejected"></span>rejected by the envelope ·
+                <ProvenanceMark Origin="Provenance.Agent" Label="agent" /> <ProvenanceMark Origin="Provenance.SafetyLayer" Label="safety layer" /> <ProvenanceMark Origin="Provenance.Person" Label="person" />
             </p>
         </section>
 
@@ -55,14 +56,15 @@
                     <div class="needs-items">
                         @foreach (var item in OpenItems)
                         {
-                            <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" OnError="ShowError" />
+                            <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" OnError="ShowError"
+                                           Selected="@(item.EventId == selected)" InChain="@chain.Contains(item.EventId)" OnSelect="Select" />
                         }
                     </div>
                 }
             </section>
 
             <section class="activity">
-                <h2>Agent activity</h2>
+                <h2>Agent activity @if (selected is not null) { <button class="clear-focus" @onclick="() => Select(selected)">Clear selection</button> }</h2>
                 @if (activity.Count == 0)
                 {
                     <p class="muted">@(feed.BusConnected ? "Nothing yet. Press Start." : "Connecting to the bus...")</p>
@@ -70,15 +72,31 @@
                 <ol class="activity-list">
                     @foreach (var entry in activity)
                     {
-                        <li @key="entry.Id" class="activity-item cat-@Css.Kebab(entry.Category) tone-@Css.Kebab(entry.Tone)">
+                        var (outputs, world) = ActivityStream.BuildsOn(feed.Entries, entry);
+                        <li @key="entry.Id" class="activity-item prov-@Css.Kebab(entry.Provenance) tone-@Css.Kebab(entry.Tone) @(entry.Id == selected ? "selected" : "") @(chain.Contains(entry.Id) ? "in-chain" : "")"
+                            @onclick="() => Select(entry.Id)" title="Show the evidence chain">
                             <div class="activity-head">
+                                <ProvenanceMark Origin="entry.Provenance" Label="@entry.By" Rule="@entry.Rule" />
                                 <span class="time">@SimClock.Format(entry.SimTimeMs)</span>
-                                <span class="source">@entry.Source</span>
                             </div>
                             <p class="activity-text">@entry.Text</p>
                             @if (entry.Rationale is { } rationale)
                             {
-                                <p class="activity-rationale">@rationale.Text <span class="by">— @rationale.Model</span></p>
+                                <RationaleText Rationale="rationale" Class="clamp" />
+                            }
+                            @if (outputs.Count > 0 || world > 0)
+                            {
+                                <p class="builds-on">
+                                    builds on
+                                    @foreach (var output in outputs)
+                                    {
+                                        <span class="builds-on-item prov-@Css.Kebab(output.Provenance)">@output.By @SimClock.Format(output.SimTimeMs)</span>
+                                    }
+                                    @if (world > 0)
+                                    {
+                                        <span class="builds-on-item prov-world">@(world == 1 ? "1 world event" : $"{world} world events")</span>
+                                    }
+                                </p>
                             }
                         </li>
                     }
@@ -97,6 +115,11 @@
     private IReadOnlyList<FeedEntry> activity = [];
     private bool busy;
     private string? error;
+
+    // The selected activity or inbox item (an event id) and the evidence chain behind it (increment 18c).
+    private string? selected;
+    private IReadOnlySet<string> chain = new HashSet<string>();
+    private IReadOnlySet<string> focus = new HashSet<string>();
 
     // The simulator's time: the panel tracks it from every event; the feed's is the fallback before the panel saw one.
     private long? LatestSimTimeMs => panel.LatestSimTimeMs ?? feed.LatestSimTimeMs;
@@ -142,6 +165,20 @@
         inbox = Inbox.Snapshot;
         panel = Control.Snapshot;
         activity = ActivityStream.Of(feed.Entries);
+        if (selected is not null && !feed.Entries.Any(e => e.Id == selected))
+        {
+            selected = null; // a new run cleared it
+        }
+
+        chain = selected is null ? new HashSet<string>() : FeedFocus.ChainOf(feed.Entries, selected);
+        focus = selected is null ? chain : new HashSet<string>(chain, StringComparer.Ordinal) { selected };
+    }
+
+    // Selecting an item again clears the selection.
+    private void Select(string eventId)
+    {
+        selected = selected == eventId ? null : eventId;
+        Read();
     }
 
     // Raised on the bus listener's thread: hop onto the renderer's dispatcher.

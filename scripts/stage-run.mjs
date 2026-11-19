@@ -139,7 +139,7 @@ async function startRecording(show) {
 // Acts 2-5 of the main scenario, all in the control room.
 async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, state }) {
     // Acts 2 and 3: blast, seismic events, the risk recommendation and the rejected ramp route (T+12:00); then a pause.
-    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.rejected-route.recent')", 90);
+    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.proposal.verdict-rejected.fresh')", 90);
     await waitFor('paused', `${state} === 'paused'`, 90);
     await scene('act2');
     await click('Continue');
@@ -207,7 +207,7 @@ try {
     const approveAtGate = async label => {
         await waitFor('the inbox gate', "!!document.querySelector('.inbox-item.awaited button.approve')", 120);
         await scene(label);
-        const decisions = "document.querySelectorAll('.activity-item.cat-decision').length";
+        const decisions = "document.querySelectorAll('.activity-item.prov-person').length";
         const before = await evaluate(decisions);
         await evaluate("document.querySelector('.inbox-item.awaited button.approve').click(); true");
         await waitFor('approved', `${decisions} > ${before}`, 30);
@@ -244,10 +244,11 @@ try {
     await sleep(2000);
     await scene('end');
 
-    // The end: every rationale carries the model's text from the cache, rendered as "Rationale by <model>, prompt <version>".
-    // "Needs a person" shows the rationale of items still open; the log shows all of them (expand every row).
+    // The end: every rationale carries the model's text from the cache. "Needs a person" labels it "written by <model> ·
+    // prompt <version>" (or "template text, no model · ..."); the log shows all of them as "Rationale by <model>, prompt
+    // <version>" (expand every row).
     const authors = meta => `[...document.querySelectorAll('${meta}')].map(p => p.textContent).filter(t => t.startsWith('Rationale by ')).map(t => t.slice(13).split('. ')[0])`;
-    const inbox = await evaluate(authors('.inbox-item .meta'));
+    const inbox = await evaluate("[...document.querySelectorAll('.inbox-item .model-label')].map(p => p.textContent.trim()).map(t => t.startsWith('written by ') ? t.slice(11).replace(' · ', ', ') : t)");
     log(`needs a person (open items): ${inbox.join('; ') || '(none)'}`);
     await sleep(hold);
     if (stopRecording) { await stopRecording(record); stopRecording = undefined; }

@@ -41,4 +41,18 @@ public static class ActivityStream
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         return [.. entries.Where(Shows).OrderByDescending(e => e.Sequence).Take(limit)];
     }
+
+    /// <summary>
+    /// What <paramref name="entry"/> builds on (increment 18c): the outputs of agents, the safety layer and people it
+    /// names as evidence, in its evidence order, and how many world events (sensor readings, blasts, positions) it
+    /// names besides. Evidence the feed no longer holds is left out.
+    /// </summary>
+    public static (IReadOnlyList<FeedEntry> Outputs, int WorldEvents) BuildsOn(IReadOnlyList<FeedEntry> entries, FeedEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(entry);
+        var byId = entries.GroupBy(e => e.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        var named = entry.Evidence.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+        return ([.. named.Where(e => e.Provenance != Provenance.World)], named.Count(e => e.Provenance == Provenance.World));
+    }
 }

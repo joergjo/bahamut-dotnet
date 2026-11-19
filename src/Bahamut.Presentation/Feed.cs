@@ -53,6 +53,9 @@ public enum FeedTone
 /// <summary>One line of the agent feed.</summary>
 /// <param name="Sequence">Position in the current run, from 1.</param>
 /// <param name="NeedsDecision">The payload is a recommendation or proposal only a person may act on.</param>
+/// <param name="Provenance">Who produced it (increment 18c).</param>
+/// <param name="By">The label next to the provenance mark: agent name, "Safety layer", a person's role, or the source.</param>
+/// <param name="Rule">The safety rule behind a safety-layer entry ("X1", "E3"), else null.</param>
 public sealed record FeedEntry(
     long Sequence,
     string Id,
@@ -64,7 +67,10 @@ public sealed record FeedEntry(
     FeedTone Tone,
     bool NeedsDecision,
     IReadOnlyList<string> Evidence,
-    Rationale? Rationale)
+    Rationale? Rationale,
+    Provenance Provenance,
+    string By,
+    string? Rule)
 {
     public string SimTime => SimClock.Format(SimTimeMs);
 
@@ -224,18 +230,23 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
     {
         ArgumentNullException.ThrowIfNull(evt);
         var category = CategoryOf(evt);
+        var subject = EventText.ShortSubject(evt.Subject);
+        var provenance = Origins.Of(category, subject);
         return new FeedEntry(
             sequence,
             evt.Id,
             evt.SimTimeMs,
             evt.Source,
-            EventText.ShortSubject(evt.Subject),
+            subject,
             EventText.Describe(evt),
             category,
             ToneOf(evt),
             EventText.NeedsDecision(evt),
             EventText.EvidenceOf(evt),
-            EventText.RationaleOf(evt));
+            EventText.RationaleOf(evt),
+            provenance,
+            Origins.LabelOf(evt, provenance),
+            provenance == Provenance.SafetyLayer ? Origins.SafetyRuleOf(evt) : null);
     }
 
     public static FeedCategory CategoryOf(BusEvent evt)
