@@ -39,6 +39,12 @@ public static class Subjects
 
     // People and control
     public const string HumanDecision = "bahamut.human.decision";
+
+    /// <summary>
+    /// A command a person starts (increment 21): stop-work or resume-work in a zone, evacuate a zone, autonomy off or on, all
+    /// agents off or on. The safety layer and the simulated world execute it; agents only observe it.
+    /// </summary>
+    public const string HumanCommand = "bahamut.human.command";
     public const string Control = "bahamut.control";
 
     /// <summary>

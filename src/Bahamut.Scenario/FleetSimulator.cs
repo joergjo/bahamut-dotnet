@@ -24,6 +24,12 @@ namespace Bahamut.Scenario;
 /// status <see cref="TruckStatus.FailSafe"/> and ignores commands. The next heartbeat makes those trucks idle again (or puts them
 /// back in manual dispatch); they move only when dispatch or a person sends them. This is the haulage system's own
 /// behaviour, like the fallback to manual: the safety layer cannot stop trucks when it is gone.</para>
+/// <para>People's switches (increment 21, <c>human.command</c> from a people's source): <c>autonomy-off</c> stops every autonomous
+/// truck that is idle or en route in manual dispatch, and the dispatcher's commands are ignored while it holds (halted and
+/// fail-safe trucks stay stopped and wait for a person afterwards). <c>autonomy-on</c> lifts it: trucks waiting only because
+/// of it become idle, and dispatch sends them on; trucks handed to people stay with people. <c>agents-off</c> is the site-wide
+/// kill switch and hands every truck to people, as the dispatcher's own kill switch does. A halt is lifted only by the
+/// exclusion zone controller (<see cref="HaltSource"/>), so nothing an agent publishes lifts a person's stop-work.</para>
 /// </summary>
 /// <param name="watchSafetyLayer">False turns the fail-safe off, for <c>--fast</c> runs that publish ticks faster than any
 /// heartbeat can answer.</param>
@@ -34,6 +40,9 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     /// <summary>The agent the autonomous trucks take their jobs from (the fleet dispatch agent).</summary>
     public const string Dispatcher = "fleet-dispatch";
 
+    /// <summary>The only source of <c>fleet.halt.lifted</c> the fleet obeys (the exclusion zone controller).</summary>
+    public const string HaltSource = "exclusion-zone";
+
     private ImmutableSortedDictionary<string, Truck> trucks = ImmutableSortedDictionary.Create<string, Truck>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, string> recommendations = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
     private static readonly string SafetyHeartbeat = Subjects.Heartbeat(Heartbeat.SafetyLayer);
@@ -42,6 +51,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     private int sequence;
     private int ticksWithoutHeartbeat;
     private bool failSafe;
+    private bool autonomyOff;
 
     public string Name => ComponentName;
 
@@ -73,7 +83,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
                 Halt(evt.Read<FleetHalt>(), changed);
                 break;
 
-            case Subjects.FleetHaltLifted:
+            case Subjects.FleetHaltLifted when evt.Source == HaltSource:
                 Lift(evt.Read<FleetHaltLifted>(), changed);
                 break;
 
@@ -88,6 +98,22 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
                 {
                     recommendations = recommendations.Remove(decision.RecommendationId);
                     HandOver(truckId, changed);
+                }
+
+                break;
+
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { } command:
+                switch (command.Kind)
+                {
+                    case HumanCommand.AutonomyOff:
+                        SwitchAutonomyOff(changed);
+                        break;
+                    case HumanCommand.AutonomyOn:
+                        SwitchAutonomyOn(changed);
+                        break;
+                    case HumanCommand.AgentsOff:
+                        FallBackToManual(changed);
+                        break;
                 }
 
                 break;
@@ -161,7 +187,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     {
         if (!trucks.TryGetValue(command.TruckId, out var truck) ||
             truck.State.Status is TruckStatus.Halted or TruckStatus.FailSafe ||
-            (truck.Manual && command.ProposedBy == Dispatcher) ||
+            ((truck.Manual || autonomyOff) && command.ProposedBy == Dispatcher) ||
             command.Route.Count == 0 ||
             command.Route[0] != truck.State.Node ||
             MineLayout.RouteLength(command.Route) is null)
@@ -204,7 +230,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
         {
             if (truck.State is { Status: TruckStatus.Halted } state && state.Node == lift.Zone)
             {
-                var next = state with { Status = truck.Manual ? TruckStatus.ManualDispatch : TruckStatus.Idle };
+                var next = state with { Status = WaitingStatus(truck) };
                 trucks = trucks.SetItem(id, truck with { State = next });
                 changed.Add(next);
             }
@@ -234,7 +260,40 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
         {
             if (truck.State is { Status: TruckStatus.FailSafe } state)
             {
-                var next = state with { Status = truck.Manual ? TruckStatus.ManualDispatch : TruckStatus.Idle };
+                var next = state with { Status = WaitingStatus(truck) };
+                trucks = trucks.SetItem(id, truck with { State = next });
+                changed.Add(next);
+            }
+        }
+    }
+
+    /// <summary>A stopped truck that may move again waits for a person if people own it or autonomy is off; else it is idle.</summary>
+    private TruckStatus WaitingStatus(Truck truck) => truck.Manual || autonomyOff ? TruckStatus.ManualDispatch : TruckStatus.Idle;
+
+    /// <summary>A person switched autonomy off: autonomous trucks that are idle or en route stop and wait in manual dispatch.</summary>
+    private void SwitchAutonomyOff(List<FleetState> changed)
+    {
+        autonomyOff = true;
+        foreach (var (id, truck) in trucks)
+        {
+            if (truck.State is { Type: TruckType.Autonomous, Status: TruckStatus.Idle or TruckStatus.EnRoute } state)
+            {
+                var next = state with { Status = TruckStatus.ManualDispatch, Route = [] };
+                trucks = trucks.SetItem(id, truck with { State = next });
+                changed.Add(next);
+            }
+        }
+    }
+
+    /// <summary>A person switched autonomy on again: trucks that wait only because it was off become idle; people keep theirs.</summary>
+    private void SwitchAutonomyOn(List<FleetState> changed)
+    {
+        autonomyOff = false;
+        foreach (var (id, truck) in trucks)
+        {
+            if (truck is { Manual: false, State: { Status: TruckStatus.ManualDispatch } state })
+            {
+                var next = state with { Status = TruckStatus.Idle };
                 trucks = trucks.SetItem(id, truck with { State = next });
                 changed.Add(next);
             }
@@ -264,7 +323,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
             trucks = trucks.SetItem(truckId, truck with { State = next, Manual = true });
             changed.Add(next);
         }
-        else if (truck.State.Status is TruckStatus.Halted or TruckStatus.FailSafe)
+        else if (truck.State.Status is TruckStatus.Halted or TruckStatus.FailSafe or TruckStatus.ManualDispatch)
         {
             trucks = trucks.SetItem(truckId, truck with { Manual = true });
         }

@@ -46,7 +46,7 @@ public partial class PlainLanguageTests
         string[] envelope =
         [
             .. typeof(EnvelopeRules).GetFields(BindingFlags.Public | BindingFlags.Static)
-                .Where(f => f.IsLiteral && f.FieldType == typeof(string) && f.Name != nameof(EnvelopeRules.RiskSource))
+                .Where(f => f.IsLiteral && f.FieldType == typeof(string) && f.Name is not (nameof(EnvelopeRules.RiskSource) or nameof(EnvelopeRules.LockSource)))
                 .Select(f => (string)f.GetRawConstantValue()!),
         ];
         Assert.Equal(["E1", "E2", "E3", "E4", "E6", "E7"], envelope.Order(StringComparer.Ordinal));

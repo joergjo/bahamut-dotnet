@@ -201,6 +201,64 @@ public enum DecisionOutcome
 /// </summary>
 public sealed record HumanDecision(string RecommendationId, DecisionOutcome Outcome, string Role, string? Comment = null);
 
+/// <summary>
+/// A command a person starts on <c>bahamut.human.command</c> (increment 21), not an answer to a recommendation. Only a person
+/// gives one: components act on it only when it comes from a people's source (<see cref="FromPerson"/>). Every kind
+/// restricts, or lifts only what a person's command of the same level imposed:
+/// <list type="bullet">
+/// <item><see cref="StopWork"/> / <see cref="ResumeWork"/> (with <paramref name="Zone"/>): the exclusion zone controller locks the
+/// zone and halts autonomous vehicles there (rule X7); only a person's resume-work lifts it.</item>
+/// <item><see cref="Evacuate"/> (with <paramref name="Zone"/>): the crew simulator withdraws every crew in the zone, as after an
+/// approved withdrawal (decision 0004).</item>
+/// <item><see cref="AutonomyOff"/> / <see cref="AutonomyOn"/>: the fleet simulator stops every autonomous truck in manual dispatch
+/// and ignores the dispatch agent while autonomy is off.</item>
+/// <item><see cref="AgentsOff"/> / <see cref="AgentsOn"/>: a site-wide kill switch, as if every agent's switch were engaged (E6
+/// for every agent); the agents' own switches are kept.</item>
+/// </list>
+/// <paramref name="Role"/> stands for the person (the demo has no log-in), e.g. "safety-officer" or "controller".
+/// </summary>
+public sealed record HumanCommand(string Kind, string Role, string? Zone = null, string? Comment = null)
+{
+    public const string StopWork = "stop-work";
+    public const string ResumeWork = "resume-work";
+    public const string Evacuate = "evacuate";
+    public const string AutonomyOff = "autonomy-off";
+    public const string AutonomyOn = "autonomy-on";
+    public const string AgentsOff = "agents-off";
+    public const string AgentsOn = "agents-on";
+
+    /// <summary>Every kind, in the order the control room offers them.</summary>
+    public static IReadOnlyList<string> Kinds { get; } = [StopWork, ResumeWork, Evacuate, AutonomyOff, AutonomyOn, AgentsOff, AgentsOn];
+
+    /// <summary>The kinds that name a zone.</summary>
+    public static IReadOnlyList<string> ZoneKinds { get; } = [StopWork, ResumeWork, Evacuate];
+
+    /// <summary>
+    /// Where a person's events come from: the script (<c>simulator</c>), the inbox and the presenter panel (the control room's
+    /// commands). An agent's or the safety layer's event on <c>human.command</c> is ignored, so nothing an agent publishes
+    /// can lift a person's lock.
+    /// </summary>
+    public static IReadOnlyList<string> PeopleSources { get; } = [ScenarioRun.Source, "inbox", "presenter-panel"];
+
+    /// <summary>True for a kind that switches something off or stops work (shown as an alert).</summary>
+    [JsonIgnore]
+    public bool Restricts => Kind is StopWork or Evacuate or AutonomyOff or AgentsOff;
+
+    /// <summary>The command in <paramref name="evt"/> if it is a person's <c>human.command</c> of a known kind (with a known zone where one is needed); null otherwise.</summary>
+    public static HumanCommand? FromPerson(BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        if (evt.Subject != Subjects.HumanCommand || !PeopleSources.Contains(evt.Source))
+        {
+            return null;
+        }
+
+        var command = evt.Read<HumanCommand>();
+        var zoneOk = ZoneKinds.Contains(command.Kind) ? command.Zone is { } zone && MineLayout.IsKnown(zone) : command.Zone is null;
+        return Kinds.Contains(command.Kind) && zoneOk && !string.IsNullOrWhiteSpace(command.Role) ? command : null;
+    }
+}
+
 /// <summary>State of the live simulator, reported on <c>bahamut.sim.status</c>.</summary>
 public enum SimState
 {

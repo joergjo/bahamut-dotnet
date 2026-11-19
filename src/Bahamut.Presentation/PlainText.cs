@@ -28,6 +28,7 @@ public static partial class RuleText
         ["X4"] = "locked and closed to autonomous trucks: flammable gas",
         ["X5"] = "open to autonomous trucks again",
         ["X6"] = "people and an autonomous truck in the same zone",
+        ["X7"] = "work stopped by a person; only a person resumes it",
         [AllChecks] = "passes every safety check",
     };
 
@@ -41,7 +42,7 @@ public static partial class RuleText
         [EnvelopeRules.E7] = "✗ into zone with people",
     };
 
-    /// <summary>Every rule with a text: the envelope's (E1–E4, E6, E7), the exclusion zone controller's (X1, X2, X4–X6) and the approval.</summary>
+    /// <summary>Every rule with a text: the envelope's (E1–E4, E6, E7), the exclusion zone controller's (X1, X2, X4–X7) and the approval.</summary>
     public static IReadOnlyCollection<string> Rules => Plain.Keys;
 
     /// <summary>The plain text of a rule, e.g. "runs next to an orange zone" for E3; null for an unknown rule.</summary>
@@ -74,6 +75,7 @@ public static partial class RuleText
             (EnvelopeRules.E2, true) => $"enters {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E3, true) => $"runs next to {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E7, true) => $"enters {match.Groups["zone"].Value}, where people work",
+            (EnvelopeRules.E4, true) when match.Groups["all"].Success => "cannot be checked: all agents are switched off",
             (EnvelopeRules.E4, true) => match.Groups["off"].Success
                 ? $"cannot be checked: {Origins.AgentDisplayName(EnvelopeRules.RiskSource)} is switched off"
                 : $"cannot be checked: no sign of life from {Origins.AgentDisplayName(EnvelopeRules.RiskSource)}",
@@ -100,8 +102,9 @@ public static partial class RuleText
     [GeneratedRegex(@"^(?<zone>\S+) has people")]
     private static partial Regex People();
 
-    // E4 on untrusted risk levels (increment 20): "safety-risk is switched off, ..." or "no sign of life from safety-risk ...".
-    [GeneratedRegex(@"^(?:(?<off>safety-risk is switched off)|no sign of life from safety-risk)")]
+    // E4 on untrusted risk levels (increments 20, 21): "safety-risk is switched off, ...", "no sign of life from safety-risk ..."
+    // or "all agents are switched off, safety-risk too, ...".
+    [GeneratedRegex(@"^(?:(?<off>safety-risk is switched off)|(?<all>all agents are switched off)|no sign of life from safety-risk)")]
     private static partial Regex Untrusted();
 }
 
@@ -139,20 +142,24 @@ public static class PlainText
             Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => (l.Locked, l.Reason) switch
             {
                 (true, ExclusionZoneRules.BlastReentry) => $"{l.Zone} locked for 30 min after the blast",
+                (true, var r) when Origins.ByPerson(r) => $"{l.Zone} locked: work stopped by the {RoleOf(r)}",
                 (true, _) => $"{l.Zone} locked: flammable gas",
                 (false, ExclusionZoneRules.ReentryWindowElapsed) => $"{l.Zone} open again after the blast",
+                (false, var r) when Origins.ByPerson(r) => $"{l.Zone} open again: work resumed by the {RoleOf(r)}",
                 (false, _) => $"{l.Zone} open again: methane back down",
             },
             Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => h.Reason switch
             {
                 var r when r.StartsWith("seismic", StringComparison.Ordinal) => $"{h.Zone} closed to autonomous trucks (seismic event)",
                 var r when r.StartsWith(ExclusionZoneRules.PeopleAndTruck, StringComparison.Ordinal) => $"{h.Zone} closed to autonomous trucks (people there)",
+                var r when Origins.ByPerson(r) => $"{h.Zone} closed to autonomous trucks (work stopped)",
                 _ => $"{h.Zone} closed to autonomous trucks (methane)",
             },
             Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is var l => l.Reason switch
             {
                 var r when r.StartsWith("methane", StringComparison.Ordinal) => $"{l.Zone} open to autonomous trucks again (methane down)",
                 var r when r.StartsWith(ExclusionZoneRules.NoPeople, StringComparison.Ordinal) => $"{l.Zone} open to autonomous trucks again (people gone)",
+                var r when Origins.ByPerson(r) => $"{l.Zone} open to autonomous trucks again (work resumed)",
                 _ => $"{l.Zone} open to autonomous trucks again (quiet for 30 min)",
             },
             Subjects.FleetCommandProposed when evt.Read<FleetCommand>() is var c => c.Route.Count <= 1
@@ -169,6 +176,7 @@ public static class PlainText
             Subjects.RiskZone when evt.Read<RiskZone>() is var r => RiskLine(r, evt.Evidence(), subjectOf),
             Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r => $"Withdraw everyone from {r.Zone}",
             Subjects.HumanDecision when evt.Read<HumanDecision>() is var d => $"{Outcome(d.Outcome)} {WhatWasDecided(d.RecommendationId)}",
+            Subjects.HumanCommand when evt.Read<HumanCommand>() is var c => Command(c),
             Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {Origins.AgentDisplayName(c.Target)}",
             Subjects.SimStatus when evt.Read<SimStatus>() is var s => s.State switch
             {
@@ -312,6 +320,26 @@ public static class PlainText
     // The first rule broken (the envelope lists them E1 first), so the line stays one line; the tooltip and /log have them all.
     private static string Reasons(EnvelopeVerdict verdict) =>
         verdict.Violations.Count == 0 ? "breaks a safety rule" : RuleText.Of(verdict.Violations[0]);
+
+    /// <summary>A person's command in words (increment 21): "Stop work in section-4", "All agents switched off".</summary>
+    public static string Command(HumanCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return command.Kind switch
+        {
+            HumanCommand.StopWork => $"Stop work in {command.Zone}",
+            HumanCommand.ResumeWork => $"Resume work in {command.Zone}",
+            HumanCommand.Evacuate => $"Evacuate {command.Zone}",
+            HumanCommand.AutonomyOff => "Autonomy off: every autonomous truck waits for a person",
+            HumanCommand.AutonomyOn => "Autonomy back on",
+            HumanCommand.AgentsOff => "All agents switched off",
+            HumanCommand.AgentsOn => "All agents back on",
+            var other => other,
+        };
+    }
+
+    // "safety officer" from "stop-work by safety-officer" or "work resumed by safety-officer".
+    private static string RoleOf(string reason) => reason[(reason.LastIndexOf(" by ", StringComparison.Ordinal) + 4)..].Replace('-', ' ');
 
     private static string Outcome(DecisionOutcome outcome) => outcome == DecisionOutcome.Approved ? "Approved" : "Rejected";
 

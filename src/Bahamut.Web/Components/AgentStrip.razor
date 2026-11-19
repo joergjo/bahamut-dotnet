@@ -13,7 +13,7 @@
                 <span @key="@($"glow-{agent.Outputs}")" class="agent-glow"></span>
             }
             <span class="agent-name">@Origins.AgentDisplayName(agent.Name)</span>
-            <span class="agent-state">@(agent.Killed ? "switched off" : "")</span>
+            <span class="agent-state">@(agent.SiteOff ? "all agents off" : agent.Killed ? "switched off" : "")</span>
             <span class="agent-detail" title="@agent.Last">@(agent.Last ?? "no output yet")</span>
             @if (warning is not null)
             {
@@ -21,7 +21,7 @@
             }
             @if (OnToggle.HasDelegate)
             {
-                <button class="kill-switch @(agent.Killed ? "resume" : "") @(Expected(agent) ? "expected" : "")" disabled="@Busy" @onclick="() => OnToggle.InvokeAsync(agent)">@(agent.Killed ? "Switch on" : "Switch off")</button>
+                <button class="kill-switch @(agent.Killed ? "resume" : "") @(Expected(agent) ? "expected" : "")" disabled="@(Busy || agent.SiteOff)" title="@(agent.SiteOff ? "All agents are switched off: switch them on in the header" : null)" @onclick="() => OnToggle.InvokeAsync(agent)">@(agent.Killed ? "Switch on" : "Switch off")</button>
             }
         </li>
     }

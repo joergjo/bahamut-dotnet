@@ -10,7 +10,8 @@ namespace Bahamut.Scenario;
 /// that approves a <c>risk.recommendation</c> withdraws every crew in that zone to the muster zone
 /// (<see cref="MineLayout.MusterZone"/>, or else the nearest open zone), reachable without entering a
 /// locked or orange zone, once per recommendation. Crews move at once (no travel time). Rejections and
-/// decisions on anything else move nobody.
+/// decisions on anything else move nobody. A person's <c>evacuate</c> command (<c>human.command</c> from a people's source,
+/// increment 21) withdraws the crews of its zone the same way, without a recommendation.
 /// </summary>
 public sealed class CrewSimulator : IEventComponent
 {
@@ -61,6 +62,10 @@ public sealed class CrewSimulator : IEventComponent
                     moved = Withdraw(approved.Zone);
                 }
 
+                break;
+
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.Evacuate, Zone: { } zone }:
+                moved = Withdraw(zone);
                 break;
         }
 

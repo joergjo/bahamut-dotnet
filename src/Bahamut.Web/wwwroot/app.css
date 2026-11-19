@@ -543,3 +543,18 @@ h1:focus { outline: none; }
 
 /* Show summary pulses once the end card is there; the presenter decides when. */
 .presenter-controls button.summary.expected { box-shadow: 0 0 0 3px var(--accent); animation: badge-pulse 1.4s ease-in-out infinite; }
+
+/* People's commands (increment 21): site-wide switches in the header, zone actions over the map. */
+.site-switches { display: flex; align-items: center; gap: 0.45rem; flex: none; margin-left: 0.6rem; padding-left: 0.6rem; border-left: 1px solid var(--line); }
+.site-switches .confirm-text, .zone-actions .confirm-text { color: var(--alert); font-weight: 700; }
+.site-switches button, .zone-actions button { padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid var(--muted); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.site-switches button.danger, .zone-actions button.danger { background: #3a1f22; color: var(--alert); border-color: var(--alert); }
+.site-switches button.resume, .zone-actions button.resume { border-color: var(--ok); color: var(--ok); }
+.site-switches button:disabled, .zone-actions button:disabled { opacity: 0.35; cursor: default; }
+.mine-map .zone.clickable, .mine-map .callout-hit.clickable { cursor: pointer; }
+.mine-map .zone.selected-zone .zone-box { stroke: var(--accent); stroke-width: 6; stroke-dasharray: 10 6; }
+.zone-actions { position: absolute; top: 0.6rem; left: 0.6rem; z-index: 5; min-width: 15rem; padding: 0.7rem 0.8rem; border: 1px solid var(--accent); border-radius: 8px; background: rgba(11, 16, 22, 0.94); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
+.zone-actions-head { display: flex; align-items: center; gap: 0.5rem; }
+.zone-actions-head .close { margin-left: auto; padding: 0 0.45rem; border: none; font-size: 1.2rem; }
+.zone-actions p { margin: 0.45rem 0; }
+.zone-actions-buttons { display: flex; gap: 0.45rem; }
