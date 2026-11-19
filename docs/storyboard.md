@@ -85,7 +85,7 @@ Each act answers part of it and has one key sentence, one visible consequence an
 
 ### End card
 
-- At T+23:00, about 5 s after the act 5 kill switch: the five key sentences, one line each, over the map (an `endCard:` step; a click hides it). The simulated clock may run on behind it (decision 0013), but the show ends here; the lock and halt lifted later are not part of the story.
+- The five key sentences, one line each, over the map, **only after the presenter confirms the end** (decided with the user, 2026-11-19; increment 18f). The `endCard:` step at T+23:00 only provides the lines and makes a "Show summary" button appear in the header (shortcut F); the presenter presses it when the talk track is done, so act 5 can take as long as it needs. A click on the card hides it. The simulated clock runs on behind it (decision 0013), so a truck dispatched by hand keeps driving; the lock and halt lifted later are not part of the story.
 
 ## Rules for every change
 
@@ -93,3 +93,33 @@ Each act answers part of it and has one key sentence, one visible consequence an
 - Every agent output that is on screen has a visible consequence or a decision by a person.
 - One act, one key sentence, at most one presenter action per gate.
 - Things that happen at the same simulated time are revealed in order, one step at a time, when they are the point of an act.
+
+## On-screen language
+
+Decided with the user, 2026-11-19 (increment 18f): the audience is management, so the control room speaks plain English. The log (`/log`) keeps the technical detail.
+
+- **No codes in the control room.** No rule ids (E3, X2), event, command or recommendation ids, TARP ids or scores. A safety-layer verdict says its reason in words ("runs next to an orange zone"); the rule id is a tooltip on hover and stays in the log. Risk is a coloured level word ("orange"), not a number.
+- **One line per activity entry**, "who: what", about 60 characters at most. A proposal and its verdict are one entry ("Route via the ramp: rejected, runs next to orange section-4"). The model's rationale and "builds on" show only for the selected entry.
+- **"Needs a person" cards are short:** a title that is the action ("Withdraw crew-a from section-4"), one line on why, at most one flag ("Fitter would work 10.6 h"), and the buttons. The model's rationale is behind "Why?"; the effects of Approve and Reject, ids and evidence links stay in `/inbox` and `/log`. A gate shows as the highlighted card with a small "now" tag; the script's comment is shown as one editable line.
+- **Map labels** follow the same rules: a rejected route reads "✗ next to orange zone", not "E3 rejected".
+
+### Plain-language rules
+
+| Rule | Control room text |
+| --- | --- |
+| E1 | runs through a locked zone |
+| E2 | enters an orange zone (or red) |
+| E3 | runs next to an orange zone |
+| E4 | cannot be checked safely |
+| E6 | its agent is switched off |
+| E7 (increment 19) | enters a zone with people |
+| X rules | the reason the exclusion zone controller already gives, shortened ("locked for 30 min after the blast", "closed to autonomous trucks after the seismic event") |
+
+### Examples
+
+| Today | Control room |
+| --- | --- |
+| `fleet-dispatch-cmd-0001 REJECTED: E3 section-5-ramp is adjacent to section-4 at orange` | Fleet Dispatch · Route via the ramp: rejected, runs next to orange section-4 |
+| `section-4: orange, score 0.90` | Safety Risk · section-4 is orange: blast, fan and seismic event together |
+| `HALT autonomous vehicles in section-4 (seismic event M1.8, threshold M1.5)` | Safety layer · section-4 closed to autonomous trucks after the seismic event |
+| Map badge `E3 rejected` | ✗ next to orange zone |
