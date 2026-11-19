@@ -86,6 +86,7 @@ Decided with the user, 2026-11-19 (increment 18g): the kill switch needs a reaso
   2. Fleet Dispatch trusts the report and sends truck-c, which has been waiting at the crusher to load in section-3, on its way there. The safety envelope rejects each route: "runs through a locked zone". After three rejections in a row the Fleet Dispatch chip shows a warning ("3 proposals rejected in a row"), and its switch pulses.
   3. **Gate (T+20:30):** the presenter switches Fleet Dispatch off. truck-c stays at the crusher, the lock stays, nothing unsafe happened at any point. Talk track: the agent made a mistake on bad data; the guard rails held; a person took it out of the loop until the data is fixed.
   4. **Optional, if there is time or someone asks:** truck-a is still waiting for a person at the decline. The controller dispatches it by hand and picks the short route over the ramp: the envelope rejects it, just as it rejected the agent. The route back to the crusher is approved. The guard rails hold for people too.
+  5. **Optional, after the show (increment 20):** "what if the risk agent fails?" Switch Safety Risk off and dispatch truck-a by hand back to the crusher (before step 4's approval, or instead of it): the envelope rejects the route it would otherwise approve, "cannot be checked: Safety Risk is switched off". Without a trusted risk picture no autonomous truck moves; a stop still passes. Switch Safety Risk on, wait a few seconds (one clock tick), pick the route again, and it is approved. Silence fails safe; it does not change the rehearsed run.
 - **Mechanics:** a new world event (survey report); Fleet Dispatch reads it as a loading zone that is open again; the exclusion zone controller and the envelope do not (E1 on every route into section-3). Dispatch's existing limit of three attempts ends in "Manual dispatch" for truck-c. truck-c is a new autonomous truck in the scenario, parked at the crusher from the start: it waits for its loading point section-3, which is blasted at T+00:00 and locked after that (drawn normally, no beat before act 5). Its hand-over appears under "Needs a person" at T+20:00; after the switch-off it becomes a "dispatch by hand" item like truck-a's (the hand-over card is superseded, increment 18g). The routes are judged by E1 first, so every rejection reads "runs through locked section-3".
 - **Increment 21** adds site-wide switches ("all agents off", "autonomy off"). They are not part of act 5 any more; they are a follow-up for questions ("can you switch everything off?").
 
@@ -117,7 +118,7 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 | E1 | runs through a locked zone |
 | E2 | enters an orange zone (or red) |
 | E3 | runs next to an orange zone |
-| E4 | cannot be checked safely |
+| E4 | cannot be checked safely; for untrusted risk levels "cannot be checked: Safety Risk is switched off" or "cannot be checked: no sign of life from Safety Risk" (increment 20) |
 | E6 | its agent is switched off |
 | E7 | enters a zone with people |
 | X6 | people and an autonomous truck in the same zone |

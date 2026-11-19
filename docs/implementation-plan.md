@@ -45,6 +45,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0011 | Methane scenario: gas payload, methane TARP, rule X4, `--scenario`, its stage run | 15, 17 |
 | 0012 | Dispatch by hand (controller commands, inbox dispatch items) and lifting halts (rule X5) | 16 |
 | 0013 | Simulated clock: compiled ticks, kernel and live alike, an hour after the script | 18 |
+| 0014 | Fail-safe on stale or missing safety inputs: heartbeats, untrusted risk levels (E4), fail-safe stop in the fleet | 20 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -71,25 +72,17 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–19 | Finished | See "Finished increments" | – | – |
-| 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 (done) | 5 |
-| 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
+| 0–20 | Finished | See "Finished increments" | – | – |
+| 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 (done) | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
 
 ## Open increments
 
-Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e, done; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d, all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
+Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e, done; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d, all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22, 19 and 20 done). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
 
-UI for 20–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: the heartbeat failures (20) need their rules in `Origins.SafetyRuleOf` and `RuleText`, people's commands (21) are `Provenance.Person` with their role. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19), and a fail-safe halt (20) stops a truck at its last node passed, like any stop.
+UI for 21–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: people's commands (21) are `Provenance.Person` with their role. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19).
 
-### 20 · Fail-safe on stale or missing safety inputs
-
-Goal: a switched-off L2 agent or a dead safety host must not weaken the safety layer.
-
-- Envelope: once `safety-risk` is killed, or silent for longer than a set number of simulated minutes, its levels are untrusted; E4 rejects autonomous proposals (stop commands pass). `resume` and fresh `risk.zone` restore normal judging. Safety Risk publishes on level change only, so it needs a liveness signal (e.g. a per-tick summary); decide this in the increment.
-- `Bahamut.Safety.Host` publishes a heartbeat on every tick (new subject and payload). The fleet simulator halts autonomous trucks after two missed heartbeats and reports why; it moves again when heartbeats return and a person or dispatch sends it.
-- Optional act 5 beat: kill `safety-risk` from the panel and show the envelope failing safe.
-- Tests: kernel tests for both failures; golden logs unchanged when nothing fails (apart from heartbeat events, if they are logged).
+Heartbeats (20, decision 0014): every agent that is switched on and the safety host (`safety-layer`) publish one per clock tick; the kernel does not log them. A test that runs only part of `DemoComponents` (like `PanelTests`) must host the rest as they are, heartbeat included, or run the world with `FleetSimulator(watchSafetyLayer: false)`; otherwise autonomous trucks stop `fail-safe` on the third tick. Site-wide "all agents off" (21) silences Safety Risk too, so the envelope's E4 then rejects every autonomous route, which is the intended fail-safe; a stop still passes. "Autonomy off" (21) must leave `fail-safe` trucks stopped.
 
 ### 21 · People start stop-work, evacuation and kill switches at every level
 
@@ -148,6 +141,7 @@ Goal: the capstone's success measures on screen, as demo values.
 | 18f | Plain language | 0006 (implementation notes), `docs/storyboard.md` (examples), README (control room, mine map, scenario captions, expected flow, projects, next steps), `docs/rehearsal-checklist.md` |
 | 18g | Pacing, agent chips, act 5 fault | 0003 and 0006 (implementation notes), `docs/storyboard.md` (acts 3 and 5), README (stage operation, pre-generating rationales, control room, mine map, scenario captions, presenter controls, mine layout and fleet, fleet dispatch, expected flow, next steps), `docs/rehearsal-checklist.md` |
 | 19 | People geofence (E7, X6) | 0003 and 0006 (implementation notes), `docs/storyboard.md` (act 3, act 5 optional step, rules), README (projects, pre-generating rationales, control room, mine map, safety officer inbox, safety envelope, fleet dispatch, expected flow, known limitations, next steps), `docs/rehearsal-checklist.md` |
+| 20 | Fail-safe on stale or missing safety inputs | 0014, README (guiding principles, getting started, safety envelope, control and resilience, known limitations, next steps), `docs/storyboard.md` (act 5 optional step, rules), `docs/rehearsal-checklist.md` |
 
 ## Status
 
@@ -185,6 +179,6 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 18f Plain language
 - [x] 18g Pacing, agent chips, act 5 fault
 - [x] 19 People geofence
-- [ ] 20 Fail-safe on stale or missing safety inputs
+- [x] 20 Fail-safe on stale or missing safety inputs
 - [ ] 21 People start stop-work, evacuation and kill switches
 - [ ] 22 KPI strip with radio baseline

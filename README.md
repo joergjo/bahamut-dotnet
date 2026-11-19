@@ -13,6 +13,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 - **Swappable LLM provider:** `ChatClientFactory` in `Bahamut.Llm` is the only code that knows the provider (Ollama today); everything else sees `IChatClient`. See `docs/decisions/0001-agent-framework-for-rationales.md`.
 - **One bus, one audit trail:** Everything runs under `bahamut.>` into the JetStream stream `BAHAMUT`.
 - **Kill switch per agent:** `bahamut.control.killswitch.<agent>` with `{"action":"kill"}` or `"resume"`. The agent goes silent, the envelope rejects its proposals (E6), and killing fleet dispatch puts autonomous trucks into manual dispatch (see "Control and resilience").
+- **Silence fails safe:** the safety host and every agent that is switched on publish a heartbeat on every clock tick (`bahamut.heartbeat.<component>`). Without Safety Risk's, the envelope stops trusting its risk levels (E4); without the safety host's, the simulated fleet stops its autonomous trucks (decision 0014).
 
 ## Projects
 
@@ -68,7 +69,7 @@ dotnet run --project src/Bahamut.Agents.ShiftPlanning         # or: -- --no-llm
 # Terminal 4: web UI, then open http://localhost:5080 (control room) or /log (full event log)
 dotnet run --project src/Bahamut.Web
 
-# Terminal 5: scenario (press Enter at the pauses; avoid --fast, it outruns the agents)
+# Terminal 5: scenario (press Enter at the pauses; avoid --fast, it outruns the agents and turns the heartbeat fail-safe off)
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 # or let the safety officer decide in the inbox (the simulator waits at T+15:00 and T+16:00; Enter skips):
 dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml --live-inbox
@@ -258,7 +259,7 @@ Agents propose, the envelope decides. It reads `zone.lock`, `risk.zone`, `crew.p
 | E1 | No route through a locked zone (every truck) |
 | E2 | No autonomous truck into a zone at orange or above |
 | E3 | No autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits `section-5-ramp`) |
-| E4 | Fail-safe: reject if the truck is unknown, the route does not start where the truck is, the route leaves the road graph, or no risk assessment has arrived yet |
+| E4 | Fail-safe: reject if the truck is unknown, the route does not start where the truck is, the route leaves the road graph, or no risk assessment has arrived yet. Also reject every route an autonomous truck would drive (whoever proposes it) while Safety Risk is switched off or has given no sign of life for more than two clock ticks (increment 20); a stop and manned trucks pass, and Safety Risk's next heartbeat restores normal judging |
 | E5 | The envelope never drives: it publishes `envelope.verdict` (with every violated rule) and, on approval only, the proposed command unchanged on `fleet.cmd.approved` |
 | E6 | Kill switch: every proposal of an agent whose kill switch is engaged is rejected (discards proposals still in flight); `resume` lifts it |
 | E7 | No autonomous route into a zone with people (the latest `crew.position` per crew, headcount above zero; increment 19). Manned trucks are not affected; a stop or a route out of the zone passes |
@@ -310,6 +311,7 @@ Act 5: failures do not change safety (decision 0005).
 - **Kill switch:** a script step `action: kill` (or `resume`) with `target: <agent>` publishes on that agent's kill-switch subject, the same message the presenter panel will send. The agent publishes nothing while killed. The envelope rejects every proposal of a switched-off agent (E6), so a proposal still in flight is discarded.
 - **Fallback to manual dispatch:** when `fleet-dispatch` is switched off, the simulated fleet stops every autonomous truck that is idle or en route where it is, with status `manual-dispatch`. Halted trucks stay halted, manned trucks carry on. A truck in manual dispatch belongs to people: it ignores dispatch's commands for the rest of the run, even after `resume` and after a person dispatched it. A person dispatches it from the inbox (decision 0012); approving a "Manual dispatch" recommendation hands a truck over in the same way.
 - The exclusion zone controller and the envelope work unchanged: a kernel test with a blast and a seismic event after the kill switch gets the same locks and halts as without it.
+- **Silence fails safe** (increment 20, decision 0014): switching Safety Risk off (or losing its heartbeat for more than two ticks) makes the envelope reject every route an autonomous truck would drive (E4, "cannot be checked: Safety Risk is switched off"); stops pass. If the safety host's heartbeat is missing on the third tick, the simulated fleet stops every autonomous truck that is idle or en route where it is, with status `fail-safe`, and ignores commands. When the heartbeat returns the trucks are idle again (or back in manual dispatch) and Fleet Dispatch sends them on; nothing drives on by itself. In both scenarios nothing fails safe; the storyboard's optional act 5 beat shows it after the show: switch Safety Risk off, dispatch truck-a by hand back to the crusher, and the envelope rejects it until Safety Risk is back on.
 
 ## Expected flow in the main scenario
 
@@ -383,7 +385,8 @@ For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five 
 - **No replay in the UI:** the feed and the map start empty and show only events received while they run.
 - **No position between nodes in the simulator:** a truck that is stopped or re-routed on a road goes back to the last node it passed, where the simulator keeps it (decision 0003); the map shows it driving back. In act 3 `truck-a` turns back to the decline, at the kill switch to section-1 (it was on its way to section-2); in the methane scenario it turns back to the crusher at T+06:00.
 - **Reset aborts the simulator only:** output an agent was still producing for the aborted run may appear after the reset; the next start begins a fresh run everywhere (decision 0009).
-- **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill.
+- **Resume uses stale state:** a killed agent skips all events, so after `resume` it works from what it knew before the kill. The envelope trusts Safety Risk's levels again at its next heartbeat.
+- **A restarted safety host starts empty:** it has no risk level, so E4 rejects every proposal (safe), but its exclusion zone controller has forgotten the run's locks and halts. Restart it only between runs (decision 0014).
 - **Crews move at once:** a withdrawal has no travel time. Approving a maintenance window or a shift roster is only logged (decisions 0004, 0008).
 - **Decisions before the gate:** an inbox decision made before the simulator reaches the scripted time carries the earlier time, so that run differs from the kernel (and may miss the rationale cache).
 - **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
@@ -391,4 +394,4 @@ For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five 
 
 ## Next steps
 
-The story the demo tells (guiding question, cast, one key sentence per act) is in [docs/storyboard.md](docs/storyboard.md); increment 18e brought the main scenario in line with it (captions, step-by-step reveal, the maintenance and fatigue conflict, end card), increment 18f its on-screen language (plain English in the control room, end card on confirmation), increment 18g its pacing (one pause at T+12:00), the agent chips and act 5's agent mistake, increment 19 the people geofence (E7, X6; act 3 ends in manual dispatch), and later increments follow it. A usability review is in [docs/ux-plan.md](docs/ux-plan.md). Its increments 18a–18d are done (removing the cloud link, the control room, agent provenance and map callouts, the living map). A review of increments 0–18 against the capstone brief (`docs/capstone.md`) is in [docs/improvement-plan.md](docs/improvement-plan.md). The increments after that come from it: 20 fail-safe on stale or missing safety inputs, 21 stop-work, evacuation and kill switches that people start, 22 a KPI strip with a radio baseline. Further ideas: a person's commands for maintenance windows and shift rosters (still logged only).
+The story the demo tells (guiding question, cast, one key sentence per act) is in [docs/storyboard.md](docs/storyboard.md); increment 18e brought the main scenario in line with it (captions, step-by-step reveal, the maintenance and fatigue conflict, end card), increment 18f its on-screen language (plain English in the control room, end card on confirmation), increment 18g its pacing (one pause at T+12:00), the agent chips and act 5's agent mistake, increment 19 the people geofence (E7, X6; act 3 ends in manual dispatch), increment 20 the fail-safe on silence (heartbeats, E4 on untrusted risk levels, the fleet's fail-safe stop), and later increments follow it. A usability review is in [docs/ux-plan.md](docs/ux-plan.md). Its increments 18a–18d are done (removing the cloud link, the control room, agent provenance and map callouts, the living map). A review of increments 0–18 against the capstone brief (`docs/capstone.md`) is in [docs/improvement-plan.md](docs/improvement-plan.md). The increments after that come from it: 20 fail-safe on stale or missing safety inputs (done), 21 stop-work, evacuation and kill switches that people start, 22 a KPI strip with a radio baseline. Further ideas: a person's commands for maintenance windows and shift rosters (still logged only).
