@@ -1,0 +1,17 @@
+@* An agent's rationale (increment 18c): text a model wrote, in the agent's colour and a quotation style, labelled with
+   the model and prompt version; or the agent's template text, labelled as such. The recommendation it explains is the
+   agent's deterministic decision either way. *@
+
+<blockquote class="model-text @(ModelText.IsTemplate(Rationale) ? "template" : "") @Class">
+    <p class="model-quote">@Rationale.Text</p>
+    <footer class="model-label">@ModelText.Label(Rationale)</footer>
+</blockquote>
+
+@code {
+    [Parameter, EditorRequired]
+    public Rationale Rationale { get; set; } = null!;
+
+    /// <summary>Extra CSS classes, e.g. "clamp" to cut long text in the activity column.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+}

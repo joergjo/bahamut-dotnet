@@ -1,0 +1,41 @@
+@* Who produced something (increment 18c): agent, safety layer, person or world, as a small mark and a label. The same
+   marks appear on the map (MineMapView draws them as SVG symbols). *@
+
+<span class="prov prov-@Css.Kebab(Origin)">
+    <svg class="prov-icon" viewBox="0 0 16 16" aria-hidden="true">
+        @switch (Origin)
+        {
+            case Provenance.Agent:
+                <polygon points="8,1 14,4.5 14,11.5 8,15 2,11.5 2,4.5" />
+                break;
+            case Provenance.SafetyLayer:
+                <path d="M8 1 L14 3.5 V8 C14 11.5 11.5 14 8 15 C4.5 14 2 11.5 2 8 V3.5 Z" />
+                break;
+            case Provenance.Person:
+                <circle cx="8" cy="4.5" r="3" />
+                <path d="M2.5 15 C2.5 10.5 5 8.5 8 8.5 C11 8.5 13.5 10.5 13.5 15 Z" />
+                break;
+            default:
+                <circle cx="8" cy="8" r="4" />
+                break;
+        }
+    </svg>
+    <span class="prov-label">@Label</span>
+    @if (Rule is { Length: > 0 })
+    {
+        <span class="prov-rule">@Rule</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public Provenance Origin { get; set; }
+
+    /// <summary>Agent name, "Safety layer", a person's role, or the source.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>The safety rule behind a safety-layer entry ("X2", "E3").</summary>
+    [Parameter]
+    public string? Rule { get; set; }
+}

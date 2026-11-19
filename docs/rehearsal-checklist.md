@@ -25,12 +25,13 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 ## During the show
 
 1. **Start** in the header. Acts 0–2 play: blast, seismic events, Safety Risk at orange. Everything happens on this one page; no tab switching.
-2. **Act 3 happens on its own** at T+12:00, before the pause: the envelope rejects the ramp route (red on the map), fleet dispatch re-plans via section-1. Then the simulator pauses and the header shows the act's note. Talk, then press **Continue** (or Space).
+2. **Act 3 happens on its own** at T+12:00, before the pause: the envelope rejects the ramp route (red on the map, badge "E3 rejected"), fleet dispatch re-plans via section-1 ("approved"). Safety Risk's callout above section-4 shows the evidence it fused. Then the simulator pauses and the header shows the act's note. Talk, then press **Continue** (or Space).
 3. **Act 4: approve under "Needs a person" at the gate.** Wait until the header says the simulator waits for the safety officer (T+15:00) and the withdrawal item pulses at the top of the column. Approve only then. A decision made earlier (during the act 2 pause) carries the earlier time, so the withdrawal and everything after it differ from the rehearsed run and two rationales show template text (decision 0008).
 4. **Act 5:** at T+20:30 press **Kill** on the fleet-dispatch chip in the agent strip (it pulses). The truck stops in manual dispatch.
 5. After the end the simulated clock runs on for an hour (two minutes at ×1; the header says until when): about 20 s after the end section-3 unlocks on the map, about 45 s after it the HALT on section-4 disappears. That is intended (decision 0013).
 6. Follow-up, if asked who moves the truck now: under "Needs a person", "Dispatch truck-a by hand" offers its routes. A route into section-4 is rejected by the envelope (E2, E3); section-2 via section-1 is approved. It does not change the rehearsed run. While the clock runs, the truck arrives in section-2 about 10 s later.
-7. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.
+7. Follow-up, if asked "where is the AI?" or "how did they work together?": click an item under "Agent activity" (e.g. Fleet Dispatch's approved route). The map shows what it builds on: Safety Risk's callout, the earlier rejection, the zone and the sensor events. Violet is an agent's decision, the violet quotation is the model's text, the shield is the deterministic safety layer. Click again to clear.
+8. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.
 
 ## Follow-up questions: the methane scenario
 

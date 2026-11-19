@@ -11,8 +11,11 @@ public interface IRationaleProvider
 /// <summary>Deterministic fallback: uses the agent's own template text. Works without any model.</summary>
 public sealed class TemplateRationaleProvider : IRationaleProvider
 {
+    /// <summary>The <see cref="Rationale.Model"/> of a template text: no model wrote it.</summary>
+    public const string ModelName = "template";
+
     public Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(new Rationale(request.FallbackText, "template", Hashing.Sha256(request.Prompt), request.PromptVersion));
+        Task.FromResult(new Rationale(request.FallbackText, ModelName, Hashing.Sha256(request.Prompt), request.PromptVersion));
 }
 
 /// <summary>

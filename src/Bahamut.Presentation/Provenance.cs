@@ -1,0 +1,133 @@
+using Bahamut.Agents.Core;
+using Bahamut.Agents.FleetDispatch;
+using Bahamut.Agents.Maintenance;
+using Bahamut.Agents.SafetyRisk;
+using Bahamut.Agents.ShiftPlanning;
+using Bahamut.Contracts;
+using Bahamut.Safety.ExclusionZone;
+
+namespace Bahamut.Presentation;
+
+/// <summary>
+/// Who produced something on screen (increment 18c, <c>docs/ux-plan.md</c> "Agent provenance"). The control room
+/// draws each origin the same way on the map, in the activity column and on inbox items.
+/// </summary>
+public enum Provenance
+{
+    /// <summary>An agent's output: its deterministic decision (the rationale text is the model's, see <see cref="ModelText"/>).</summary>
+    Agent,
+
+    /// <summary>The deterministic safety layer: exclusion zone controller and safety envelope, with a rule id.</summary>
+    SafetyLayer,
+
+    /// <summary>A person: inbox decisions, dispatch by hand, the presenter's commands and kill switches.</summary>
+    Person,
+
+    /// <summary>The simulated world and its sensors: blasts, readings, positions, the simulator's status.</summary>
+    World,
+}
+
+/// <summary>Derives an entry's <see cref="Provenance"/>, its label and the safety rule behind it.</summary>
+public static class Origins
+{
+    /// <summary>The role shown for the presenter's commands (kill switches, simulator control).</summary>
+    public const string Presenter = "presenter";
+
+    private static readonly Dictionary<string, string> AgentDisplayNames = new(StringComparer.Ordinal)
+    {
+        [SafetyRiskAgent.AgentName] = "Safety Risk",
+        [FleetDispatchAgent.AgentName] = "Fleet Dispatch",
+        [MaintenanceAgent.AgentName] = "Maintenance",
+        [ShiftPlanningAgent.AgentName] = "Shift Planning",
+    };
+
+    /// <summary>
+    /// The provenance of a feed category. Control is split by subject: kill switches and simulator commands come from
+    /// the presenter (a person), the simulator's own status belongs to the world.
+    /// </summary>
+    public static Provenance Of(FeedCategory category, string subject)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        return category switch
+        {
+            FeedCategory.Agent => Provenance.Agent,
+            FeedCategory.Safety => Provenance.SafetyLayer,
+            FeedCategory.Decision => Provenance.Person,
+            FeedCategory.Control => subject == EventText.ShortSubject(Subjects.SimStatus) ? Provenance.World : Provenance.Person,
+            _ => Provenance.World,
+        };
+    }
+
+    /// <summary>"Fleet Dispatch" for <c>fleet-dispatch</c>; any other name unchanged.</summary>
+    public static string AgentDisplayName(string agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        return AgentDisplayNames.GetValueOrDefault(agent, agent);
+    }
+
+    /// <summary>
+    /// The label next to the provenance mark: the agent's name, "Safety layer", the person's role ("safety officer",
+    /// "controller", "presenter"), or the source for the world.
+    /// </summary>
+    public static string LabelOf(BusEvent evt, Provenance provenance)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return provenance switch
+        {
+            Provenance.Agent => AgentDisplayName(evt.Source),
+            Provenance.SafetyLayer => "Safety layer",
+            Provenance.Person => evt.Subject switch
+            {
+                Subjects.HumanDecision => evt.Read<HumanDecision>().Role.Replace('-', ' '),
+                Subjects.FleetCommandProposed => FleetCommand.Controller,
+                _ => Presenter,
+            },
+            _ => evt.Source,
+        };
+    }
+
+    /// <summary>
+    /// The safety rule behind a safety-layer event: X1 blast lock and its release, X2 seismic halt, X4 gas lock, halt
+    /// and release, X5 lifting a halt, and the envelope's broken rules ("E3") or "E1–E6" for an approval. Null for any
+    /// other event. Locks and halts carry no rule id on the bus, so it is read from their reasons (pinned against
+    /// both golden logs).
+    /// </summary>
+    public static string? SafetyRuleOf(BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return evt.Subject switch
+        {
+            Subjects.ZoneLock when evt.Read<ZoneLock>() is var l =>
+                l.Reason is ExclusionZoneRules.BlastReentry or ExclusionZoneRules.ReentryWindowElapsed ? "X1" : "X4",
+            Subjects.FleetHalt => evt.Read<FleetHalt>().Reason.StartsWith("seismic", StringComparison.Ordinal) ? "X2" : "X4",
+            Subjects.FleetHaltLifted => "X5",
+            Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved
+                ? "E1–E6"
+                : string.Join(' ', v.Violations.Select(x => x.Rule).Distinct(StringComparer.Ordinal)),
+            Subjects.FleetCommandApproved => "E1–E6",
+            _ => null,
+        };
+    }
+}
+
+/// <summary>
+/// How a rationale is labelled: text a model wrote ("written by gemma4:26b · prompt safety-risk/v2"), or the agent's
+/// template text when no model was available. The recommendation itself is always the agent's deterministic decision.
+/// </summary>
+public static class ModelText
+{
+    /// <summary>No model wrote this text: it is the agent's deterministic template.</summary>
+    public static bool IsTemplate(Rationale rationale)
+    {
+        ArgumentNullException.ThrowIfNull(rationale);
+        return rationale.Model == TemplateRationaleProvider.ModelName;
+    }
+
+    /// <summary>The label under the text.</summary>
+    public static string Label(Rationale rationale)
+    {
+        ArgumentNullException.ThrowIfNull(rationale);
+        var prompt = rationale.PromptVersion is { } version ? $"prompt {version}" : "unversioned prompt";
+        return IsTemplate(rationale) ? $"template text, no model · {prompt}" : $"written by {rationale.Model} · {prompt}";
+    }
+}

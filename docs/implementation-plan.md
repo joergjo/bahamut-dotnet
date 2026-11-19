@@ -37,7 +37,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0003 | Fleet commands, safety envelope, dispatch, loading point | 3–5, 10a |
 | 0004 | Human decisions, crew withdrawal, shift planning | 7, 8 |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
-| 0006 | Web UI, agent feed, mine map and control room | 10, 11, 18b |
+| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts | 10, 11, 18b, 18c |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
 | 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
@@ -52,7 +52,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 ### Working notes
 
-- **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames`; a new node or zone needs a position in `MapLayout`.
+- **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames` and `Origins` (display name); a new node or zone needs a position in `MapLayout`. A new safety-layer event needs its rule in `Origins.SafetyRuleOf` (pinned in `ProvenanceTests`); an agent output with a place on the map gets a callout in `Callouts.CalloutOf`, a world event agents cite as evidence a mark in `Callouts.MarkOf` (decision 0006, 18c).
 - **Golden log:** built from `ScenarioCompiler.Schedule` (compile plus clock ticks, decision 0013): it includes the hour after the script, but not the ticks themselves. One per built-in scenario (`tests/golden/<scenario>.jsonl`; a new scenario also needs a `BuiltInScenarios` entry and an `InlineData` line in the golden-log and YAML tests, decision 0011). Regenerate with `BAHAMUT_UPDATE_GOLDEN=1 dotnet test -- --filter-method "*golden_log"`, review the diff, and list the intended changes in the commit message. Adding a scripted event renumbers all later `sim-` ids and changes recommendation `inputHash`es (cached LLM rationales must be regenerated); check such diffs by remapping ids.
 - **Prompts:** each agent's prompt is `src/Bahamut.Agents/Prompts/<agent>.prompt.txt` (embedded). Any text change needs a version bump and a new pinned hash in `RationaleQualityTests.PinnedPromptHashes`.
 - **Rationale cache:** `dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache` lists missing entries (exit code 2); it derives the keys from a kernel run, so new rationale-producing outputs need nothing extra (decision 0007).
@@ -67,30 +67,18 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–18b | Finished | See "Finished increments" | – | – |
-| 18c | Agent provenance and map callouts | Agent, model text, safety layer and people look different everywhere; agent callouts and envelope verdicts on the map | 18b | 2–5 |
+| 0–18c | Finished | See "Finished increments" | – | – |
 | 18d | Living map | Trucks move along roads, events animate, act caption on the map | 18b | 2–5 |
-| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18c | 3, 5 |
+| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18c (done) | 3, 5 |
 | 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
 | 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
 
 ## Open increments
 
-Sources: `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d; 18a and 18b are done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
+Sources: `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d; 18a–18c are done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
 
-UI for 19–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header.
-
-### 18c · Agent provenance and map callouts
-
-Goal: the audience sees what the agents produced and how the safety layer and people took over (`docs/ux-plan.md`, "Agent provenance").
-
-- One provenance per event (`Agent`, `SafetyLayer`, `Person`, `World`) derived in `Bahamut.Presentation` from the existing `FeedCategory`; the rationale gets its own "model text" style, with model name and prompt version, and template text is labelled as template.
-- The same look on the map, in the activity column and on inbox items.
-- Map callouts, anchored to the object: Safety Risk's level and fused evidence at the zone (dashed lines from the evidence to the zone); fleet dispatch's proposal in the agent colour with the envelope's verdict on top (rule ids at the route); shift planning and maintenance at the crew or fan they concern. Callouts fade after a while and stay available on hover.
-- Evidence chain in place: selecting an activity or inbox item highlights its evidence and the agent outputs it builds on, on the map and in the column (`FeedFocus.ChainOf` already computes the chain).
-- Tests: provenance mapping for every subject in both golden logs; callout model (which callouts exist at which sim time) pinned against the golden logs.
-- Starting point (18b): the activity column (`ActivityStream`, rationale in italics under an output), `InboxItemCard` and `MineMapView` are the places to restyle; `FeedFocus.ChainOf` is not wired into the control room yet.
+UI for 19–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: E7/X6 and the heartbeat failures (19, 20) need their rules in `Origins.SafetyRuleOf`, people's commands (21) are `Provenance.Person` with their role. In 19 the three rejected routes of act 3 each get a verdict badge on the map; check that the badges of decline > ramp > section-2 and decline > ramp > section-4 > section-3 > section-2 (same longest leg) do not overlap, and offset them if they do.
 
 ### 18d · Living map
 
@@ -172,6 +160,7 @@ Goal: the capstone's success measures on screen, as demo values.
 | 17 | Stage run and fallback video for the methane scenario | 0011 (implementation notes), README (stage operation, methane scenario), `docs/rehearsal-checklist.md` |
 | 18a | Remove the cloud link | 0005 (implementation notes), README (control and resilience, presenter panel, expected flow), `docs/rehearsal-checklist.md` |
 | 18b | Control room view | 0006 (implementation notes), README (control room, log, map, inbox, presenter controls, stage operation), `docs/rehearsal-checklist.md` |
+| 18c | Agent provenance and map callouts | 0006 (implementation notes), README (control room, mine map, safety officer inbox, projects, next steps), `docs/rehearsal-checklist.md` |
 
 ## Status
 
@@ -203,7 +192,7 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 18 Clock ticks
 - [x] 18a Remove the cloud link
 - [x] 18b Control room view
-- [ ] 18c Agent provenance and map callouts
+- [x] 18c Agent provenance and map callouts
 - [ ] 18d Living map
 - [ ] 19 People geofence
 - [ ] 20 Fail-safe on stale or missing safety inputs
