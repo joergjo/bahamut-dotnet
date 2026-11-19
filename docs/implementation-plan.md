@@ -36,7 +36,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0002 | Deterministic kernel, event components, event-driven time | 1–3 |
 | 0003 | Fleet commands, safety envelope, dispatch, loading point | 3–5, 10a |
 | 0004 | Human decisions, crew withdrawal, shift planning | 7, 8 |
-| 0005 | Kill switch, manual dispatch, cloud link | 9 |
+| 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
 | 0006 | Web UI, agent feed and mine map | 10, 11 |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
@@ -67,8 +67,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–18 | Finished | See "Finished increments" | – | – |
-| 18a | Remove the cloud link | Act 5 is the kill switch only; no cloud stub, subject or panel card | 18 | 5 |
+| 0–18a | Finished | See "Finished increments" | – | – |
 | 18b | Control room view | One page for the show: header controls, agent strip with kill switches, large map, inbox and agent activity in one column | 18a | 2–5 |
 | 18c | Agent provenance and map callouts | Agent, model text, safety layer and people look different everywhere; agent callouts and envelope verdicts on the map | 18b | 2–5 |
 | 18d | Living map | Trucks move along roads, events animate, act caption on the map | 18b | 2–5 |
@@ -79,20 +78,9 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 ## Open increments
 
-Sources: `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
+Sources: `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d; 18a is done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
 
 UI for 19–22 goes into the control room (18b), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header.
-
-### 18a · Remove the cloud link
-
-Goal: the system works only on site, by design (user, 2026-11-19). The cloud link stub is read by nothing and costs a gate in act 5.
-
-- Remove `CloudLinkSimulator`, `Subjects.CloudStatus`, the `CloudStatus` payload, `ControlCommand.CloudDisconnect` and `CloudReconnect`, their handling in `ScenarioCompiler`, `DemoComponents`, `BuiltInScenarios` and the simulator's world, texts and tones in `EventText` and `Feed`, the cloud state in `LiveControl` and the card in `/panel`.
-- Scenario: drop the `cloud.disconnect` step at T+20:00 from `seismic-after-blast.yaml`; act 5 keeps the pause and the kill at T+20:30.
-- `scripts/stage-run.mjs`: no cloud gate; act 5 is the kill gate only.
-- Golden log of the main scenario: later `sim-` ids are renumbered; check by remapping ids that nothing else changes. Rationale cache: `--check-cache`, `prerun` if entries are missing (note it for the user, who runs the model locally).
-- Tests: remove the cloud tests (`ControlResilienceTests`, `PanelTests`, `FeedTests`, `DemoKernelTests` and others that mention it); keep the kill switch tests.
-- Documents: decision 0005 (implementation notes: cloud link removed and why), README (projects, control and resilience, presenter panel, expected flow, stage operation), `docs/rehearsal-checklist.md`, `docs/improvement-plan.md` (item 28 dropped; the capstone's cloud stays in the talk track).
 
 ### 18b · Control room view
 
@@ -104,7 +92,7 @@ Goal: one view for the whole show (`docs/ux-plan.md`, "Target: one control room 
 - Presenter controls only in the header, no separate presenter window (user, 2026-11-19): one browser window, mirrored to the projector.
 - Models stay in `Bahamut.Presentation` (new `ActivityStream` filter or view over `Feed`, reusing `Inbox`, `MineMap`, `LiveControl`); the Blazor page composes existing components (split `Map.razor` into a map component without side lists, an inbox item component used by both the control room and `/inbox`).
 - No scrolling at 1920×1080; check with headless Chrome screenshots.
-- Ripple: `scripts/stage-run.mjs` drives the control room only (start, continue, approve, kill); `--shots` captures the control room per act; re-record the fallback videos; `docs/rehearsal-checklist.md` with one browser tab; README (web UI sections); decision 0006 (implementation notes or a new record for the control room).
+- Ripple: `scripts/stage-run.mjs` drives the control room only (start, continue, approve, kill); `--shots` captures the control room per act; re-record the fallback videos (the main one still shows the cloud Disconnect click removed in 18a); `docs/rehearsal-checklist.md` with one browser tab; README (web UI sections); decision 0006 (implementation notes or a new record for the control room).
 - Tests: presentation models for the activity column (what is in, what is out, order); `stage-run.mjs` twice in a row.
 
 ### 18c · Agent provenance and map callouts
@@ -195,6 +183,7 @@ Goal: the capstone's success measures on screen, as demo values.
 | 16 | Dispatch by hand and lifting halts | 0012, README (safety officer inbox, control and resilience, known limitations) |
 | 18 | Clock ticks | 0013, README (guiding principles, expected flow, agent feed, presenter panel, known limitations) |
 | 17 | Stage run and fallback video for the methane scenario | 0011 (implementation notes), README (stage operation, methane scenario), `docs/rehearsal-checklist.md` |
+| 18a | Remove the cloud link | 0005 (implementation notes), README (control and resilience, presenter panel, expected flow), `docs/rehearsal-checklist.md` |
 
 ## Status
 
@@ -224,7 +213,7 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 16 Dispatch by hand and lifting halts
 - [x] 17 Methane stage run
 - [x] 18 Clock ticks
-- [ ] 18a Remove the cloud link
+- [x] 18a Remove the cloud link
 - [ ] 18b Control room view
 - [ ] 18c Agent provenance and map callouts
 - [ ] 18d Living map

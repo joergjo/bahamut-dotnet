@@ -68,15 +68,6 @@
     </section>
 
     <section class="panel-card">
-        <h2>Cloud link</h2>
-        <p class="@(panel.CloudConnected ? "ok" : "alert")">@(panel.CloudConnected ? "Connected" : "Disconnected")</p>
-        <div class="panel-buttons">
-            <button class="@Expected(ControlCommand.CloudDisconnect)" disabled="@(!panel.CloudConnected || busy)" @onclick="() => SendAsync(Control.CloudLink(disconnect: true))">Disconnect</button>
-            <button class="@Expected(ControlCommand.CloudReconnect)" disabled="@(panel.CloudConnected || busy)" @onclick="() => SendAsync(Control.CloudLink(disconnect: false))">Reconnect</button>
-        </div>
-    </section>
-
-    <section class="panel-card">
         <h2>Kill switches</h2>
         <table class="kill-switches">
             <tbody>
@@ -167,7 +158,7 @@
         }
     }
 
-    // The button the simulator waits for at a presenter gate gets highlighted ("cloud.disconnect", "kill fleet-dispatch").
+    // The button the simulator waits for at a presenter gate gets highlighted ("kill fleet-dispatch").
     private string Expected(string action) => panel.ExpectedPresenterAction == action ? "expected" : "";
 
     public void Dispose()

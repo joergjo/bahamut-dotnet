@@ -14,9 +14,6 @@ public static class Subjects
     public const string CrewPosition = "bahamut.crew.position";
     public const string FleetState = "bahamut.fleet.state";
 
-    /// <summary>Status of the (stubbed) cloud sync link; reported on change only. Nothing depends on it.</summary>
-    public const string CloudStatus = "bahamut.cloud.status";
-
     // Deterministic safety layer
     public const string ZoneLock = "bahamut.zone.lock";
     public const string FleetHalt = "bahamut.fleet.halt";

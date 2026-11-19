@@ -150,14 +150,12 @@ async function showSeismicAfterBlast({ open, waitFor, click, evaluate, tour, app
     // Act 4: the simulator waits at T+15:00 for the safety officer (the inbox badge in the navigation lights up).
     await approveAtGate('act4');
 
-    // Act 5: the presenter disconnects the cloud link, then kills fleet dispatch.
+    // Act 5: the presenter kills fleet dispatch at its gate.
     await open('map');
     await sleep(hold);
     await open('panel');
-    await waitFor('the cloud-link gate', "document.querySelector('button.expected')?.textContent.trim() === 'Disconnect'", 120);
-    await tour('act5');
-    await click('Disconnect');
     await waitFor('the kill-switch gate', "document.querySelector('button.expected')?.textContent.trim() === 'Kill'", 120);
+    await tour('act5');
     await sleep(hold / 2);
     await evaluate("document.querySelector('button.expected').click(); true");
 }

@@ -13,8 +13,11 @@ public class PanelTests
 {
     private const string Recommendation = "rec-section-4-orange-sim-0007";
 
-    /// <summary>The scripted steps people take over in a fully live run: decision, cloud link, kill switch.</summary>
-    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009", "sim-0010"];
+    /// <summary>The scripted steps people take over in a fully live run: decision, kill switch.</summary>
+    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009"];
+
+    /// <summary>The simulated world (fleet, crews) comes first in <see cref="DemoComponents"/>; the rest run as hosts.</summary>
+    private const int WorldComponents = 2;
 
     private static readonly Lazy<IReadOnlyList<BusEvent>> Golden = new(() =>
         [.. File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl"))
@@ -23,7 +26,7 @@ public class PanelTests
 
     private static IReadOnlyList<ScheduledItem> MainScript() => ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast());
 
-    private static IReadOnlyList<IEventComponent> World() => [.. DemoComponents.Create().Take(3)];
+    private static IReadOnlyList<IEventComponent> World() => [.. DemoComponents.Create().Take(WorldComponents)];
 
     // ---- Host reset ----------------------------------------------------------------------------------
 
@@ -85,26 +88,21 @@ public class PanelTests
         Assert.Equal((SimState.Waiting, false, true, "kill fleet-dispatch"), (snapshot.State, snapshot.CanStart, snapshot.CanContinue, snapshot.ExpectedPresenterAction));
 
         var kill = panel.KillSwitch("fleet-dispatch", off: true);
-        var cloud = panel.CloudLink(disconnect: true);
         var start = panel.Command(SimControl.Start);
-        Assert.Equal(["presenter-panel-0001", "presenter-panel-0002", "presenter-panel-0003"], [kill.Id, cloud.Id, start.Id]);
-        Assert.All([kill, cloud, start], e => Assert.Equal((SimClock.Parse("T+20:30"), LiveControl.Source), (e.SimTimeMs, e.Source)));
+        Assert.Equal(["presenter-panel-0001", "presenter-panel-0002"], [kill.Id, start.Id]);
+        Assert.All([kill, start], e => Assert.Equal((SimClock.Parse("T+20:30"), LiveControl.Source), (e.SimTimeMs, e.Source)));
 
-        // They open the gates of the scripted steps they replace, and the gate names them the same way.
-        var script = MainScript();
-        foreach (var (id, mine) in new[] { ("sim-0009", cloud), ("sim-0010", kill) })
-        {
-            var step = script.Single(i => i.Event?.Id == id);
-            Assert.Equal(ScenarioHandover.KeyOf(step.Event!), ScenarioHandover.KeyOf(mine));
-            Assert.Equal(ScenarioHandover.Describe(step).What, LiveControl.Describe(mine.Read<ControlCommand>()));
-        }
+        // It opens the gate of the scripted step it replaces, and the gate names it the same way.
+        var step = MainScript().Single(i => i.Event?.Id == "sim-0009");
+        Assert.Equal(ScenarioHandover.KeyOf(step.Event!), ScenarioHandover.KeyOf(kill));
+        Assert.Equal(ScenarioHandover.Describe(step).What, LiveControl.Describe(kill.Read<ControlCommand>()));
 
         Assert.Null(panel.Command(SimControl.Start).Read<SimControl>().Speed);
         Assert.Equal(2.0, panel.Command(SimControl.SetSpeed, 2).Read<SimControl>().Speed);
     }
 
     [Fact]
-    public void Panel_follows_the_cloud_link_speed_and_a_reset()
+    public void Panel_follows_the_speed_and_a_reset()
     {
         var panel = new LiveControl();
         foreach (var evt in Golden.Value)
@@ -112,14 +110,13 @@ public class PanelTests
             panel.Add(evt);
         }
 
-        Assert.False(panel.Snapshot.CloudConnected);
+        Assert.Equal(1, panel.Snapshot.Run);
         panel.Add(BusEvent.Create("p-1", Subjects.SimControl, 0, LiveControl.Source, new SimControl(SimControl.SetSpeed, 4)));
         panel.Add(Status("sim-ready-0002", "T-05:00", new SimStatus(SimState.Ready)));
         var snapshot = panel.Snapshot;
         Assert.Equal((4.0, SimState.Ready, true, false, (long?)null), (snapshot.Speed, snapshot.State, snapshot.CanStart, snapshot.CanContinue, snapshot.LatestSimTimeMs));
 
         panel.Add(Golden.Value[0]);
-        Assert.True(panel.Snapshot.CloudConnected);
         Assert.Equal(2, panel.Snapshot.Run);
     }
 
@@ -151,19 +148,16 @@ public class PanelTests
         await Send(bus, panel, p => p.Command(SimControl.Start), ct); // ignored: a run is in progress
         await Send(bus, panel, p => p.Command(SimControl.Continue), ct);
 
-        // The presenter's scripted actions are gates; the scripted decision is played (no inbox here).
-        var cloudGate = await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: ControlCommand.CloudDisconnect }, ct);
-        Assert.Equal(SimClock.Parse("T+20:00"), cloudGate.SimTimeMs);
+        // The presenter's scripted kill switch is a gate; the scripted decision is played (no inbox here).
+        var killGate = await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct);
+        Assert.Equal(SimClock.Parse("T+20:30"), killGate.SimTimeMs);
         Assert.Contains(bus.Log, e => e.Id == "sim-0008");
-        await Send(bus, panel, p => p.CloudLink(disconnect: true), ct);
-        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct);
         await Send(bus, panel, p => p.KillSwitch("fleet-dispatch", off: true), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct);
 
-        // The world reacted to the panel: cloud link down, truck-a in manual dispatch.
+        // The world reacted to the panel: truck-a in manual dispatch.
         await WaitFor(bus, e => e.Subject == Subjects.FleetState && e.Read<FleetState>().Status == TruckStatus.ManualDispatch, ct);
-        Assert.Contains(bus.Log, e => e.Subject == Subjects.CloudStatus && !e.Read<CloudStatus>().Connected);
-        Assert.DoesNotContain(bus.Log, e => e.Id is "sim-0009" or "sim-0010");
+        Assert.DoesNotContain(bus.Log, e => e.Id == "sim-0009");
         Assert.Equal(1, bus.Log.Count(e => e.Id == ScenarioRun.FirstEventId));
 
         // A second run, aborted by reset at its first pause; a third start plays again from the beginning.
@@ -196,7 +190,7 @@ public class PanelTests
         cts.CancelAfter(TimeSpan.FromSeconds(90));
 
         // Safety layer and agents as separate hosts (fresh per run), the simulator in panel mode.
-        var hosts = Enumerable.Range(3, 6)
+        var hosts = Enumerable.Range(WorldComponents, 6)
             .Select(i => new ComponentHost(() => DemoComponents.Create()[i], bus, TextWriter.Null).RunAsync(cts.Token))
             .ToList();
         var presenter = new PresenterSignal();
@@ -211,14 +205,14 @@ public class PanelTests
         var second = await PlayAsync(bus, web, cts.Token);
         Assert.Equal(2, web.Panel.Snapshot.Run);
 
-        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003", "presenter-panel-0004"]);
-        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0007", "presenter-panel-0008"]);
+        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003"]);
+        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0006"]);
 
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
     }
 
-    /// <summary>One run as on stage: start, continue after act 3, approve at the inbox gate, then the act 5 gates. Returns its events.</summary>
+    /// <summary>One run as on stage: start, continue after act 3, approve at the inbox gate, then the act 5 gate. Returns its events.</summary>
     private static async Task<IReadOnlyList<BusEvent>> PlayAsync(InMemoryEventBus bus, WebModels web, CancellationToken ct)
     {
         var from = bus.Log.Count;
@@ -234,9 +228,7 @@ public class PanelTests
         web.CatchUp();
         await bus.PublishAsync(web.Inbox.Decide(Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!, ct);
 
-        // Act 5: the presenter drops the cloud link and kills fleet dispatch at their gates.
-        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: ControlCommand.CloudDisconnect }, ct, from);
-        await web.SendAsync(p => p.CloudLink(disconnect: true), ct);
+        // Act 5: the presenter kills fleet dispatch at its gate.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);
         await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct, from);

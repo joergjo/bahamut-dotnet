@@ -31,7 +31,7 @@ public enum FeedCategory
     /// <summary>A person's decision.</summary>
     Decision,
 
-    /// <summary>Presenter commands, kill switches, the cloud link and the simulator's status.</summary>
+    /// <summary>Presenter commands, kill switches and the simulator's status.</summary>
     Control,
 }
 
@@ -46,7 +46,7 @@ public enum FeedTone
     /// <summary>Something was refused or flagged: envelope rejection, fatigue violation, manual dispatch.</summary>
     Warning,
 
-    /// <summary>Safety-relevant: lock, halt, orange or red, kill switch, cloud link lost.</summary>
+    /// <summary>Safety-relevant: lock, halt, orange or red, kill switch.</summary>
     Alert,
 }
 
@@ -245,7 +245,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         {
             _ when evt.Subject.StartsWith(Subjects.Prefix + ".sensor.", StringComparison.Ordinal) => FeedCategory.Sensor,
             { Subject: Subjects.FleetState } => FeedCategory.Telemetry,
-            { Subject: Subjects.Control or Subjects.CloudStatus or Subjects.SimStatus or Subjects.SimControl } => FeedCategory.Control,
+            { Subject: Subjects.Control or Subjects.SimStatus or Subjects.SimControl } => FeedCategory.Control,
             _ when Subjects.IsKillSwitch(evt.Subject, out _) => FeedCategory.Control,
             { Subject: Subjects.HumanDecision } => FeedCategory.Decision,
             { Subject: Subjects.FleetCommandProposed } when evt.Read<FleetCommand>().ProposedBy == FleetCommand.Controller => FeedCategory.Decision,
@@ -275,7 +275,6 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,
             Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch ? FeedTone.Warning : FeedTone.Normal,
             Subjects.HumanDecision => FeedTone.Notice,
-            Subjects.CloudStatus => evt.Read<CloudStatus>().Connected ? FeedTone.Notice : FeedTone.Alert,
             Subjects.SimStatus => evt.Read<SimStatus>().State == SimState.Waiting ? FeedTone.Notice : FeedTone.Normal,
             var subject when Subjects.IsKillSwitch(subject, out _) => evt.Read<ControlCommand>().SwitchesOff ? FeedTone.Alert : FeedTone.Notice,
             _ => FeedTone.Normal,

@@ -20,3 +20,14 @@ Act 5 shows that failures do not change safety: the cloud link drops and the pre
 - A killed agent's `AgentComponent` skips events entirely, so after `resume` the agent works from stale state (e.g. dispatch still thinks a manual truck is en route until its next `fleet.state`). If it re-plans such a truck, the envelope may approve, but the truck ignores the command because it came from the dispatcher.
 - Nothing returned a truck from manual dispatch until increment 16: a person now dispatches it from the inbox with a `FleetCommand` proposed by `controller` (decision 0012).
 - Live, the scripted kill and cloud steps and the panel are reconciled by decision 0008 (`--live-panel`, gates at the scripted time).
+
+## Implementation notes
+
+### Increment 18a: cloud link removed (2026-11-19)
+
+- **Why.** The system works only on site, by design (user, 2026-11-19; `docs/ux-plan.md`). The stub was read by nothing, so dropping it showed nothing on stage, and it cost a gate click in act 5. "Everything runs on site, including the model" is the stronger statement. The capstone's cloud (training, cross-site optimisation) stays in the talk track; store-and-forward (improvement plan, item 28) is dropped.
+- **What went.** `CloudLinkSimulator`, `Subjects.CloudStatus`, the `CloudStatus` payload, `ControlCommand.CloudDisconnect` / `CloudReconnect`, the panel's cloud card and `PanelSnapshot.CloudConnected`, and the `cloud.disconnect` step at T+20:00 in the main scenario. `kill` and `resume` are the only script actions now; `cloud.disconnect` is a compile error like any unknown action. `Subjects.Control` stays: nothing publishes on it today, but feed, texts and handover still know it for presenter commands of later increments.
+- **Act 5** is the kill gate only: the pause at T+20:30 and the kill step after it are one gate (decision 0008). `scripts/stage-run.mjs` waits for the highlighted **Kill** button.
+- **Golden log.** The cloud command and `cloud-link-0001` are gone and the kill switch is now `sim-0009` (was `sim-0010`); remapping that id, every other line is unchanged, and no recommendation's `inputHash` moved, so the rationale cache still has all six entries.
+- **Tests.** The cloud event at T+20:00 had advanced the fleet simulator's clock, so two act 5 kernel tests (manual dispatch after the kill, E6 with aftershocks) only passed by accident on the compiled script without ticks. They now run on `ScenarioCompiler.Schedule` (with clock ticks, decision 0013), which also checks that the X5 lift puts `truck-a` back into manual dispatch, not onto a route.
+- **Fallback video.** The recorded video still shows the Disconnect click; it is re-recorded with the control room in increment 18b.

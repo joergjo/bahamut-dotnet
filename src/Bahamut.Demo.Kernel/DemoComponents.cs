@@ -26,7 +26,6 @@ public static class DemoComponents
             // Simulated world
             new FleetSimulator(),
             new CrewSimulator(),
-            new CloudLinkSimulator(),
 
             // Deterministic safety layer
             new ExclusionZoneController(),

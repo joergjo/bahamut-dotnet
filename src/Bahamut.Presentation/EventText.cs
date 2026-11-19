@@ -56,7 +56,6 @@ public static class EventText
             Subjects.SimControl when evt.Read<SimControl>() is var c => c.Action == SimControl.SetSpeed
                 ? Inv($"presenter: speed x{c.Speed:0.##}")
                 : $"presenter: {c.Action}",
-            Subjects.CloudStatus when evt.Read<CloudStatus>() is var c => $"cloud link {(c.Connected ? "CONNECTED" : "DISCONNECTED")} ({c.Reason})",
             var subject when Subjects.IsKillSwitch(subject, out var agent) =>
                 $"kill switch {agent}: {(evt.Read<ControlCommand>().SwitchesOff ? "ENGAGED" : "released")}",
             _ => evt.Payload.GetRawText(),

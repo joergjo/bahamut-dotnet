@@ -69,9 +69,6 @@ public enum TruckStatus
     ManualDispatch,
 }
 
-/// <summary>Status of the stubbed cloud sync link. Reported only; no agent or safety rule depends on it.</summary>
-public sealed record CloudStatus(bool Connected, string Reason);
-
 /// <summary>One truck as the simulator sees it. Published at start and on every change.</summary>
 /// <param name="Route">Current assignment from its first to its last node; empty when there is none.</param>
 /// <param name="CommandId">Approved command the truck is executing, if any (null for the scenario's initial plan).</param>
@@ -253,13 +250,10 @@ public sealed record ShiftRosterProposal(
     Rationale? Rationale = null);
 
 /// <summary>
-/// Presenter and kill-switch commands. <see cref="CloudDisconnect"/> and <see cref="CloudReconnect"/> go on
-/// <c>bahamut.control</c>; <see cref="Kill"/> and <see cref="Resume"/> go on the target agent's kill-switch subject.
+/// Kill-switch commands: <see cref="Kill"/> and <see cref="Resume"/> go on the target agent's kill-switch subject.
 /// </summary>
 public sealed record ControlCommand(string Action, string? Target = null)
 {
-    public const string CloudDisconnect = "cloud.disconnect";
-    public const string CloudReconnect = "cloud.reconnect";
     public const string Kill = "kill";
     public const string Resume = "resume";
 
