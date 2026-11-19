@@ -49,6 +49,11 @@ public sealed class ComponentHost
                 }
             }
 
+            if (evt.Subject == Subjects.SimCaption)
+            {
+                continue; // for people only; components never see captions (as in the kernel)
+            }
+
             foreach (var output in await component.HandleAsync(evt, cancellationToken))
             {
                 await bus.PublishAsync(output, cancellationToken);

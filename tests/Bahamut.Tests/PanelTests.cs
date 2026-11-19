@@ -26,6 +26,10 @@ public class PanelTests
 
     private static IReadOnlyList<ScheduledItem> MainScript() => ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast());
 
+    // The stage script as the live simulator plays it: from the YAML file, with the act captions (increment 18d).
+    private static IReadOnlyList<ScheduledItem> StageScript() =>
+        ScenarioCompiler.Schedule(ScenarioLoader.Load(Path.Combine(AppContext.BaseDirectory, "scenarios", "seismic-after-blast.yaml")), captions: true);
+
     private static IReadOnlyList<IEventComponent> World() => [.. DemoComponents.Create().Take(WorldComponents)];
 
     // ---- Host reset ----------------------------------------------------------------------------------
@@ -116,8 +120,9 @@ public class PanelTests
         var snapshot = panel.Snapshot;
         Assert.Equal((4.0, SimState.Ready, true, false, (long?)null), (snapshot.Speed, snapshot.State, snapshot.CanStart, snapshot.CanContinue, snapshot.LatestSimTimeMs));
 
+        // The new run's first event: the simulator runs again, so the header says so and Start is off.
         panel.Add(Golden.Value[0]);
-        Assert.Equal(2, panel.Snapshot.Run);
+        Assert.Equal((2, SimState.Running, false, true), (panel.Snapshot.Run, panel.Snapshot.State, panel.Snapshot.CanStart, panel.Snapshot.CanReset));
     }
 
     [Fact]
@@ -194,7 +199,7 @@ public class PanelTests
             .Select(i => new ComponentHost(() => DemoComponents.Create()[i], bus, TextWriter.Null).RunAsync(cts.Token))
             .ToList();
         var presenter = new PresenterSignal();
-        var director = new ScenarioDirector(bus, MainScript(), 600, World, [StepActor.SafetyOfficer, StepActor.Presenter], presenter, new SimPace(), TextWriter.Null);
+        var director = new ScenarioDirector(bus, StageScript(), 600, World, [StepActor.SafetyOfficer, StepActor.Presenter], presenter, new SimPace(), TextWriter.Null);
         var directing = director.RunAsync(cts.Token);
         await WaitUntil(() => bus.SubscriberCount == 7, cts.Token);
 
@@ -251,9 +256,11 @@ public class PanelTests
             Assert.Equal(EventLog.ToJsonLines([expected]), EventLog.ToJsonLines([actual]));
         }
 
-        // Nothing else happened, apart from the people's events and the simulator's status.
+        // Nothing else happened, apart from the people's events, the simulator's status and the act captions, which
+        // changed nothing (increment 18d).
         string[] extraSources = [Presentation.Inbox.Source, LiveControl.Source];
-        var others = run.Where(e => e.Subject is not (Subjects.SimStatus or Subjects.SimTick) && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
+        var others = run.Where(e => e.Subject is not (Subjects.SimStatus or Subjects.SimTick or Subjects.SimCaption) && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
+        Assert.Equal(StageScript().Count(i => i.IsCaption), run.Count(e => e.Subject == Subjects.SimCaption));
         Assert.Equal(Golden.Value.Select(e => e.Id).Except(PeoplesSteps).Order(StringComparer.Ordinal), others);
         Assert.Equal(
             [$"inbox-{Recommendation}", .. panelIds],

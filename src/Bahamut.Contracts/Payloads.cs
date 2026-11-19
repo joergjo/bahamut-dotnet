@@ -211,6 +211,12 @@ public sealed record SimStatus(SimState State, string? Note = null, string? Wait
 public sealed record SimTick;
 
 /// <summary>
+/// One line for the audience on <c>bahamut.sim.caption</c>: what the act is about, shown at the bottom of the map until
+/// the next caption (increment 18d). From the scenario's pause notes and <c>caption:</c> steps; for people only.
+/// </summary>
+public sealed record SimCaption(string Text);
+
+/// <summary>
 /// A presenter command for the simulator in panel mode, on <c>bahamut.sim.control</c>. <paramref name="Speed"/>
 /// multiplies the scenario's time scale (only with <see cref="SetSpeed"/>).
 /// </summary>

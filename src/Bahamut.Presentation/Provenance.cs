@@ -33,6 +33,9 @@ public static class Origins
     /// <summary>The role shown for the presenter's commands (kill switches, simulator control).</summary>
     public const string Presenter = "presenter";
 
+    private static readonly string SimStatusSubject = EventText.ShortSubject(Subjects.SimStatus);
+    private static readonly string SimCaptionSubject = EventText.ShortSubject(Subjects.SimCaption);
+
     private static readonly Dictionary<string, string> AgentDisplayNames = new(StringComparer.Ordinal)
     {
         [SafetyRiskAgent.AgentName] = "Safety Risk",
@@ -43,7 +46,7 @@ public static class Origins
 
     /// <summary>
     /// The provenance of a feed category. Control is split by subject: kill switches and simulator commands come from
-    /// the presenter (a person), the simulator's own status belongs to the world.
+    /// the presenter (a person), the simulator's own status and the script's captions belong to the world.
     /// </summary>
     public static Provenance Of(FeedCategory category, string subject)
     {
@@ -53,7 +56,7 @@ public static class Origins
             FeedCategory.Agent => Provenance.Agent,
             FeedCategory.Safety => Provenance.SafetyLayer,
             FeedCategory.Decision => Provenance.Person,
-            FeedCategory.Control => subject == EventText.ShortSubject(Subjects.SimStatus) ? Provenance.World : Provenance.Person,
+            FeedCategory.Control => subject == SimStatusSubject || subject == SimCaptionSubject ? Provenance.World : Provenance.Person,
             _ => Provenance.World,
         };
     }

@@ -82,6 +82,87 @@ public static class MapLayout
         return new MapPoint(centre.X + (ZoneWidth / 2) - 22, centre.Y + (ZoneHeight / 2) - 24 - (index * 30));
     }
 
+    /// <summary>
+    /// The longest act caption (characters) that fits on one line at the bottom of the map, left of the ramp's box
+    /// (increment 18d); a test checks every caption in <c>scenarios/</c>.
+    /// </summary>
+    public const int CaptionMaxLength = 70;
+
+    /// <summary>Space between two trucks driving side by side on one road (increment 18d), across the road.</summary>
+    public const double LaneSpacing = 24;
+
+    /// <summary>
+    /// Where every truck is drawn at the snapshot's latest simulated time (increment 18d): a driving truck on its road,
+    /// between the two nodes <see cref="TruckMotion.At"/> gives, in its own lane (trucks in id order, so two trucks on the
+    /// same road do not cover each other); a truck at a node in that node's slots (<see cref="TruckSlot"/>).
+    /// </summary>
+    public static IReadOnlyDictionary<string, MapPoint> TruckPoints(MapSnapshot map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var now = map.LatestSimTimeMs ?? long.MinValue;
+        var trucks = map.Trucks.OrderBy(t => t.TruckId, StringComparer.Ordinal).ToList();
+        var positions = trucks.Select(t => (Truck: t, Position: TruckMotion.At(t, now))).ToList();
+        var points = new Dictionary<string, MapPoint>(StringComparer.Ordinal);
+        for (var lane = 0; lane < positions.Count; lane++)
+        {
+            var (truck, position) = positions[lane];
+            if (position.To is { } to)
+            {
+                var a = PositionOf(position.From);
+                var b = PositionOf(to);
+                var length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
+                var offset = (lane - ((positions.Count - 1) / 2.0)) * LaneSpacing;
+                points[truck.TruckId] = new MapPoint(
+                    a.X + ((b.X - a.X) * position.Fraction) - ((b.Y - a.Y) / length * offset),
+                    a.Y + ((b.Y - a.Y) * position.Fraction) + ((b.X - a.X) / length * offset));
+            }
+        }
+
+        foreach (var atNode in positions.Where(p => p.Position.To is null).GroupBy(p => p.Position.From, StringComparer.Ordinal))
+        {
+            var here = atNode.ToList();
+            for (var i = 0; i < here.Count; i++)
+            {
+                points[here[i].Truck.TruckId] = TruckSlot(atNode.Key, i, here.Count);
+            }
+        }
+
+        return points;
+    }
+
+    /// <summary>Where every crew with people is drawn: its slot in its zone (<see cref="CrewSlot"/>), crews in id order.</summary>
+    public static IReadOnlyDictionary<string, MapPoint> CrewPoints(MapSnapshot map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var points = new Dictionary<string, MapPoint>(StringComparer.Ordinal);
+        foreach (var zone in MineLayout.Zones)
+        {
+            var here = map.CrewsIn(zone);
+            for (var i = 0; i < here.Count; i++)
+            {
+                points[here[i].CrewId] = CrewSlot(zone, i);
+            }
+        }
+
+        return points;
+    }
+
+    /// <summary>
+    /// Where a one-shot animation plays (increment 18d): the blast ring and the seismic ripple at the zone's centre, a
+    /// fan's vibration at its evidence mark, and a gas gauge (100 wide) across the top-right row of marks.
+    /// </summary>
+    public static MapPoint EffectPoint(MapEffect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var centre = PositionOf(effect.Zone);
+        return effect.Kind switch
+        {
+            MarkKind.Blast or MarkKind.Seismic => centre,
+            MarkKind.Gas => new MapPoint(centre.X + 45, centre.Y - (ZoneHeight / 2) + 22),
+            _ => MarkPoint(new EvidenceMark(effect.Id, effect.Kind, effect.Zone, "", effect.Label)),
+        };
+    }
+
     /// <summary>Width of a callout box (increment 18c); narrower than the gap between two zone centres.</summary>
     public const double CalloutWidth = 220;
 
@@ -183,7 +264,20 @@ public sealed record ZoneView(string Zone, TarpLevel Level, long? LevelSinceSimT
 }
 
 /// <summary>One truck: where it was last reported (the last node passed, decision 0003) and what it does.</summary>
-public sealed record TruckView(string TruckId, TruckType Type, string Node, TruckStatus Status, string LoadingPoint, IReadOnlyList<string> Route)
+/// <param name="CommandId">The approved command it drives (null for the scenario's start route).</param>
+/// <param name="DepartedSimTimeMs">
+/// When it started its current route, while driving (increment 18d): the time of the first <c>fleet.state</c> with this
+/// route and command, which is when the fleet simulator started it. Null when it is not driving.
+/// </param>
+public sealed record TruckView(
+    string TruckId,
+    TruckType Type,
+    string Node,
+    TruckStatus Status,
+    string LoadingPoint,
+    IReadOnlyList<string> Route,
+    string? CommandId = null,
+    long? DepartedSimTimeMs = null)
 {
     /// <summary>Stopped by the safety layer or waiting for a person: not working where it is drawn.</summary>
     public bool IsStopped => Status is TruckStatus.Halted or TruckStatus.ManualDispatch;
@@ -203,6 +297,8 @@ public sealed record RejectedRoute(string CommandId, string TruckId, IReadOnlyLi
 /// <param name="Callouts">Agent outputs anchored to their zone (increment 18c), oldest first.</param>
 /// <param name="Proposals">Every route proposed in this run with the envelope's verdict, oldest first.</param>
 /// <param name="Marks">Where the events agents name as evidence happened, by event id.</param>
+/// <param name="Effects">World events that animate once on the map (increment 18d), oldest first.</param>
+/// <param name="Caption">The act caption at the bottom of the map, if the simulator sent one this run.</param>
 public sealed record MapSnapshot(
     int Run,
     IReadOnlyList<ZoneView> Zones,
@@ -212,8 +308,16 @@ public sealed record MapSnapshot(
     long? LatestSimTimeMs,
     IReadOnlyList<MapCallout> Callouts,
     IReadOnlyList<RouteProposal> Proposals,
-    IReadOnlyDictionary<string, EvidenceMark> Marks)
+    IReadOnlyDictionary<string, EvidenceMark> Marks,
+    IReadOnlyList<MapEffect> Effects,
+    MapCaption? Caption)
 {
+    /// <summary>How long an event's animation stays on the map (simulated time); it plays once when it appears.</summary>
+    public static readonly long EffectWindowMs = SimClock.Minutes(1);
+
+    /// <summary>The effects still on the map at the latest simulated time.</summary>
+    public IReadOnlyList<MapEffect> RecentEffects => [.. Effects.Where(e => LatestSimTimeMs is not { } now || now - e.SimTimeMs < EffectWindowMs)];
+
     /// <summary>How long a callout or verdict stays on the map before it fades (simulated time; it stays while the simulator waits).</summary>
     public static readonly long CalloutFreshMs = SimClock.Minutes(5);
 
@@ -245,8 +349,9 @@ public sealed record MapSnapshot(
 /// The live mine map: zone levels and locks, trucks, crews and rejected routes, built from bus events.
 /// Thread-safe like <see cref="Feed"/>: the bus listener adds, UI circuits read snapshots and listen to
 /// <see cref="Changed"/>. A new scenario run (<see cref="Feed.FirstScenarioEventId"/>) clears it.
-/// <para>It shows only what was reported: trucks sit at their last node passed, zones never reported on
-/// <c>risk.zone</c> are green (as the envelope assumes), and a lock shows until its release arrives.</para>
+/// <para>It shows only what was reported, plus what follows from it deterministically: a driving truck moves along its
+/// route at the simulator's speed (<see cref="TruckMotion"/>, increment 18d), zones never reported on <c>risk.zone</c>
+/// are green (as the envelope assumes), and a lock shows until its release arrives.</para>
 /// </summary>
 public sealed class MineMap
 {
@@ -260,6 +365,8 @@ public sealed class MineMap
     private ImmutableDictionary<string, EvidenceMark> marks = ImmutableDictionary.Create<string, EvidenceMark>(StringComparer.Ordinal);
     private ImmutableList<MapCallout> callouts = [];
     private ImmutableList<RouteProposal> routes = [];
+    private ImmutableList<MapEffect> effects = [];
+    private MapCaption? caption;
     private int run;
     private long? latest;
 
@@ -272,7 +379,7 @@ public sealed class MineMap
         {
             lock (gate)
             {
-                return new MapSnapshot(run, [.. zones.Values], [.. trucks.Values], [.. crews.Values], rejections, latest, callouts, routes, marks);
+                return new MapSnapshot(run, [.. zones.Values], [.. trucks.Values], [.. crews.Values], rejections, latest, callouts, routes, marks, effects, caption);
             }
         }
     }
@@ -302,7 +409,8 @@ public sealed class MineMap
             }
 
             var called = Call(evt);
-            changed = Apply(evt) | called || (evt.Subject == Subjects.SimTick && before != latest); // a tick moves the clock shown
+            var animated = Animate(evt);
+            changed = Apply(evt) | called | animated || (evt.Subject == Subjects.SimTick && before != latest); // a tick moves the clock and the trucks
         }
 
         if (changed)
@@ -337,7 +445,12 @@ public sealed class MineMap
 
             case Subjects.FleetState:
                 var state = evt.Read<FleetState>();
-                trucks = trucks.SetItem(state.TruckId, new TruckView(state.TruckId, state.Type, state.Node, state.Status, state.LoadingPoint, [.. state.Route]));
+                trucks = trucks.SetItem(state.TruckId, new TruckView(
+                    state.TruckId, state.Type, state.Node, state.Status, state.LoadingPoint, [.. state.Route], state.CommandId, DepartedAt(state, evt.SimTimeMs)));
+                return true;
+
+            case Subjects.SimCaption:
+                caption = new MapCaption(evt.Read<SimCaption>().Text, evt.SimTimeMs);
                 return true;
 
             case Subjects.CrewPosition:
@@ -371,6 +484,36 @@ public sealed class MineMap
             default:
                 return false;
         }
+    }
+
+    // The fleet simulator reports a truck when it starts a route and at every node it passes, with the same route and
+    // command: the first report of a route is its start (the simulator starts a route when the command arrives).
+    private long? DepartedAt(FleetState state, long simTimeMs)
+    {
+        if (state.Status != TruckStatus.EnRoute)
+        {
+            return null;
+        }
+
+        return trucks.TryGetValue(state.TruckId, out var previous) &&
+               previous is { Status: TruckStatus.EnRoute, DepartedSimTimeMs: { } departed } &&
+               previous.CommandId == state.CommandId &&
+               previous.Route.SequenceEqual(state.Route, StringComparer.Ordinal)
+            ? departed
+            : simTimeMs;
+    }
+
+    // A blast, a seismic event, a fan's vibration or a gas reading in a zone animates once.
+    private bool Animate(BusEvent evt)
+    {
+        if (Callouts.MarkOf(evt) is not { Kind: MarkKind.Blast or MarkKind.Seismic or MarkKind.Vibration or MarkKind.Gas } mark || !Callouts.IsZone(mark.Zone))
+        {
+            return false;
+        }
+
+        double? level = mark.Kind == MarkKind.Gas ? evt.Read<GasReading>().Percent / MethaneTarp.Orange : null;
+        effects = effects.Add(new MapEffect(evt.Id, mark.Kind, mark.Zone, evt.SimTimeMs, mark.Label, level));
+        return true;
     }
 
     // An agent output with a place on the map replaces the earlier callout with the same key.
@@ -438,6 +581,8 @@ public sealed class MineMap
         marks = marks.Clear();
         callouts = [];
         routes = [];
+        effects = [];
+        caption = null;
         latest = null;
     }
 

@@ -56,8 +56,8 @@ public sealed class MemberDefinition
 }
 
 /// <summary>
-/// One line of the script. Exactly one of <see cref="Event"/>, <see cref="Action"/>, <see cref="Decision"/> or <see cref="Pause"/> is set.
-/// The other fields are the event's parameters.
+/// One line of the script. Exactly one of <see cref="Event"/>, <see cref="Action"/>, <see cref="Decision"/>, <see cref="Pause"/>
+/// or <see cref="Caption"/> is set. The other fields are the event's parameters.
 /// </summary>
 public sealed class ScenarioStep
 {
@@ -65,7 +65,15 @@ public sealed class ScenarioStep
     public string? Event { get; set; }
     public string? Action { get; set; }
     public bool Pause { get; set; }
+
+    /// <summary>For a <c>pause:</c> step: what the act is about; shown in the header and as the map's caption.</summary>
     public string? Note { get; set; }
+
+    /// <summary>
+    /// A caption step (increment 18d): one line at the bottom of the map from here on, for a moment without a pause.
+    /// Only the live simulator publishes it; the kernel and the golden logs never see it.
+    /// </summary>
+    public string? Caption { get; set; }
 
     public string? Zone { get; set; }
     public string? Near { get; set; }

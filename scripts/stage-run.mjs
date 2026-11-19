@@ -137,10 +137,11 @@ async function startRecording(show) {
 
 // ---- The show ---------------------------------------------------------------------------------------------
 // Acts 2-5 of the main scenario, all in the control room.
-async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, state }) {
+async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, state, caption }) {
     // Acts 2 and 3: blast, seismic events, the risk recommendation and the rejected ramp route (T+12:00); then a pause.
     await waitFor('the rejected ramp route on the map', "!!document.querySelector('.proposal.verdict-rejected.fresh')", 90);
     await waitFor('paused', `${state} === 'paused'`, 90);
+    await waitFor('the act 2 caption on the map', `${caption}.startsWith('Act 2')`, 10);
     await scene('act2');
     await click('Continue');
 
@@ -149,15 +150,17 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
 
     // Act 5: the presenter kills fleet dispatch at its gate (its Kill button on the agent strip is highlighted).
     await waitFor('the kill-switch gate', "!!document.querySelector('.agent-chip .kill-switch.expected')", 120);
+    await waitFor('the act 5 caption on the map', `${caption}.startsWith('Act 5')`, 10);
     await scene('act5');
     await evaluate("document.querySelector('.agent-chip .kill-switch.expected').click(); true");
 }
 
 // The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00.
-async function showMethaneSection2({ waitFor, click, scene, approveAtGate, state }) {
+async function showMethaneSection2({ waitFor, click, scene, approveAtGate, state, caption }) {
     // Yellow methane, the failing fan and crew-c add up to orange: Safety Risk recommends withdrawal; then a pause.
     await waitFor('section-2 at orange on the map', "[...document.querySelectorAll('svg text')].some(t => t.textContent.startsWith('orange since'))", 90);
     await waitFor('paused (T+06:00)', `${state} === 'paused'`, 90);
+    await waitFor('the caption on the map', `${caption}.startsWith('Safety Risk recommends')`, 10);
     await scene('methane-orange');
     await click('Continue');
 
@@ -180,6 +183,8 @@ try {
     const show = await newTab();
     const { send, evaluate } = show;
     const state = "document.querySelector('.sim-state')?.textContent.trim()";
+    // The act caption at the bottom of the map (increment 18d).
+    const caption = "(document.querySelector('.map-caption text')?.textContent ?? '')";
     const waitFor = async (what, expression, seconds = 120) => {
         for (let t = 0; t < seconds * 10; t++) {
             if (await evaluate(expression).catch(() => false)) { log('ok', what); return; }
@@ -239,7 +244,7 @@ try {
         throw new Error(`the demo plays another scenario than ${scenario} (no ${plan.crew} on the map); start it with scripts/demo.sh start --scenario=${scenario}`);
     }
 
-    await plan.show({ waitFor, click, evaluate, scene, approveAtGate, state });
+    await plan.show({ waitFor, click, evaluate, scene, approveAtGate, state, caption });
     await waitFor('finished', `${state} === 'finished'`, 120);
     await sleep(2000);
     await scene('end');

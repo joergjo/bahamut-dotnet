@@ -53,6 +53,7 @@ public static class EventText
                 SimState.Paused => $"simulator paused{(s.Note is null ? "" : $": {s.Note}")}",
                 _ => $"simulator {Kebab(s.State)}",
             },
+            Subjects.SimCaption => $"caption: {evt.Read<SimCaption>().Text}",
             Subjects.SimControl when evt.Read<SimControl>() is var c => c.Action == SimControl.SetSpeed
                 ? Inv($"presenter: speed x{c.Speed:0.##}")
                 : $"presenter: {c.Action}",

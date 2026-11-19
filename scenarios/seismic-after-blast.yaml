@@ -39,13 +39,22 @@ trucks:
     start: crusher
     loadingPoint: section-1
 
+# Captions (a pause's note, or a caption step) are one line at the bottom of the map for the audience. Only the live
+# simulator publishes them; the kernel and the golden log never see them (decision 0006, increment 18d).
 steps:
+  - at: "T-05:00"
+    caption: "Shift start: two crews at work, two trucks on their way down"
+
   # Act 1 - blast; the deterministic exclusion zone layer locks section-3 (no agent involved)
+  - at: "T+00:00"
+    caption: "Act 1: blast in section-3; the safety layer locks it on its own"
   - at: "T+00:00"
     event: blast.fired
     zone: section-3
 
   # Act 2 - signals that would not alarm on their own
+  - at: "T+11:30"
+    caption: "Act 2: fan-4b vibrates in section-4, then a small seismic event"
   - at: "T+11:30"
     event: sensor.vent.vibration
     fan: fan-4b
@@ -59,8 +68,14 @@ steps:
     pause: true
     note: "Act 2: Safety Risk fuses the signals and recommends withdrawing crew-a"
 
+  # Act 3 happens at T+12:00 too, before the pause: the envelope rejects the ramp route and dispatch re-plans.
+  - at: "T+12:00"
+    caption: "Act 3: the ramp route is rejected; truck-a takes section-1 instead"
+
   # Act 4 - the safety officer approves the withdrawal; the simulator moves crew-a to the
   # muster zone (section-1). Live, this decision comes from the inbox instead.
+  - at: "T+15:00"
+    caption: "Act 4: the safety officer decides on withdrawing crew-a"
   - at: "T+15:00"
     decision: approved
     recommendation: rec-section-4-orange-sim-0007
@@ -72,7 +87,9 @@ steps:
   # of this scripted step.
   - at: "T+20:30"
     pause: true
-    note: "Act 5: presenter engages the dispatch kill-switch from the control panel"
+    note: "Act 5: the presenter engages the dispatch kill switch"
   - at: "T+20:30"
     action: kill
     target: fleet-dispatch
+  - at: "T+20:30"
+    caption: "Act 5: dispatch is off; truck-a waits for a person, safety unchanged"
