@@ -6,7 +6,7 @@ namespace Bahamut.Web;
 
 /// <summary>
 /// Background service: subscribes to every bus event (<see cref="Subjects.All"/>) and adds it to the shared
-/// <see cref="Inbox"/> and <see cref="LiveControl"/> at once, and to the <see cref="Feed"/> and <see cref="MineMap"/> through
+/// <see cref="Inbox"/>, <see cref="LiveControl"/> and <see cref="KpiStrip"/> at once, and to the <see cref="Feed"/> and <see cref="MineMap"/> through
 /// the <see cref="RevealPump"/> (step by step at a busy moment, increment 18e); they fan it out to all open pages. If the bus is
 /// unreachable or the subscription ends, it reconnects after <see cref="RetryDelay"/>. It only reads; the inbox and the
 /// presenter panel publish through <see cref="BusPublisher"/>.
@@ -16,6 +16,7 @@ public sealed class FeedListener(
     RevealPump reveal,
     Inbox inbox,
     LiveControl panel,
+    KpiStrip kpis,
     Func<CancellationToken, Task<IEventBus>> connect,
     ILogger<FeedListener> logger,
     TimeProvider time) : BackgroundService
@@ -34,6 +35,7 @@ public sealed class FeedListener(
                 await foreach (var evt in bus.SubscribeAsync(Subjects.All, stoppingToken))
                 {
                     inbox.Add(evt);
+                    kpis.Add(evt);
                     panel.Add(evt);
                     reveal.Add(evt);
                 }

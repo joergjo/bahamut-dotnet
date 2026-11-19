@@ -1,0 +1,25 @@
+@* The success measures in the control room header (increment 22): each tile shows the live run's value and the radio
+   baseline's at the same simulated time. Demo values, labelled as such; the tooltips say what each one measures. *@
+
+@if (tiles.Count > 0)
+{
+    <div class="kpi-strip" title="@KpiTiles.Label">
+        <span class="kpi-label">demo values<br /><span class="muted">agents / radio</span></span>
+        @foreach (var tile in tiles)
+        {
+            <div @key="tile.Name" class="kpi kpi-@Css.Kebab(tile.Comparison)" title="@tile.Tooltip">
+                <span class="kpi-name">@tile.Name</span>
+                <span class="kpi-values"><b>@tile.Live</b>@if (tile.Baseline is { } baseline) { <span class="muted"> / @baseline</span> }</span>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<KpiTile> tiles = [];
+
+    [Parameter, EditorRequired]
+    public KpiSnapshot Snapshot { get; set; } = KpiSnapshot.Empty;
+
+    protected override void OnParametersSet() => tiles = KpiTiles.Of(Snapshot);
+}

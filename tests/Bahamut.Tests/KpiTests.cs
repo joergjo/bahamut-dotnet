@@ -1,0 +1,311 @@
+using System.Text.Json;
+using Bahamut.Contracts;
+using Bahamut.Demo.Kernel;
+using Bahamut.Presentation;
+using Bahamut.Safety.ExclusionZone;
+using Bahamut.Scenario;
+
+namespace Bahamut.Tests;
+
+/// <summary>
+/// Increment 22: the success measures from the event stream (<see cref="KpiMeter"/>), the radio baseline (<see cref="RadioBaseline"/>,
+/// <see cref="RadioPeople"/>) and the control room's KPI strip (<see cref="KpiStrip"/>, <see cref="KpiTiles"/>). All demo values.
+/// </summary>
+public class KpiTests
+{
+    private const string Seismic = BuiltInScenarios.SeismicAfterBlastName;
+    private const string Methane = BuiltInScenarios.MethaneSection2Name;
+
+    private static List<BusEvent> Golden(string scenario) =>
+        [.. File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", $"{scenario}.jsonl"))
+            .Select(line => JsonSerializer.Deserialize<BusEvent>(line, BahamutJson.Options)!)];
+
+    private static long End(string scenario) => RadioBaseline.End(BuiltInScenarios.ByName(scenario));
+
+    private static BusEvent Event(string id, string subject, string time, string source, object payload) =>
+        BusEvent.Create(id, subject, SimClock.Parse(time), source, payload);
+
+    /// <summary>What the people on the radio did.</summary>
+    private static string[] RadioCalls(IEnumerable<BusEvent> log) =>
+        [.. log.Where(e => e.Id.StartsWith(RadioPeople.ComponentName + "-", StringComparison.Ordinal))
+            .Select(e => $"{e.SimTime} | {EventText.ShortSubject(e.Subject)} | {EventText.Describe(e)}")];
+
+    // ---- Pinned against the golden logs ----------------------------------------------------------------
+
+    [Fact]
+    public void Main_scenario_with_agents_measures_as_pinned()
+    {
+        var kpis = KpiMeter.Measure(Golden(Seismic), End(Seismic));
+
+        Assert.Equal(SimClock.Parse("T+1:20:00"), kpis.UntilSimTimeMs); // the last clock tick: the script ends at T+20:30, an hour after
+        Assert.Equal(1, kpis.Trips); // truck-b reaches section-1; truck-a stops at the decline, truck-c never leaves the crusher
+        Assert.Equal(4.25, kpis.TruckHours, 6); // 3 trucks x 85 min
+        Assert.Equal(60 / 4.25, kpis.TonnesPerTruckHour, 6);
+        Assert.Equal(119, kpis.StoppedMinutes, 6); // truck-a and truck-c in manual dispatch from the kill switch at T+20:30 to T+1:20
+        Assert.Equal(1 - (119.0 / 170), kpis.AutonomousUtilization, 6);
+        Assert.Equal(18, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the withdrawal at T+15:00
+        Assert.Equal(0, kpis.FanDowntimeMinutes); // the fan's window is rejected
+    }
+
+    [Fact]
+    public void Methane_scenario_with_agents_measures_as_pinned()
+    {
+        var kpis = KpiMeter.Measure(Golden(Methane), End(Methane));
+
+        Assert.Equal(SimClock.Parse("T+1:14:00"), kpis.UntilSimTimeMs);
+        Assert.Equal(2, kpis.Trips); // truck-b in section-1, truck-a in section-4 (re-planned)
+        Assert.Equal(2 * 79 / 60.0, kpis.TruckHours, 6);
+        Assert.Equal(1, kpis.AutonomousUtilization, 6);
+        Assert.Equal(0, kpis.StoppedMinutes, 6);
+        Assert.Equal(0, kpis.ExposureMinutes, 6); // crew-c left at T+08:00, before the lock at T+10:00
+        Assert.Equal(0, kpis.FanDowntimeMinutes); // proposed, never approved
+    }
+
+    [Theory]
+    [InlineData(Seismic)]
+    [InlineData(Methane)]
+    public async Task The_kernel_run_measures_like_its_golden_log(string scenario)
+    {
+        var events = await new DemoKernel(DemoComponents.Create())
+            .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.ByName(scenario)), TestContext.Current.CancellationToken);
+
+        Assert.Equal(KpiMeter.Measure(Golden(scenario), End(scenario)), KpiMeter.Measure(events, End(scenario)));
+    }
+
+    // ---- Radio baseline --------------------------------------------------------------------------------
+
+    [Fact]
+    public void Main_scenario_radio_baseline_measures_and_acts_as_pinned()
+    {
+        var log = RadioBaseline.LogOf(Seismic);
+        var kpis = KpiMeter.Measure(log, End(Seismic));
+
+        Assert.Equal(
+        [
+            "T+00:17:00 | fleet.cmd.approved | radio-cmd-0001: truck-a via section-5-ramp (by controller)",
+            "T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out",
+        ], RadioCalls(log));
+        Assert.Equal(1, kpis.Trips); // truck-a stopped on the ramp before section-4, truck-c parked
+        Assert.Equal(1, kpis.AutonomousUtilization, 6); // nobody switches anything off
+        Assert.Equal(0, kpis.StoppedMinutes, 6);
+        Assert.Equal(60, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the radio call at T+22:00
+        Assert.Equal(0, kpis.FanDowntimeMinutes);
+    }
+
+    [Fact]
+    public void Methane_radio_baseline_measures_and_acts_as_pinned()
+    {
+        var log = RadioBaseline.LogOf(Methane);
+        var kpis = KpiMeter.Measure(log, End(Methane));
+
+        // The stop due at T+15:00 is not made: section-2 opened at T+14:00. truck-a drives in among crew-c, and the people
+        // geofence (X6) halts it; the shift boss's call due since the lock at T+10:00 finds section-2 closed again.
+        Assert.Equal(["T+00:20:00 | human.command | shift-boss EVACUATE section-2: radio: section-2 is closed, everybody out"], RadioCalls(log));
+        Assert.Equal(2, kpis.Trips);
+        Assert.Equal(2, kpis.StoppedMinutes, 6); // truck-a halted T+18:00 to T+20:00
+        Assert.Equal(1 - (2.0 / 79), kpis.AutonomousUtilization, 6);
+        Assert.Equal(18, kpis.ExposureMinutes, 6); // crew-c (3): locked T+10:00 to T+14:00, halted T+18:00 to T+20:00
+    }
+
+    [Theory]
+    [InlineData(Seismic)]
+    [InlineData(Methane)]
+    public async Task The_baseline_plays_under_the_kernels_rules(string scenario)
+    {
+        var definition = BuiltInScenarios.ByName(scenario);
+        var kernel = await new DemoKernel(RadioBaseline.Components()).RunAsync(RadioBaseline.Schedule(definition), TestContext.Current.CancellationToken);
+
+        Assert.Equal(EventLog.ToJsonLines(kernel), EventLog.ToJsonLines(RadioBaseline.Run(definition)));
+        Assert.Equal(EventLog.ToJsonLines(RadioBaseline.Run(definition)), EventLog.ToJsonLines(RadioBaseline.Run(definition)));
+    }
+
+    [Theory]
+    [InlineData(Seismic)]
+    [InlineData(Methane)]
+    public void The_baseline_keeps_only_the_worlds_steps_and_ends_with_the_demo_run(string scenario)
+    {
+        var definition = BuiltInScenarios.ByName(scenario);
+        var schedule = RadioBaseline.Schedule(definition);
+        var world = ScenarioCompiler.Compile(definition).Where(i => i is { IsPause: false, Actor: StepActor.World }).Select(i => i.Event!.Id).ToList();
+
+        Assert.Equal(world, schedule.Where(i => !ClockTicks.IsTick(i)).Select(i => i.Event!.Id));
+        Assert.DoesNotContain(schedule, i => i.Event?.Subject == Subjects.HumanDecision || Subjects.IsKillSwitch(i.Event?.Subject ?? "", out _));
+        Assert.Equal(ScenarioCompiler.Schedule(definition)[^1].SimTimeMs, schedule[^1].SimTimeMs);
+        Assert.DoesNotContain(RadioBaseline.Components(), c => c.Name is "safety-envelope" or "safety-risk" or "fleet-dispatch" or "maintenance" or "shift-planning");
+    }
+
+    [Fact]
+    public async Task Radio_delays_decide_the_baselines_exposure()
+    {
+        // With a 3-minute withdrawal the radio is as fast as the scripted approval: the same exposure as with agents.
+        var definition = BuiltInScenarios.SeismicAfterBlast();
+        IReadOnlyList<Contracts.Messaging.IEventComponent> components =
+            [.. RadioBaseline.Components().Where(c => c is not RadioPeople), new RadioPeople(withdrawalDelay: SimClock.Minutes(3))];
+        var log = await new DemoKernel(components).RunAsync(RadioBaseline.Schedule(definition), TestContext.Current.CancellationToken);
+
+        Assert.Equal(18, KpiMeter.Measure(log, End(Seismic)).ExposureMinutes, 6);
+        Assert.Equal(SimClock.Minutes(5), new RadioPeople().DispatchDelay);
+        Assert.Equal(SimClock.Minutes(10), new RadioPeople().WithdrawalDelay);
+    }
+
+    [Fact]
+    public async Task Radio_people_react_only_to_the_exclusion_zone_controller_and_only_while_the_zone_is_closed()
+    {
+        var radio = new RadioPeople();
+        var ct = TestContext.Current.CancellationToken;
+        async Task<IReadOnlyList<BusEvent>> Feed(BusEvent evt) => await radio.HandleAsync(evt, ct);
+        BusEvent Beat(string time) => Heartbeat.At(Heartbeat.SafetyLayer, SimClock.Parse(time));
+
+        await Feed(Event("sim-0001", Subjects.CrewPosition, "T+00:00", ScenarioRun.Source, new CrewPosition("crew-a", "section-4", 6)));
+        await Feed(Event("x-0001", Subjects.FleetHalt, "T+01:00", "safety-risk", new FleetHalt("section-4", "not the safety layer")));
+        Assert.Empty(await Feed(Beat("T+20:00")));
+
+        await Feed(Event("exclusion-zone-0001", Subjects.FleetHalt, "T+01:00", ExclusionZoneController.ComponentName, new FleetHalt("section-4", "seismic")));
+        Assert.Empty(await Feed(Beat("T+10:00"))); // not due yet
+        var calls = await Feed(Beat("T+11:00"));
+        var call = Assert.Single(calls);
+        Assert.Equal(ScenarioRun.Source, call.Source);
+        Assert.NotNull(HumanCommand.FromPerson(call)); // a person's command, the crew simulator obeys it
+        Assert.Equal(SimClock.Parse("T+11:00"), call.SimTimeMs);
+
+        await Feed(Event("exclusion-zone-0002", Subjects.ZoneLock, "T+12:00", ExclusionZoneController.ComponentName, new ZoneLock("section-4", Locked: true, "stop-work")));
+        await Feed(Event("exclusion-zone-0003", Subjects.ZoneLock, "T+13:00", ExclusionZoneController.ComponentName, new ZoneLock("section-4", Locked: false, "resumed")));
+        await Feed(Event("exclusion-zone-0004", Subjects.FleetHaltLifted, "T+13:00", ExclusionZoneController.ComponentName, new FleetHaltLifted("section-4", "clear")));
+        Assert.Empty(await Feed(Beat("T+30:00"))); // the lock at T+12:00 came while the zone was closed; open again when anything was due
+    }
+
+    // ---- Meter -----------------------------------------------------------------------------------------
+
+    [Fact]
+    public void A_load_is_a_truck_arriving_at_its_loading_point_and_time_runs_between_events()
+    {
+        var meter = new KpiMeter();
+        FleetState Truck(string node, TruckStatus status) => new("truck-a", TruckType.Autonomous, node, status, "section-1", status == TruckStatus.EnRoute ? ["decline", "section-1"] : []);
+
+        meter.Add(Event("sim-0001", Subjects.FleetState, "T+00:00", ScenarioRun.Source, Truck("section-1", TruckStatus.Idle))); // starts there: no load
+        meter.Add(Event("fleet-sim-0001", Subjects.FleetState, "T+10:00", "fleet-sim", Truck("decline", TruckStatus.EnRoute)));
+        meter.Add(Event("fleet-sim-0002", Subjects.FleetState, "T+15:00", "fleet-sim", Truck("section-1", TruckStatus.Idle)));
+        meter.Add(Event("fleet-sim-0003", Subjects.FleetState, "T+20:00", "fleet-sim", Truck("section-1", TruckStatus.Halted)));
+
+        var kpis = meter.At(SimClock.Parse("T+30:00"));
+        Assert.Equal(1, kpis.Trips);
+        Assert.Equal(0.5, kpis.TruckHours, 6);
+        Assert.Equal(120, kpis.TonnesPerTruckHour, 6);
+        Assert.Equal(10, kpis.StoppedMinutes, 6); // halted from T+20:00 to T+30:00
+        Assert.Equal(2.0 / 3, kpis.AutonomousUtilization, 6);
+        Assert.Equal(SimClock.Parse("T+20:00"), meter.LatestSimTimeMs);
+        Assert.Equal(1.0 / 3, meter.At(0).TruckHours, 6); // never before the latest event (T+20:00)
+    }
+
+    [Fact]
+    public void Exposure_counts_people_in_zones_the_exclusion_zone_controller_closed()
+    {
+        var meter = new KpiMeter();
+        meter.Add(Event("sim-0001", Subjects.CrewPosition, "T+00:00", ScenarioRun.Source, new CrewPosition("crew-a", "section-4", 6)));
+        meter.Add(Event("x-0001", Subjects.ZoneLock, "T+01:00", "safety-risk", new ZoneLock("section-4", Locked: true, "not the safety layer")));
+        meter.Add(Event("exclusion-zone-0001", Subjects.ZoneLock, "T+02:00", ExclusionZoneController.ComponentName, new ZoneLock("section-4", Locked: true, "stop-work")));
+        meter.Add(Event("crew-sim-0001", Subjects.CrewPosition, "T+05:00", "crew-sim", new CrewPosition("crew-a", "section-1", 6)));
+        meter.Add(Event("exclusion-zone-0002", Subjects.FleetHalt, "T+06:00", ExclusionZoneController.ComponentName, new FleetHalt("section-1", "people and a truck")));
+        meter.Add(Event("exclusion-zone-0003", Subjects.FleetHaltLifted, "T+07:00", ExclusionZoneController.ComponentName, new FleetHaltLifted("section-1", "clear")));
+
+        Assert.Equal((6 * 3) + (6 * 1), meter.At(SimClock.Parse("T+30:00")).ExposureMinutes, 6);
+    }
+
+    [Fact]
+    public void Fan_downtime_counts_approved_windows_up_to_now()
+    {
+        MaintenanceWindow Window(string id, string from, string to) =>
+            new(id, "maintenance", "0.2.0", "fan-4b", "section-4", "fitter", SimClock.Parse(from), SimClock.Parse(to), false, "vibration", DecisionType.HumanDecision, [], "hash");
+        var meter = new KpiMeter();
+        meter.Add(Event("sim-0001", Subjects.SensorVentVibration, "T+00:00", ScenarioRun.Source, new VentVibration("fan-4b", "section-4", "rising")));
+        meter.Add(Event("maintenance-0001", Subjects.MaintenanceWindowProposed, "T+01:00", "maintenance", Window("maint-a", "T+10:00", "T+40:00")));
+        meter.Add(Event("maintenance-0002", Subjects.MaintenanceWindowProposed, "T+01:00", "maintenance", Window("maint-b", "T+10:00", "T+40:00")));
+        meter.Add(Event("inbox-0001", Subjects.HumanDecision, "T+02:00", Inbox.Source, new HumanDecision("maint-a", DecisionOutcome.Approved, Inbox.Role)));
+        meter.Add(Event("inbox-0002", Subjects.HumanDecision, "T+02:00", Inbox.Source, new HumanDecision("maint-b", DecisionOutcome.Rejected, Inbox.Role)));
+
+        Assert.Equal(0, meter.At(SimClock.Parse("T+05:00")).FanDowntimeMinutes);
+        Assert.Equal(15, meter.At(SimClock.Parse("T+25:00")).FanDowntimeMinutes, 6);
+        Assert.Equal(30, meter.At(SimClock.Parse("T+1:00:00")).FanDowntimeMinutes, 6);
+    }
+
+    // ---- Live strip --------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task The_strip_measures_the_live_run_and_the_baseline_at_the_same_time()
+    {
+        var strip = new KpiStrip();
+        Assert.Same(KpiSnapshot.Empty, strip.Snapshot);
+
+        // Live, the bus carries ticks, heartbeats and captions too; the strip takes everything up to T+15:00.
+        var live = await new DemoKernel(DemoComponents.Create()).RunAsync(
+            ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()).Where(i => i.SimTimeMs <= SimClock.Parse("T+15:00")),
+            TestContext.Current.CancellationToken);
+        strip.Add(Event("caption-0001", Subjects.SimCaption, "T-05:00", ScenarioRun.Source, new SimCaption("Shift start")));
+        foreach (var evt in live.Prepend(live[0])) // a duplicate counts once
+        {
+            strip.Add(evt);
+        }
+
+        strip.Add(Heartbeat.At(Heartbeat.SafetyLayer, SimClock.Parse("T+15:00")));
+        var snapshot = strip.Snapshot;
+
+        Assert.Equal(Seismic, snapshot.Scenario);
+        Assert.Equal(KpiMeter.Measure(live, SimClock.Parse("T+15:00")), snapshot.Live);
+        Assert.Equal(RadioBaseline.At(Seismic, SimClock.Parse("T+15:00")), snapshot.Baseline);
+        Assert.Equal(18, snapshot.Live!.ExposureMinutes, 6);
+        Assert.Equal(18, snapshot.Baseline!.ExposureMinutes, 6); // the radio has not called crew-a out yet: the difference comes later
+        Assert.Equal(0, snapshot.Baseline.Trips); // truck-b reaches section-1 at T+15:00: it counts from the next moment, as live at a gate
+        Assert.Equal(1, RadioBaseline.At(Seismic, SimClock.Parse("T+15:01")).Trips);
+
+        strip.Add(Event("presenter-0001", Subjects.SimStatus, "T+15:00", ScenarioRun.Source, new SimStatus(SimState.Ready)));
+        Assert.Same(KpiSnapshot.Empty, strip.Snapshot);
+        strip.Add(live[1]); // not a run's start: still nothing
+        Assert.Same(KpiSnapshot.Empty, strip.Snapshot);
+    }
+
+    [Fact]
+    public void A_scenario_of_its_own_has_no_baseline()
+    {
+        var strip = new KpiStrip();
+        strip.Add(Event(ScenarioRun.FirstEventId, Subjects.CrewPosition, "T-05:00", ScenarioRun.Source, new CrewPosition("crew-z", "section-2", 2)));
+        strip.Add(Event("sim-0002", Subjects.SensorSeismic, "T+01:00", ScenarioRun.Source, new SeismicEvent("section-2", 0.5)));
+
+        Assert.Null(strip.Snapshot.Scenario);
+        Assert.NotNull(strip.Snapshot.Live);
+        Assert.Null(strip.Snapshot.Baseline);
+        Assert.All(KpiTiles.Of(strip.Snapshot), t => Assert.Null(t.Baseline));
+    }
+
+    [Fact]
+    public void Built_in_scenarios_are_known_by_their_start()
+    {
+        foreach (var name in BuiltInScenarios.Names)
+        {
+            var start = ScenarioCompiler.Compile(BuiltInScenarios.ByName(name), captions: true).TakeWhile(i => i.SimTimeMs == SimClock.Parse("T-05:00")).Where(i => !i.IsPause).Select(i => i.Event!);
+            Assert.Equal(name, RadioBaseline.Identify(start));
+        }
+
+        Assert.Null(RadioBaseline.Identify([]));
+    }
+
+    [Fact]
+    public void Tiles_compare_the_run_with_agents_to_the_baseline_in_plain_words()
+    {
+        var end = End(Seismic);
+        var tiles = KpiTiles.Of(new KpiSnapshot(Seismic, KpiMeter.Measure(Golden(Seismic), end), RadioBaseline.At(Seismic, end)));
+
+        Assert.Equal(
+        [
+            "t / truck-h: 14.1 / 14.1 Even",
+            "Autonomy: 30% / 100% Worse",
+            "Stopped, truck-min: 119 / 0 Worse",
+            "Exposure, person-min: 18 / 60 Better",
+            "Fan down, min: 0 / 0 Even",
+        ], tiles.Select(t => $"{t.Name}: {t.Live} / {t.Baseline} {t.Comparison}"));
+        Assert.All(tiles, t => Assert.Contains("Demo values", t.Tooltip, StringComparison.Ordinal));
+        Assert.Empty(KpiTiles.Of(KpiSnapshot.Empty));
+        Assert.Equal(
+            "14.1 t/truck-h (1 loads, 4.25 truck-h) · autonomy 30% · stopped or manual 119 truck-min · exposure 18 person-min · fan out of service 0 min",
+            KpiMeter.Measure(Golden(Seismic), end).Line());
+    }
+}
