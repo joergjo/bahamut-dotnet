@@ -163,18 +163,17 @@ public static class ScenarioCompiler
     }
 
     /// <summary>
-    /// Cloud actions go on <c>bahamut.control</c>; <c>kill</c> and <c>resume</c> need a <c>target</c> and go on
-    /// that agent's kill-switch subject, exactly as the presenter panel will send them.
+    /// <c>kill</c> and <c>resume</c> need a <c>target</c> and go on that agent's kill-switch subject, exactly as the
+    /// presenter panel sends them.
     /// </summary>
     private static (string Subject, ControlCommand Command) BuildControl(string action, string? target, string where) =>
         action switch
         {
-            ControlCommand.CloudDisconnect or ControlCommand.CloudReconnect => (Subjects.Control, new ControlCommand(action, target)),
             ControlCommand.Kill or ControlCommand.Resume => string.IsNullOrWhiteSpace(target)
                 ? throw Missing("target", where)
                 : (Subjects.KillSwitch(target), new ControlCommand(action, target)),
             _ => throw new InvalidOperationException(
-                $"{where}: unknown action '{action}'. Known: {ControlCommand.CloudDisconnect}, {ControlCommand.CloudReconnect}, {ControlCommand.Kill}, {ControlCommand.Resume}."),
+                $"{where}: unknown action '{action}'. Known: {ControlCommand.Kill}, {ControlCommand.Resume}."),
         };
 
     private static (string Subject, object Payload) BuildEvent(ScenarioStep step, string where) =>

@@ -19,7 +19,7 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 - [ ] Docker Desktop running; Wi-Fi may be off.
 - [ ] `scripts/demo.sh start --no-build --open`. It must say "demo ready" and "Complete: 6 of 6 rationales cached". A warning about the cache means the model's texts are missing: use the backup (`cp ~/bahamut-rationale-cache-*/* rationale-cache/`) and start again.
 - [ ] Browser tabs: presenter panel (`/panel`), map (`/map`), inbox (`/inbox`), feed (`/`). Zoom so the map fits the projector.
-- [ ] The panel shows "ready" and "Cloud link: Connected". Do not press Start yet.
+- [ ] The panel shows "ready". Do not press Start yet.
 - [ ] Have the fallback video open in a player, paused at the start.
 
 ## During the show
@@ -27,7 +27,7 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 1. **Start** in the panel. Acts 0–2 play: blast, seismic events, Safety Risk at orange.
 2. **Act 3 happens on its own** at T+12:00, before the pause: the envelope rejects the ramp route (red on the map), fleet dispatch re-plans via section-1. Then the simulator pauses. Talk, then press **Continue**.
 3. **Act 4: approve in the inbox at the gate.** Wait until the inbox badge lights up and the banner says the simulator waits for the safety officer (T+15:00). Approve only then. A decision made earlier (during the act 2 pause) carries the earlier time, so the withdrawal and everything after it differ from the rehearsed run and two rationales show template text (decision 0008).
-4. **Act 5:** at T+20:00 press **Disconnect** (highlighted), then at T+20:30 **Kill** for fleet dispatch (highlighted). The truck stops in manual dispatch.
+4. **Act 5:** at T+20:30 press **Kill** for fleet dispatch (highlighted). The truck stops in manual dispatch.
 5. After the end the simulated clock runs on for an hour (two minutes at ×1; the panel says until when): about 20 s after the end section-3 unlocks on the map, about 45 s after it the HALT on section-4 disappears. That is intended (decision 0013).
 6. Follow-up, if asked who moves the truck now: in the inbox, "Dispatch truck-a by hand" offers its routes. A route into section-4 is rejected by the envelope (E2, E3); section-2 via section-1 is approved. It does not change the rehearsed run. While the clock runs, the truck arrives in section-2 about 10 s later.
 7. To play again: press **Start** again (no reset needed after "finished"). Hosts start every run fresh.

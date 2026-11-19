@@ -10,7 +10,7 @@ using Bahamut.Simulator;
 //                 but become gates the simulator waits at (Enter skips a gate; decision 0008)
 //   --live-panel  the presenter panel drives the simulator: it stays up, plays a run on the panel's start,
 //                 continues on the panel's continue (or Enter), and the presenter's scripted actions
-//                 (cloud link, kill switch) become gates (decision 0009). Ctrl+C ends it.
+//                 (kill switch) become gates (decision 0009). Ctrl+C ends it.
 var path = args.FirstOrDefault(a => !a.StartsWith("--")) ?? "scenarios/seismic-after-blast.yaml";
 var fast = args.Contains("--fast");
 var noPause = args.Contains("--no-pause") || fast;
@@ -41,9 +41,9 @@ Console.CancelKeyPress += (_, e) =>
 
 await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-simulator", cts.Token);
 
-// The world (fleet, crews, cloud link stub) sees the script in-process (no race with the bus
+// The world (fleet, crews) sees the script in-process (no race with the bus
 // subscription) and approved commands, halts, recommendations, decisions and kill switches from the bus.
-static IReadOnlyList<IEventComponent> CreateWorld() => [new FleetSimulator(), new CrewSimulator(), new CloudLinkSimulator()];
+static IReadOnlyList<IEventComponent> CreateWorld() => [new FleetSimulator(), new CrewSimulator()];
 
 // Enter at the console continues at pauses (and skips gates); without an interactive console (input
 // redirected, e.g. started by a script) nobody presses it.

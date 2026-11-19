@@ -46,9 +46,9 @@ public class InboxTests
         Assert.All(items.Where(i => i.IsPause), i => Assert.Equal(StepActor.Presenter, i.Actor));
         Assert.Equal([ScriptedDecisionId], items.Where(i => i.Actor == StepActor.SafetyOfficer).Select(i => i.Event!.Id));
         Assert.Equal(
-            [Subjects.Control, Subjects.KillSwitch("fleet-dispatch")],
+            [Subjects.KillSwitch("fleet-dispatch")],
             items.Where(i => i.Actor == StepActor.Presenter && !i.IsPause).Select(i => i.Event!.Subject));
-        Assert.All(items.Where(i => !i.IsPause && i.Event!.Subject is not (Subjects.HumanDecision or Subjects.Control) && !Subjects.IsKillSwitch(i.Event.Subject, out _)),
+        Assert.All(items.Where(i => !i.IsPause && i.Event!.Subject is not Subjects.HumanDecision && !Subjects.IsKillSwitch(i.Event.Subject, out _)),
             i => Assert.Equal(StepActor.World, i.Actor));
         Assert.Equal(Golden.Value.Where(e => e.Source == ScenarioCompiler.Source).Select(e => e.Id), items.Where(i => !i.IsPause).Select(i => i.Event!.Id));
     }

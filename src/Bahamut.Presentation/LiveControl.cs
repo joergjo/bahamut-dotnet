@@ -3,11 +3,11 @@ using Bahamut.Contracts;
 
 namespace Bahamut.Presentation;
 
-/// <summary>What the presenter panel shows: the simulator's state and the act 5 switches.</summary>
+/// <summary>What the presenter panel shows: the simulator's state and the act 5 kill switch.</summary>
 /// <param name="State">The simulator's last reported state; null if none was seen (not in panel mode, or not started).</param>
 /// <param name="Gate">The simulator waits at this gate (decision 0008), or null.</param>
 /// <param name="Speed">The last speed the panel set (a multiplier on the scenario's time scale).</param>
-public sealed record PanelSnapshot(int Run, SimState? State, string? Note, SimStatus? Gate, long? LatestSimTimeMs, bool CloudConnected, double Speed)
+public sealed record PanelSnapshot(int Run, SimState? State, string? Note, SimStatus? Gate, long? LatestSimTimeMs, double Speed)
 {
     /// <summary>A start is accepted: no run in progress.</summary>
     public bool CanStart => State is null or SimState.Ready or SimState.Finished;
@@ -23,10 +23,10 @@ public sealed record PanelSnapshot(int Run, SimState? State, string? Note, SimSt
 }
 
 /// <summary>
-/// The presenter panel's model (increment 13, decisions 0008 and 0009): tracks <c>sim.status</c>, the cloud link
-/// and the panel's speed, and builds the panel's events. Every event has source <see cref="Source"/>, an id
+/// The presenter panel's model (increment 13, decisions 0008 and 0009): tracks <c>sim.status</c> and the panel's
+/// speed, and builds the panel's events. Every event has source <see cref="Source"/>, an id
 /// <c>presenter-panel-NNNN</c>, and the latest simulated time seen on the bus, which is the gate's time while
-/// the simulator waits at one. Kill switches and cloud actions are the same messages the script sends.
+/// the simulator waits at one. Kill switches are the same messages the script sends.
 /// </summary>
 public sealed class LiveControl
 {
@@ -43,7 +43,6 @@ public sealed class LiveControl
     private string? note;
     private SimStatus? waiting;
     private long? latest;
-    private bool cloudConnected = true;
     private double speed = 1;
 
     /// <summary>Raised after every change, on the thread that made it.</summary>
@@ -55,12 +54,12 @@ public sealed class LiveControl
         {
             lock (gate)
             {
-                return new PanelSnapshot(run, state, note, waiting, latest, cloudConnected, speed);
+                return new PanelSnapshot(run, state, note, waiting, latest, speed);
             }
         }
     }
 
-    /// <summary>How a gate names a presenter action: "cloud.disconnect", "kill fleet-dispatch".</summary>
+    /// <summary>How a gate names a presenter action: "kill fleet-dispatch", "resume fleet-dispatch".</summary>
     public static string Describe(ControlCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -77,7 +76,6 @@ public sealed class LiveControl
             {
                 run++;
                 seen.Clear();
-                cloudConnected = true;
                 waiting = null;
 
                 // The commands are stamped with this run's time from now on, not the previous run's end: the simulated
@@ -105,10 +103,6 @@ public sealed class LiveControl
 
                     break;
 
-                case Subjects.CloudStatus:
-                    cloudConnected = evt.Read<CloudStatus>().Connected;
-                    break;
-
                 case Subjects.SimControl when evt.Read<SimControl>() is { Action: SimControl.SetSpeed, Speed: { } multiplier }:
                     speed = multiplier;
                     break;
@@ -126,10 +120,6 @@ public sealed class LiveControl
     /// <summary>Switches an agent off (<paramref name="off"/>) or on again, on its kill-switch subject.</summary>
     public BusEvent KillSwitch(string agent, bool off) =>
         Create(Subjects.KillSwitch(agent), new ControlCommand(off ? ControlCommand.Kill : ControlCommand.Resume, agent));
-
-    /// <summary>Drops (<paramref name="disconnect"/>) or restores the cloud link, on <c>bahamut.control</c>.</summary>
-    public BusEvent CloudLink(bool disconnect) =>
-        Create(Subjects.Control, new ControlCommand(disconnect ? ControlCommand.CloudDisconnect : ControlCommand.CloudReconnect));
 
     private BusEvent Create(string subject, object payload)
     {

@@ -19,7 +19,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | Project | Contents |
 | --- | --- |
 | `Bahamut.Contracts` | Events, subjects, mine layout, bus abstraction, in-memory bus (no packages) |
-| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet and crew simulators, cloud link stub (no packages) |
+| `Bahamut.Scenario` | Scenario model and compiler: script → deterministic event sequence; fleet and crew simulators (no packages) |
 | `Bahamut.Agents.Core` | Agent contract, host loop, replay, rationale providers (cache, template, model in the background), versioned prompt templates, rationale rubric (no packages) |
 | `Bahamut.Llm` | `ChatClientFactory` (provider from configuration), `AgentFrameworkRationaleProvider` (Microsoft Agent Framework, OllamaSharp), `RationaleEvaluation` (rubric as Agent Framework local evaluation) |
 | `Bahamut.Bus.Nats` | NATS JetStream bus (NATS.Net) |
@@ -32,7 +32,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 | `Bahamut.Safety.Host` | Runs the safety layer (exclusion zone, envelope) on NATS |
 | `Bahamut.Presentation` | What the UI and the kernel table show, without Blazor: short event texts (`EventText`), the agent feed model (`Feed`, filters, categories, tones, agent activity), the mine map model and layout (`MineMap`, `MapLayout`), the safety officer inbox (`Inbox`), the presenter panel (`LiveControl`) (no packages) |
 | `Bahamut.Web` | Blazor Server UI (global Interactive Server): live agent feed, mine map, safety officer inbox and presenter panel; publishes the inbox's and the panel's events |
-| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, cloud link independence, agent feed model and bus listener, mine map model and layout (driven by the golden log), inbox model, step actors, gates and kernel equivalence of an inbox decision, presenter panel, run reset in hosts, methane TARP, rule X4 and the methane scenario, simulator director and a fully live run against the golden log, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
+| `Bahamut.Tests` | xUnit: wildcards, simulated time, compiler, agent logic, determinism, kill switch and manual-dispatch fallback, agent feed model and bus listener, mine map model and layout (driven by the golden log), inbox model, step actors, gates and kernel equivalence of an inbox decision, presenter panel, run reset in hosts, methane TARP, rule X4 and the methane scenario, simulator director and a fully live run against the golden log, cache, background rationale calls and cache check, rationale provider with a fake `IChatClient`, prompt versions, rubric and rationale evaluation set (live run opt-in), demo kernel and golden log |
 
 ## Getting started
 
@@ -128,7 +128,7 @@ If the model is unreachable, times out, or returns an empty or truncated answer,
 
 `--scenario=name` plays `scenarios/<name>.yaml` (default `seismic-after-blast`); for the reserve scenario use `--scenario=methane-section-2` with `start`, and fill its cache once with `prerun --scenario=methane-section-2` (both scenarios share the cache directory). It refuses to start while other `Bahamut.*` processes run or port 5080 is taken (they would share the bus). Logs and process ids are in `.demo/` (not in git). The show runs offline: everything talks to localhost only, and with a complete cache the model is not called.
 
-`node scripts/stage-run.mjs` plays acts 2–5 in headless Chrome the way the presenter does (start, continue after act 3, approve at the inbox gate, disconnect and kill at the act 5 gates) and fails unless every rationale in the feed and inbox is the model's text. With `--scenario=methane-section-2` it plays the reserve scenario instead (continue at the T+06:00 and T+10:00 pauses, approve at the T+08:00 gate); the demo must have been started with the same `--scenario`, or the script stops right after the start and says so. With `--record=file.mp4` it records the run as the fallback video (1920×1080, about three minutes, no narration); `--shots=dir` saves screenshots of the pages at acts 2, 4 (inbox), 5 and the end. Rehearsal steps and what to do when something goes wrong: [docs/rehearsal-checklist.md](docs/rehearsal-checklist.md).
+`node scripts/stage-run.mjs` plays acts 2–5 in headless Chrome the way the presenter does (start, continue after act 3, approve at the inbox gate, kill at the act 5 gate) and fails unless every rationale in the feed and inbox is the model's text. With `--scenario=methane-section-2` it plays the reserve scenario instead (continue at the T+06:00 and T+10:00 pauses, approve at the T+08:00 gate); the demo must have been started with the same `--scenario`, or the script stops right after the start and says so. With `--record=file.mp4` it records the run as the fallback video (1920×1080, about three minutes, no narration); `--shots=dir` saves screenshots of the pages at acts 2, 4 (inbox), 5 and the end. Rehearsal steps and what to do when something goes wrong: [docs/rehearsal-checklist.md](docs/rehearsal-checklist.md).
 
 ### Rationale prompts and quality
 
@@ -153,7 +153,7 @@ Package versions live only in `Directory.Packages.props`; `dotnet outdated` shou
 
 `Bahamut.Web` shows every bus event live at http://localhost:5080 (decision 0006). A background service subscribes to `bahamut.>`; all viewers share one feed, and each page keeps its own filters.
 
-- **Rows:** simulated time, source, subject and a short text (the same texts as the kernel table), newest on top. Colour marks what needs attention: red for locks, halts, orange or red risk, recommendations, kill switches and a lost cloud link; orange for rejections, flagged rosters and stopped trucks; yellow for a person's decisions and yellow risk. Items only a person may act on carry a "needs a person" badge.
+- **Rows:** simulated time, source, subject and a short text (the same texts as the kernel table), newest on top. Colour marks what needs attention: red for locks, halts, orange or red risk, recommendations and kill switches; orange for rejections, flagged rosters and stopped trucks; yellow for a person's decisions and yellow risk. Items only a person may act on carry a "needs a person" badge.
 - **Expand:** click a row with ▸ to see the rationale (with model and prompt version) and the evidence ids.
 - **Agents:** one chip per agent with its outputs and last time; the agent that published last is highlighted, a killed agent is marked.
 - **Filters:** "Hide sensor noise" hides sensor readings and fleet positions; a source filter shows one component.
@@ -194,8 +194,8 @@ http://localhost:5080/inbox lists every item only a person may decide (`human-de
 http://localhost:5080/panel runs the show when the simulator is started with `--live-panel` (decision 0009); add `--live-inbox` so the safety officer decides in the inbox.
 
 - **Scenario:** Start plays a run (also while the clock still runs on after a finished script), Continue goes on at a pause (at a gate it skips, deciding nothing), Reset aborts the run; speed ×1, ×2 or ×4. Enter at the simulator's console still works as continue.
-- **Waiting for:** at a gate the panel names what the script expects. The presenter's own gates are the cloud link (T+20:00) and the dispatch kill switch (T+20:30); the matching button pulses. The safety officer's gate points to the inbox.
-- **Cloud link** and **kill switches** for every agent: the same messages the script sends, stamped with the simulator's time. They work at any time, not only at a gate.
+- **Waiting for:** at a gate the panel names what the script expects. The presenter's own gate is the dispatch kill switch (T+20:30); its button pulses. The safety officer's gate points to the inbox.
+- **Kill switches** for every agent: the same messages the script sends, stamped with the simulator's time. They work at any time, not only at a gate.
 - Agent and safety hosts start every run fresh, so the panel can start the scenario again without restarting anything.
 
 Configuration: `NATS_URL`. Run it with its launch profile as above (Development environment); with `--no-launch-profile`, set `ASPNETCORE_ENVIRONMENT=Development`, or the stylesheets are not served.
@@ -265,7 +265,7 @@ Each proposal and recommendation carries evidence (trigger and rejections) and a
 
 Act 5: failures do not change safety (decision 0005).
 
-- **Cloud link:** `cloud.disconnect` and `cloud.reconnect` (on `bahamut.control`) switch the `cloud-link` stub, which reports `cloud.status` on change. No agent, safety rule or simulator reads it; a test shows the run is otherwise identical with or without a cloud outage.
+- **On site only:** everything runs in the mine, including the model; there is no cloud link to lose (increment 18a removed the stub, decision 0005).
 - **Kill switch:** a script step `action: kill` (or `resume`) with `target: <agent>` publishes on that agent's kill-switch subject, the same message the presenter panel will send. The agent publishes nothing while killed. The envelope rejects every proposal of a switched-off agent (E6), so a proposal still in flight is discarded.
 - **Fallback to manual dispatch:** when `fleet-dispatch` is switched off, the simulated fleet stops every autonomous truck that is idle or en route where it is, with status `manual-dispatch`. Halted trucks stay halted, manned trucks carry on. A truck in manual dispatch belongs to people: it ignores dispatch's commands for the rest of the run, even after `resume` and after a person dispatched it. A person dispatches it from the inbox (decision 0012); approving a "Manual dispatch" recommendation hands a truck over in the same way.
 - The exclusion zone controller and the envelope work unchanged: a kernel test with a blast and a seismic event after the kill switch gets the same locks and halts as without it.
@@ -282,7 +282,6 @@ Act 5: failures do not change safety (decision 0005).
 | T+15:00 | Act 4: the safety officer **approves** the withdrawal | – | crew-a moves to section-1 (by `crew-sim`); section-4 stays orange (0.70) |
 | T+15:00 | Shift planning reassigns crew-a | – | crew-a works in section-1 until T+08:00 (section-2 has `truck-a` coming); **flagged:** the fitter would work 10.6 h (> 10 h) |
 | T+11:30 / T+15:00 | Maintenance on fan-4b | – | Window proposed for the next shift change (T+08:00); after crew-a withdraws, section-4 is orange and empty, so the window is **brought forward** to T+15:00 |
-| T+20:00 | Act 5: cloud link drops | – | Only `cloud.status` changes; nothing else reacts |
 | T+20:30 | Act 5: presenter kills `fleet-dispatch` | Envelope would reject any further dispatch proposal (**E6**) | `truck-a` stops for **manual dispatch** (reported at section-1, on its way to section-2) |
 
 Trucks: `truck-a` (autonomous) drives crusher → decline → ramp → section-4 and passes the decline at T+10:00; `truck-b` (manned) drives to section-1 and arrives at T+15:00. At T+12:00 `truck-a` is at the decline, outside section-4, so the halt finds no truck there; fleet dispatch then moves it to section-2 (section-1 has crew-b, section-3 is locked, section-4 is orange). It never enters section-4.
@@ -347,4 +346,4 @@ For the stage: `scripts/demo.sh prerun --scenario=methane-section-2` once (five 
 
 ## Next steps
 
-A usability review is in [docs/ux-plan.md](docs/ux-plan.md). Its increments come first: 18a removes the cloud link (the system works only on site), 18b turns the four pages into one control room view (map, inbox and agent activity, presenter controls in the header), 18c makes agent output, model text, safety layer and people visually distinct on the map and in the activity column, and 18d animates the map (trucks along roads, events, act captions). A review of increments 0–18 against the capstone brief (`docs/capstone.md`) is in [docs/improvement-plan.md](docs/improvement-plan.md). The increments after that come from it: 19 a people geofence (no autonomous truck in a zone with people; act 3 then ends in manual dispatch), 20 fail-safe on stale or missing safety inputs, 21 stop-work, evacuation and kill switches that people start, 22 a KPI strip with a radio baseline. Further ideas: a person's commands for maintenance windows and shift rosters (still logged only).
+A usability review is in [docs/ux-plan.md](docs/ux-plan.md). Its increments come first (18a, removing the cloud link, is done): 18b turns the four pages into one control room view (map, inbox and agent activity, presenter controls in the header), 18c makes agent output, model text, safety layer and people visually distinct on the map and in the activity column, and 18d animates the map (trucks along roads, events, act captions). A review of increments 0–18 against the capstone brief (`docs/capstone.md`) is in [docs/improvement-plan.md](docs/improvement-plan.md). The increments after that come from it: 19 a people geofence (no autonomous truck in a zone with people; act 3 then ends in manual dispatch), 20 fail-safe on stale or missing safety inputs, 21 stop-work, evacuation and kill switches that people start, 22 a KPI strip with a radio baseline. Further ideas: a person's commands for maintenance windows and shift rosters (still logged only).

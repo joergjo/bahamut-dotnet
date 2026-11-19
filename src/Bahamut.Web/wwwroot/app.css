@@ -261,8 +261,6 @@ h1:focus { outline: none; }
 .panel-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; }
 .panel-card.awaited { box-shadow: 0 0 0 2px var(--alert); }
 .panel-card h2 { margin: 0 0 0.75rem; font-size: 1rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.panel-card .ok { color: var(--ok); font-weight: 700; }
-.panel-card .alert { color: var(--alert); font-weight: 700; }
 .panel-note { font-size: 1.1rem; }
 .panel-buttons { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 0.6rem; }
 .panel-card button { border: 1px solid var(--line); border-radius: 4px; padding: 0.55rem 1.1rem; font-size: 1rem; font-weight: 700; cursor: pointer; background: #24303d; color: var(--text); }

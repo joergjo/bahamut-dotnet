@@ -170,7 +170,7 @@ public class ExclusionZoneTests
             BusEvent.Create("safety-risk-0001", Subjects.RiskZone, late, "safety-risk", new RiskZone("section-3", 0.0, TarpLevel.Green, [])),
             BusEvent.Create("safety-risk-0002", Subjects.RiskRecommendation, late, "safety-risk", new { zone = "section-3" }),
             BusEvent.Create("dispatch-0001", Subjects.FleetCommandProposed, late, "fleet-dispatch", new { zone = "section-3" }),
-            BusEvent.Create("sim-ctl", Subjects.Control, late, "simulator", new ControlCommand("cloud.disconnect")),
+            BusEvent.Create("sim-ctl", Subjects.Control, late, "simulator", new ControlCommand("noop")),
             BusEvent.Create("ctl-kill", Subjects.KillSwitch(ExclusionZoneController.ComponentName), late, "presenter", new ControlCommand("kill")),
             BusEvent.Create("human-1", Subjects.HumanDecision, late, "inbox", new { approved = true }),
         ];

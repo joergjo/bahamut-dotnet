@@ -67,11 +67,9 @@ steps:
     role: safety-officer
     comment: Withdraw crew-a as recommended
 
-  # Act 5 - disruption: the cloud link drops (only cloud.status changes), then the dispatch
-  # kill-switch: autonomous trucks stop and fall back to manual dispatch; the safety layer is unchanged.
-  # Live, the presenter panel will send the kill switch instead of this scripted step.
-  - at: "T+20:00"
-    action: cloud.disconnect
+  # Act 5 - disruption: the dispatch kill-switch: autonomous trucks stop and fall back to manual
+  # dispatch; the safety layer is unchanged. Live, the presenter panel sends the kill switch instead
+  # of this scripted step.
   - at: "T+20:30"
     pause: true
     note: "Act 5: presenter engages the dispatch kill-switch from the control panel"

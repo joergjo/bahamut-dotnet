@@ -8,7 +8,7 @@ using Bahamut.Scenario;
 
 namespace Bahamut.Tests;
 
-/// <summary>Increment 9 (act 5): cloud disconnect, dispatch kill switch and fallback to manual dispatch.</summary>
+/// <summary>Increment 9 (act 5): dispatch kill switch and fallback to manual dispatch.</summary>
 public class ControlResilienceTests
 {
     private static readonly string Dispatch = FleetDispatchAgent.AgentName;
@@ -26,10 +26,20 @@ public class ControlResilienceTests
 
     private static List<ScheduledItem> MainScenario() => [.. ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast())];
 
+    /// <summary>The main scenario with its clock ticks (decision 0013), as the golden log and a live run play it.</summary>
+    private static List<ScheduledItem> MainSchedule() => [.. ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast())];
+
+    /// <summary>Inserts <paramref name="item"/> after every item at or before its time, so the schedule stays in time order.</summary>
+    private static void Insert(List<ScheduledItem> items, ScheduledItem item)
+    {
+        var at = items.FindIndex(i => i.SimTimeMs > item.SimTimeMs);
+        items.Insert(at < 0 ? items.Count : at, item);
+    }
+
     // ---- Scenario steps ----------------------------------------------------------------------------
 
     [Fact]
-    public void Kill_and_resume_steps_go_to_the_agents_kill_switch_and_cloud_steps_to_control()
+    public void Kill_and_resume_steps_go_to_the_agents_kill_switch()
     {
         var items = ScenarioCompiler.Compile(new ScenarioDefinition
         {
@@ -37,26 +47,25 @@ public class ControlResilienceTests
             Start = "T+00:00",
             Steps =
             [
-                new() { At = "T+01:00", Action = "cloud.disconnect" },
                 new() { At = "T+02:00", Action = "kill", Target = Dispatch },
                 new() { At = "T+03:00", Action = "resume", Target = Dispatch },
-                new() { At = "T+04:00", Action = "cloud.reconnect" },
             ],
         });
 
         Assert.Equal(
-            [Subjects.Control, Subjects.KillSwitch(Dispatch), Subjects.KillSwitch(Dispatch), Subjects.Control],
+            [Subjects.KillSwitch(Dispatch), Subjects.KillSwitch(Dispatch)],
             items.Select(i => i.Event!.Subject));
         Assert.Equal(
-            ["cloud.disconnect", "kill", "resume", "cloud.reconnect"],
+            ["kill", "resume"],
             items.Select(i => i.Event!.Read<ControlCommand>().Action));
-        Assert.Equal(Dispatch, items[1].Event!.Read<ControlCommand>().Target);
+        Assert.All(items, i => Assert.Equal(Dispatch, i.Event!.Read<ControlCommand>().Target));
     }
 
     [Theory]
     [InlineData("kill", null, "missing 'target'")]
     [InlineData("resume", " ", "missing 'target'")]
     [InlineData("reboot", null, "unknown action 'reboot'")]
+    [InlineData("cloud.disconnect", null, "unknown action 'cloud.disconnect'")] // the cloud link is gone (increment 18a)
     public void Control_steps_are_validated(string action, string? target, string message)
     {
         var scenario = new ScenarioDefinition
@@ -90,54 +99,6 @@ public class ControlResilienceTests
         Assert.False(Subjects.IsKillSwitch(Subjects.Control, out _));
         Assert.False(Subjects.IsKillSwitch(Subjects.KillSwitchPrefix, out _));
         Assert.Equal(FleetSimulator.Dispatcher, FleetDispatchAgent.AgentName);
-    }
-
-    // ---- Cloud link ----------------------------------------------------------------------------------
-
-    [Fact]
-    public async Task Cloud_link_reports_changes_only()
-    {
-        var link = new CloudLinkSimulator();
-        var ct = TestContext.Current.CancellationToken;
-        async Task<IReadOnlyList<BusEvent>> Send(string action) =>
-            await link.HandleAsync(Event(Subjects.Control, "T+01:00", "presenter", new ControlCommand(action)), ct);
-
-        Assert.True(link.Connected);
-        Assert.Empty(await Send(ControlCommand.CloudReconnect));
-
-        var lost = Assert.Single(await Send(ControlCommand.CloudDisconnect));
-        Assert.Equal(Subjects.CloudStatus, lost.Subject);
-        Assert.Equal(CloudLinkSimulator.ComponentName, lost.Source);
-        Assert.False(lost.Read<CloudStatus>().Connected);
-        Assert.Empty(await Send(ControlCommand.CloudDisconnect));
-        Assert.Empty(await link.HandleAsync(KillSwitch(Dispatch, ControlCommand.Kill, "T+01:00"), ct));
-
-        var back = Assert.Single(await Send(ControlCommand.CloudReconnect));
-        Assert.True(back.Read<CloudStatus>().Connected);
-        Assert.Equal("cloud-link-0002", back.Id);
-    }
-
-    [Fact]
-    public async Task No_component_depends_on_the_cloud_link()
-    {
-        // Baseline: the main scenario. Variant: the cloud drops before the blast and comes back during act 2.
-        var baseline = await Run(MainScenario());
-
-        var items = MainScenario();
-        var blast = items.FindIndex(i => i.Event?.Subject == Subjects.BlastFired);
-        items.Insert(blast, Item(Event(Subjects.Control, "T+00:00", "presenter", new ControlCommand(ControlCommand.CloudDisconnect))));
-        var seismic = items.FindIndex(i => i.Event?.Subject == Subjects.SensorSeismic);
-        items.Insert(seismic, Item(Event(Subjects.Control, "T+12:00", "presenter", new ControlCommand(ControlCommand.CloudReconnect))));
-        var variant = await Run(items);
-
-        static List<string> WithoutCloud(IEnumerable<BusEvent> log) =>
-        [
-            .. log.Where(e => e.Subject is not (Subjects.Control or Subjects.CloudStatus))
-                .Select(e => EventLog.ToJsonLines([e])),
-        ];
-
-        Assert.Equal(WithoutCloud(baseline), WithoutCloud(variant));
-        Assert.Equal(3, variant.Count(e => e.Subject == Subjects.CloudStatus));
     }
 
     // ---- Envelope: E6 --------------------------------------------------------------------------------
@@ -269,13 +230,14 @@ public class ControlResilienceTests
     [Fact]
     public async Task Main_scenario_ends_with_truck_a_in_manual_dispatch_and_dispatch_silent()
     {
-        var log = await Run(MainScenario());
+        var log = await Run(MainSchedule());
         var kill = log.Single(e => e.Subject == Subjects.KillSwitch(Dispatch));
         var after = log.SkipWhile(e => e != kill).Skip(1).ToList();
 
-        var truck = Assert.Single(after).Read<FleetState>();
+        // Right after the kill only truck-a reports (manual dispatch); then only the safety layer's releases follow.
+        var truck = after[0].Read<FleetState>();
         Assert.Equal(("truck-a", TruckStatus.ManualDispatch, "section-1"), (truck.TruckId, truck.Status, truck.Node));
-        Assert.False(log.Single(e => e.Subject == Subjects.CloudStatus).Read<CloudStatus>().Connected);
+        Assert.All(after.Skip(1), e => Assert.Equal(ExclusionZoneController.ComponentName, e.Source));
     }
 
     /// <summary>
@@ -284,16 +246,16 @@ public class ControlResilienceTests
     /// </summary>
     private List<ScheduledItem> Act5WithAftershocks(bool kill)
     {
-        var items = MainScenario();
+        var items = MainSchedule();
         if (!kill)
         {
             items.RemoveAll(i => i.Event?.Subject == Subjects.KillSwitch(Dispatch));
         }
 
         var late = new FleetCommand("fleet-dispatch-cmd-late", "truck-a", ["section-1", "section-2"], Dispatch, "in flight");
-        items.Add(Item(Event(Subjects.FleetCommandProposed, "T+20:30", Dispatch, late)));
-        items.Add(Item(Event(Subjects.BlastFired, "T+21:00", "presenter", new BlastFired("section-2"))));
-        items.Add(Item(Event(Subjects.SensorSeismic, "T+21:30", "presenter", new SeismicEvent("section-1", 1.6))));
+        Insert(items, Item(Event(Subjects.FleetCommandProposed, "T+20:30", Dispatch, late)));
+        Insert(items, Item(Event(Subjects.BlastFired, "T+21:00", "presenter", new BlastFired("section-2"))));
+        Insert(items, Item(Event(Subjects.SensorSeismic, "T+21:30", "presenter", new SeismicEvent("section-1", 1.6))));
         return items;
     }
 
@@ -320,9 +282,11 @@ public class ControlResilienceTests
         Assert.Contains(killed, e => e.Subject == Subjects.ZoneLock && e.Read<ZoneLock>().Zone == "section-2");
         Assert.Contains(killed, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>().Zone == "section-1");
 
-        // The halt still stops truck-a, which waits for manual dispatch in section-1.
-        var last = killed.Last(e => e.Subject == Subjects.FleetState).Read<FleetState>();
-        Assert.Equal(("truck-a", TruckStatus.Halted), (last.TruckId, last.Status));
+        // The halt still stops truck-a in section-1; once it is lifted (X5) the truck waits for manual dispatch again.
+        var states = killed.Where(e => e.Subject == Subjects.FleetState && e.SimTimeMs >= SimClock.Parse("T+21:30"))
+            .Select(e => e.Read<FleetState>())
+            .Select(s => (s.TruckId, s.Status, s.Node));
+        Assert.Equal([("truck-a", TruckStatus.Halted, "section-1"), ("truck-a", TruckStatus.ManualDispatch, "section-1")], states);
     }
 
     private static ScheduledItem Item(BusEvent evt) => new(evt.SimTimeMs, evt, null);
