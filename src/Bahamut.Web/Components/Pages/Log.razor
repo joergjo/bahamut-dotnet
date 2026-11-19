@@ -1,11 +1,11 @@
-@page "/"
+@page "/log"
 @implements IDisposable
 @inject Feed Feed
 
-<PageTitle>Bahamut · Agent feed</PageTitle>
+<PageTitle>Bahamut · Log</PageTitle>
 
 <div class="status-bar">
-    <h1>Agent feed</h1>
+    <h1>Log</h1>
     <span class="bus @(snapshot.BusConnected ? "up" : "down")">@(snapshot.BusConnected ? "Bus connected" : "Bus not connected")</span>
     <span class="sim-time">@(snapshot.LatestSimTimeMs is { } t ? SimClock.Format(t) : "T+--:--:--")</span>
     @if (snapshot.Run > 0)
@@ -18,7 +18,7 @@
 
 @if (Focus is not null)
 {
-    <p class="focus-note">Showing <strong>@Focus</strong> and the events it names as evidence (highlighted). <a href="">Clear</a></p>
+    <p class="focus-note">Showing <strong>@Focus</strong> and the events it names as evidence (highlighted). <a href="log">Clear</a></p>
 }
 
 <div class="feed-controls">
@@ -89,7 +89,7 @@ else
 }
 
 @code {
-    /// <summary>An event to show with its evidence chain (links from the inbox), e.g. <c>?focus=safety-risk-0003</c>.</summary>
+    /// <summary>An event to show with its evidence chain (links from the inbox), e.g. <c>log?focus=safety-risk-0003</c>.</summary>
     [SupplyParameterFromQuery]
     public string? Focus { get; set; }
 

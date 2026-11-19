@@ -1,0 +1,128 @@
+using System.Text.Json;
+using Bahamut.Contracts;
+using Bahamut.Presentation;
+
+namespace Bahamut.Tests;
+
+/// <summary>Increment 18b: the control room's "Agent activity" column over the feed.</summary>
+public class ActivityStreamTests
+{
+    private static IReadOnlyList<FeedEntry> GoldenFeed(string scenario)
+    {
+        var feed = new Feed();
+        foreach (var line in File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", $"{scenario}.jsonl")).Where(l => l.Length > 0))
+        {
+            feed.Add(JsonSerializer.Deserialize<BusEvent>(line, BahamutJson.Options)!);
+        }
+
+        return feed.Snapshot.Entries;
+    }
+
+    [Fact]
+    public void Main_scenario_shows_agents_safety_layer_and_people_newest_first()
+    {
+        var activity = ActivityStream.Of(GoldenFeed("seismic-after-blast"));
+
+        Assert.Equal(
+            [
+                "exclusion-zone-0004",  // T+42:00 halt on section-4 lifted (X5)
+                "exclusion-zone-0003",  // T+30:00 section-3 released
+                "sim-0009",             // T+20:30 kill switch for fleet-dispatch
+                "shift-planning-0001", "maintenance-0002",
+                "sim-0008",             // T+15:00 the safety officer's approval
+                "safety-envelope-0002", "fleet-dispatch-0002", "safety-envelope-0001", "fleet-dispatch-0001",
+                "safety-risk-0003", "safety-risk-0002", "exclusion-zone-0002",
+                "maintenance-0001",
+                "safety-risk-0001", "exclusion-zone-0001",
+            ],
+            activity.Select(e => e.Id));
+    }
+
+    [Theory]
+    [InlineData("seismic-after-blast")]
+    [InlineData("methane-section-2")]
+    public void Sensors_telemetry_world_simulator_and_the_approved_command_stay_in_the_log(string scenario)
+    {
+        var entries = GoldenFeed(scenario);
+        var activity = ActivityStream.Of(entries, limit: int.MaxValue);
+
+        Assert.NotEmpty(activity);
+        Assert.DoesNotContain(activity, e => e.Category is FeedCategory.Sensor or FeedCategory.Telemetry or FeedCategory.World);
+        Assert.DoesNotContain(activity, e => e.Subject is "fleet.cmd.approved" or "sim.status" or "sim.control");
+
+        // Everything an agent, the safety layer or a person published is shown, apart from the approved command.
+        Assert.All(
+            entries.Where(e => e.Category is FeedCategory.Agent or FeedCategory.Decision || (e.Category == FeedCategory.Safety && e.Subject != "fleet.cmd.approved")),
+            e => Assert.Contains(e, activity));
+        Assert.Equal(activity.OrderByDescending(e => e.Sequence), activity);
+    }
+
+    [Fact]
+    public void People_dispatching_by_hand_and_kill_switches_are_shown_but_not_simulator_commands()
+    {
+        var dispatch = Feed.ToEntry(1, BusEvent.Create("inbox-0001", Subjects.FleetCommandProposed, 0, "inbox",
+            new FleetCommand("cmd-controller-1", "truck-a", ["section-1", "section-2"], FleetCommand.Controller, "by hand")));
+        var resume = Feed.ToEntry(2, BusEvent.Create("presenter-panel-0001", Subjects.KillSwitch("fleet-dispatch"), 0, LiveControl.Source,
+            new ControlCommand(ControlCommand.Resume, "fleet-dispatch")));
+        var start = Feed.ToEntry(3, BusEvent.Create("presenter-panel-0002", Subjects.SimControl, 0, LiveControl.Source, new SimControl(SimControl.Start)));
+        var waiting = Feed.ToEntry(4, BusEvent.Create("sim-status-0001", Subjects.SimStatus, 0, "simulator",
+            new SimStatus(SimState.Waiting, "x", "safety-officer", "rec-1")));
+
+        Assert.Equal([resume, dispatch], ActivityStream.Of([dispatch, resume, start, waiting]));
+    }
+
+    [Fact]
+    public void The_column_keeps_the_newest_entries_only()
+    {
+        var entries = GoldenFeed("seismic-after-blast");
+
+        Assert.Equal(["exclusion-zone-0004", "exclusion-zone-0003", "sim-0009"], ActivityStream.Of(entries, limit: 3).Select(e => e.Id));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ActivityStream.Of(entries, limit: 0));
+    }
+
+    // ---- Needs a person ----------------------------------------------------------------------------
+
+    private static InboxSnapshot GoldenInbox(Func<BusEvent, bool> until, BusEvent? extra = null)
+    {
+        var inbox = new Inbox();
+        foreach (var line in File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl")).Where(l => l.Length > 0))
+        {
+            var evt = JsonSerializer.Deserialize<BusEvent>(line, BahamutJson.Options)!;
+            if (until(evt))
+            {
+                break;
+            }
+
+            inbox.Add(evt);
+        }
+
+        if (extra is not null)
+        {
+            inbox.Add(extra);
+        }
+
+        return inbox.Snapshot;
+    }
+
+    [Fact]
+    public void Needs_a_person_lists_the_awaited_item_first_then_newest_first()
+    {
+        // Act 2 pause: the withdrawal (T+12:00) above the earlier maintenance window (T+11:30); no gate yet.
+        var paused = GoldenInbox(e => e.Id == "sim-0008");
+        Assert.Null(NeedsAPerson.AwaitedItem(paused));
+        Assert.Equal(["rec-section-4-orange-sim-0007", "maint-fan-4b-sim-0006"], NeedsAPerson.Items(paused).Select(i => i.Id));
+
+        // A gate on the older item puts it first.
+        var gate = BusEvent.Create("sim-status-9", Subjects.SimStatus, SimClock.Parse("T+15:00"), "simulator",
+            new SimStatus(SimState.Waiting, null, "safety-officer", "maint-fan-4b-sim-0006"));
+        var waiting = GoldenInbox(e => e.Id == "sim-0008", gate);
+        Assert.Equal("maint-fan-4b-sim-0006", NeedsAPerson.AwaitedItem(waiting));
+        Assert.Equal(["maint-fan-4b-sim-0006", "rec-section-4-orange-sim-0007"], NeedsAPerson.Items(waiting).Select(i => i.Id));
+
+        // The end: the dispatch item for truck-a (T+20:30) first, then the roster and the window (T+15:00).
+        var end = GoldenInbox(_ => false);
+        Assert.Null(NeedsAPerson.AwaitedItem(end));
+        Assert.Equal(InboxItemKind.DispatchTruck, NeedsAPerson.Items(end)[0].Kind);
+        Assert.Equal(3, NeedsAPerson.Items(end).Count);
+    }
+}

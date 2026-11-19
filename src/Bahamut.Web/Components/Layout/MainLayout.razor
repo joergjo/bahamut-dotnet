@@ -3,12 +3,11 @@
 <header class="app-header">
     <Logo />
     <span class="brand">Bahamut</span>
-    <span class="tagline">Agentic mine safety demo</span>
+    @* The control room puts its status and the presenter's controls here (increment 18b). *@
+    <SectionOutlet SectionName="@HeaderSection" />
     <nav>
-        <NavLink href="" Match="NavLinkMatch.All">Agent feed</NavLink>
-        <NavLink href="map">Mine map</NavLink>
-        <NavLink href="inbox">Inbox <InboxBadge /></NavLink>
-        <NavLink href="panel">Presenter</NavLink>
+        <NavLink href="" Match="NavLinkMatch.All">Control room</NavLink>
+        <NavLink href="log">Log</NavLink>
     </nav>
 </header>
 
@@ -21,3 +20,8 @@
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    /// <summary>The header section a page can fill (<c>SectionContent</c>).</summary>
+    public const string HeaderSection = "app-header";
+}

@@ -1,0 +1,123 @@
+@* The presenter's controls in the control room header (increment 18b): Start, Continue (Skip at a gate), Reset with a
+   confirmation, speed. Keyboard: Space continues at a pause (it never skips a gate), R asks to reset and R again resets,
+   Escape cancels. The parent sends the commands (OnSend). *@
+@implements IAsyncDisposable
+@inject LiveControl Control
+@inject IJSRuntime JS
+
+<div class="presenter-controls">
+    @if (confirmingReset)
+    {
+        <span class="confirm-text">Reset the run?</span>
+        <button class="danger" disabled="@Busy" @onclick="ResetAsync">Reset</button>
+        <button @onclick="CancelReset">Cancel</button>
+        <span class="shortcut-hint">R / Esc</span>
+    }
+    else
+    {
+        <button class="primary" disabled="@(!Panel.CanStart || Busy)" @onclick="() => OnSend.InvokeAsync(Control.Command(SimControl.Start))">Start</button>
+        <button class="primary" disabled="@(!Panel.CanContinue || Busy)" title="@(Panel.State == SimState.Waiting ? "Skip the gate: nothing is decided for the person" : "Space")" @onclick="() => OnSend.InvokeAsync(Control.Command(SimControl.Continue))">@(Panel.State == SimState.Waiting ? "Skip" : "Continue")</button>
+        <button class="danger" disabled="@(!Panel.CanReset || Busy)" title="R" @onclick="AskReset">Reset</button>
+        <span class="speed">
+            @foreach (var speed in Speeds)
+            {
+                <button class="@(Math.Abs(Panel.Speed - speed) < 0.01 ? "selected" : "")" disabled="@Busy" @onclick="() => OnSend.InvokeAsync(Control.Command(SimControl.SetSpeed, speed))">×@speed</button>
+            }
+        </span>
+    }
+</div>
+
+@code {
+    private static readonly double[] Speeds = [1, 2, 4];
+    private DotNetObjectReference<PresenterControls>? self;
+    private IJSObjectReference? module;
+    private IJSObjectReference? listener;
+    private bool confirmingReset;
+
+    [Parameter, EditorRequired]
+    public PanelSnapshot Panel { get; set; } = null!;
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Raised with the command to publish.</summary>
+    [Parameter]
+    public EventCallback<BusEvent> OnSend { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!Panel.CanReset)
+        {
+            confirmingReset = false; // the run ended or was reset elsewhere
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            self = DotNetObjectReference.Create(this);
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/PresenterControls.razor.js");
+            listener = await module.InvokeAsync<IJSObjectReference>("listen", self);
+        }
+    }
+
+    /// <summary>A shortcut key from the page: "Space", "r" or "Escape".</summary>
+    [JSInvokable]
+    public async Task OnShortcut(string key)
+    {
+        switch (key)
+        {
+            case "Space" when !confirmingReset && Panel.State == SimState.Paused && !Busy:
+                await OnSend.InvokeAsync(Control.Command(SimControl.Continue));
+                break;
+            case "r" when confirmingReset:
+                await ResetAsync();
+                break;
+            case "r":
+                AskReset();
+                break;
+            case "Escape":
+                CancelReset();
+                break;
+        }
+
+        StateHasChanged();
+    }
+
+    private void AskReset() => confirmingReset = Panel.CanReset;
+
+    private void CancelReset() => confirmingReset = false;
+
+    private async Task ResetAsync()
+    {
+        confirmingReset = false;
+        if (Panel.CanReset)
+        {
+            await OnSend.InvokeAsync(Control.Command(SimControl.Reset));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (listener is not null)
+            {
+                await listener.InvokeVoidAsync("dispose");
+                await listener.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone; so is the page and its listener.
+        }
+
+        self?.Dispose();
+    }
+}

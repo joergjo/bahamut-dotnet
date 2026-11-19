@@ -1,4 +1,4 @@
-@* One chip per agent: what it did last, whether it is the active one, and its kill switch. *@
+@* One chip per agent: what it did last, whether it is the active one, and (in the control room) its kill switch. *@
 
 <ul class="agent-strip">
     @foreach (var agent in Agents)
@@ -16,6 +16,17 @@
                     @("no output yet")
                 }
             </span>
+            @if (OnToggle.HasDelegate)
+            {
+                @if (agent.Killed)
+                {
+                    <button class="kill-switch resume" disabled="@Busy" @onclick="() => OnToggle.InvokeAsync(agent)">Resume</button>
+                }
+                else
+                {
+                    <button class="kill-switch @(ExpectedAction == $"{ControlCommand.Kill} {agent.Name}" ? "expected" : "")" disabled="@Busy" @onclick="() => OnToggle.InvokeAsync(agent)">Kill</button>
+                }
+            }
         </li>
     }
 </ul>
@@ -26,6 +37,18 @@
 
     [Parameter]
     public string? ActiveAgent { get; set; }
+
+    /// <summary>Shows each agent's kill switch; raised with the agent whose switch was pressed (kill, or resume if killed).</summary>
+    [Parameter]
+    public EventCallback<AgentActivity> OnToggle { get; set; }
+
+    /// <summary>The presenter action a gate waits for ("kill fleet-dispatch"); that agent's Kill button is highlighted.</summary>
+    [Parameter]
+    public string? ExpectedAction { get; set; }
+
+    /// <summary>A command is being sent; the switches are disabled meanwhile.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
 
     private string StateOf(AgentActivity agent) =>
         agent.Killed ? "killed" : agent.Name == ActiveAgent ? "active" : agent.Outputs == 0 ? "waiting" : "idle";

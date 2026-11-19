@@ -1,6 +1,6 @@
-// Browser-driven stage run (increments 14, 17): plays a scenario through the web UI the way the presenter does,
-// checks that every rationale in the feed and inbox is the model's text from the cache, and can record the run as a
-// fallback video.
+// Browser-driven stage run (increments 14, 17, 18b): plays a scenario in the control room the way the presenter does,
+// checks that every rationale in the log and in "Needs a person" is the model's text from the cache, and can record the
+// run as a fallback video. The show never leaves the control room; the rationale check reads /log after it.
 //
 //   node scripts/stage-run.mjs [--scenario=<name>] [--record=<file.mp4|file.webm>] [--hold=<seconds>] [--shots=<dir>] [--allow-template]
 //
@@ -9,8 +9,8 @@
 //   --scenario seismic-after-blast (default; acts 2-5) or methane-section-2 (the reserve scenario, decision 0011);
 //              must match the scenario demo.sh started (scripts/demo.sh start --scenario=<name>)
 //   --record   records the browser tab (1920x1080) as a video: mp4 when Chrome can encode it, else webm
-//   --hold     seconds to stay on each page at the pauses, as narration time in the video (default 0; 8 with --record)
-//   --shots    screenshots of the feed, map, inbox and panel at the pauses, the inbox gate and the end
+//   --hold     seconds to stay at the pauses and gates, as narration time in the video (default 0; 8 with --record)
+//   --shots    screenshots of the control room at the pauses, the gates and the end
 //   --allow-template  do not fail when a rationale is template text (rehearsal with --no-llm)
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile, appendFile } from 'node:fs/promises';
@@ -136,55 +136,41 @@ async function startRecording(show) {
 }
 
 // ---- The show ---------------------------------------------------------------------------------------------
-// Acts 2-5 of the main scenario.
-async function showSeismicAfterBlast({ open, waitFor, click, evaluate, tour, approveAtGate, state }) {
+// Acts 2-5 of the main scenario, all in the control room.
+async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, state }) {
     // Acts 2 and 3: blast, seismic events, the risk recommendation and the rejected ramp route (T+12:00); then a pause.
-    await open('map');
     await waitFor('the rejected ramp route on the map', "!!document.querySelector('.rejected-route.recent')", 90);
-    await sleep(hold);
-    await open('panel');
     await waitFor('paused', `${state} === 'paused'`, 90);
-    await tour('act2');
+    await scene('act2');
     await click('Continue');
 
-    // Act 4: the simulator waits at T+15:00 for the safety officer (the inbox badge in the navigation lights up).
+    // Act 4: the simulator waits at T+15:00 for the safety officer; the item is highlighted under "Needs a person".
     await approveAtGate('act4');
 
-    // Act 5: the presenter kills fleet dispatch at its gate.
-    await open('map');
-    await sleep(hold);
-    await open('panel');
-    await waitFor('the kill-switch gate', "document.querySelector('button.expected')?.textContent.trim() === 'Kill'", 120);
-    await tour('act5');
-    await sleep(hold / 2);
-    await evaluate("document.querySelector('button.expected').click(); true");
+    // Act 5: the presenter kills fleet dispatch at its gate (its Kill button on the agent strip is highlighted).
+    await waitFor('the kill-switch gate', "!!document.querySelector('.agent-chip .kill-switch.expected')", 120);
+    await scene('act5');
+    await evaluate("document.querySelector('.agent-chip .kill-switch.expected').click(); true");
 }
 
 // The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00.
-async function showMethaneSection2({ open, waitFor, click, tour, approveAtGate, state }) {
+async function showMethaneSection2({ waitFor, click, scene, approveAtGate, state }) {
     // Yellow methane, the failing fan and crew-c add up to orange: Safety Risk recommends withdrawal; then a pause.
-    await open('map');
     await waitFor('section-2 at orange on the map', "[...document.querySelectorAll('svg text')].some(t => t.textContent.startsWith('orange since'))", 90);
-    await sleep(hold);
-    await open('panel');
     await waitFor('paused (T+06:00)', `${state} === 'paused'`, 90);
-    await tour('methane-orange');
+    await scene('methane-orange');
     await click('Continue');
 
     // The simulator waits at T+08:00 for the safety officer.
     await approveAtGate('methane-withdrawal');
 
     // Methane over 1.0 %: the safety layer locks section-2 on its own; then a pause.
-    await open('map');
     await waitFor('the gas lock on the map', "[...document.querySelectorAll('svg text')].some(t => t.textContent.trim() === 'flammable gas')", 120);
-    await sleep(hold);
-    await open('panel');
     await waitFor('paused (T+10:00)', `${state} === 'paused'`, 90);
-    await tour('methane-lock');
+    await scene('methane-lock');
     await click('Continue');
 
     // Methane drops below 0.5 %: the lock is released before the end.
-    await open('map');
     await waitFor('the gas lock released', "![...document.querySelectorAll('svg text')].some(t => t.textContent.trim() === 'flammable gas')", 120);
     await sleep(hold);
 }
@@ -211,28 +197,20 @@ try {
         const s = await send('Page.captureScreenshot', { format: 'png' });
         await writeFile(join(shots, `${label}.png`), Buffer.from(s.data, 'base64'));
     };
-    const pages = [['map', 'map'], ['inbox', 'inbox'], ['feed', ''], ['panel', 'panel']];
-    // At a pause: show each page for the narration time (or just take screenshots), ending on the panel.
-    const tour = async act => {
-        for (const [name, path] of pages) {
-            await open(path);
-            await sleep(hold);
-            if (shots) await shot(`${act}-${name}`);
-        }
-
-        log('shown', act);
+    // At a pause or gate: stay for the narration time and take a screenshot. The page never changes during the show.
+    const scene = async label => {
+        await sleep(hold);
+        if (shots) await shot(label);
+        log('shown', label);
     };
-    // At a safety officer's gate: the inbox badge in the navigation lights up; approve the awaited item.
+    // At a safety officer's gate: the awaited item under "Needs a person" is highlighted; approve it in place.
     const approveAtGate = async label => {
-        await open('map');
-        await waitFor('the inbox gate', "!!document.querySelector('.nav-badge.waiting')", 120);
-        await sleep(hold);
-        await open('inbox');
-        await waitFor('the awaited item', "!!document.querySelector('.inbox-item.awaited button.approve')", 30);
-        await sleep(hold);
-        if (shots) await shot(`${label}-inbox`);
+        await waitFor('the inbox gate', "!!document.querySelector('.inbox-item.awaited button.approve')", 120);
+        await scene(label);
+        const decisions = "document.querySelectorAll('.activity-item.cat-decision').length";
+        const before = await evaluate(decisions);
         await evaluate("document.querySelector('.inbox-item.awaited button.approve').click(); true");
-        await waitFor('approved', "document.querySelectorAll('.decided .state-approved').length > 0", 30);
+        await waitFor('approved', `${decisions} > ${before}`, 30);
         await sleep(hold / 2);
     };
 
@@ -240,55 +218,51 @@ try {
     if (record) stopRecording = await startRecording(show);
 
     log(`scenario ${scenario}`);
-    await open('panel');
-    // A run left over from an earlier attempt (paused or waiting): abort it first.
-    const startable = `[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Start scenario' && !b.disabled)`;
+    await open('');
+    // A run left over from an earlier attempt (paused or waiting): abort it first (Reset asks, Reset again confirms).
+    const startable = `[...document.querySelectorAll('.presenter-controls button')].some(b => b.textContent.trim() === 'Start' && !b.disabled)`;
     await sleep(500);
     if (!(await evaluate(startable)) && (await evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reset' && !b.disabled)`))) {
         log('a run is in progress: reset');
+        await click('Reset');
+        await sleep(300);
         await click('Reset');
     }
 
     await waitFor('the simulator is ready in panel mode', startable, 30);
     await sleep(hold / 2);
-    await click('Start scenario');
+    await click('Start');
 
     // The scenario's first crew shows up on the map at once; another crew means demo.sh started another scenario.
-    await open('map');
     await waitFor('the first crews on the map', "/crew-[a-z]/.test(document.body.textContent)", 30);
     if (!(await evaluate(`document.body.textContent.includes(${JSON.stringify(plan.crew)})`))) {
         throw new Error(`the demo plays another scenario than ${scenario} (no ${plan.crew} on the map); start it with scripts/demo.sh start --scenario=${scenario}`);
     }
 
-    await plan.show({ open, waitFor, click, evaluate, tour, approveAtGate, state });
-    await open('panel');
+    await plan.show({ waitFor, click, evaluate, scene, approveAtGate, state });
     await waitFor('finished', `${state} === 'finished'`, 120);
     await sleep(2000);
+    await scene('end');
 
     // The end: every rationale carries the model's text from the cache, rendered as "Rationale by <model>, prompt <version>".
-    // The inbox shows the rationale of items still open; the feed shows all of them (expand every row).
+    // "Needs a person" shows the rationale of items still open; the log shows all of them (expand every row).
     const authors = meta => `[...document.querySelectorAll('${meta}')].map(p => p.textContent).filter(t => t.startsWith('Rationale by ')).map(t => t.slice(13).split('. ')[0])`;
-    await open('inbox');
     const inbox = await evaluate(authors('.inbox-item .meta'));
-    log(`inbox (open items): ${inbox.join('; ') || '(none)'}`);
+    log(`needs a person (open items): ${inbox.join('; ') || '(none)'}`);
     await sleep(hold);
-    await open('');
+    if (stopRecording) { await stopRecording(record); stopRecording = undefined; }
+
+    await open('log');
     await evaluate("[...document.querySelectorAll('tr.expandable')].forEach(r => r.click()); true");
     await sleep(1500);
     const feed = await evaluate(authors('.feed-details .meta'));
-    log(`feed: ${feed.length} rationales; ${[...new Set(feed)].join('; ')}`);
+    log(`log: ${feed.length} rationales; ${[...new Set(feed)].join('; ')}`);
     const prompts = new Set(feed.map(a => a.split('prompt ')[1]));
     if (feed.length < plan.rationales || prompts.size < plan.prompts) {
-        failures.push(`expected at least ${plan.rationales} rationales from ${plan.prompts} prompts in the feed, found ${feed.length} from ${prompts.size}`);
+        failures.push(`expected at least ${plan.rationales} rationales from ${plan.prompts} prompts in the log, found ${feed.length} from ${prompts.size}`);
     }
 
     if (!allowTemplate && [...inbox, ...feed].some(a => a.startsWith('template'))) failures.push(`some rationales are template text: the cache was incomplete (scripts/demo.sh check --scenario=${scenario})`);
-    await sleep(hold);
-    if (shots) for (const [name, path] of pages) { await open(path); await shot(`end-${name}`); }
-    await open('map');
-    await sleep(hold);
-
-    if (stopRecording) await stopRecording(record);
     show.close();
 } catch (e) {
     failures.push(e.message);
