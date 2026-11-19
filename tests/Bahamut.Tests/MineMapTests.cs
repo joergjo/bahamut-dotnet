@@ -145,7 +145,7 @@ public class MineMapTests
         var changes = 0;
         map.Changed += () => changes++;
 
-        Assert.False(map.Add(BusEvent.Create("x-1", Subjects.SensorSeismic, 0, ScenarioCompiler.Source, new SeismicEvent("section-4", 1.8))));
+        Assert.False(map.Add(BusEvent.Create("x-1", Subjects.SensorSeismic, 0, ScenarioCompiler.Source, new SeismicEvent("section-9", 1.8))));
         Assert.False(map.Add(BusEvent.Create("x-2", Subjects.RiskZone, 0, "safety-risk", new RiskZone("section-9", 0.5, TarpLevel.Yellow, []))));
         Assert.Equal(0, changes);
     }

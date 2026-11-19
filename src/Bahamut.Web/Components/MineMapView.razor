@@ -1,5 +1,7 @@
-@* The mine map as SVG (increments 11, 18b, 18c): zones, roads, routes, crews and trucks from a snapshot; route proposals with
-   the envelope's verdicts, agent callouts at their zones, and the selected evidence chain. Used by the control room and /map. *@
+@* The mine map as SVG (increments 11, 18b, 18c, 18d): zones, roads, routes, crews and trucks from a snapshot; route proposals
+   with the envelope's verdicts, agent callouts at their zones, and the selected evidence chain. Trucks drive along the roads
+   and crews walk (CSS transitions between positions), world events animate once (keyed by event id), and the act caption
+   sits at the bottom. Used by the control room and /map. *@
 @using System.Globalization
 
 <svg class="mine-map @Class" viewBox="0 0 @F(MapLayout.Width) @F(MapLayout.Height)" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mine map">
@@ -47,7 +49,7 @@
             <rect class="zone-box" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" />
             @if (zone.Locked)
             {
-                <rect class="zone-hatch" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" fill="url(#hatch)" />
+                <rect @key="@($"hatch-{zone.LockedUntilSimTimeMs}-{zone.LockReason}")" class="zone-hatch" x="@F(x)" y="@F(y)" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" rx="10" fill="url(#hatch)" />
             }
             <text class="zone-name" x="@F(x + 12)" y="@F(y + 24)">@zone.Zone</text>
             <text class="zone-level" x="@F(x + 12)" y="@F(y + 46)">@zone.LevelText</text>
@@ -60,19 +62,62 @@
             }
             else if (zone.Halted)
             {
-                <g class="zone-flag-group"><text class="zone-flag halted" x="@F(x + 12)" y="@F(y + 68)">HALT</text></g>
-            }
-            @{ var here = map.CrewsIn(zone.Zone); }
-            @for (var i = 0; i < here.Count; i++)
-            {
-                var crew = here[i];
-                var badge = MapLayout.CrewSlot(zone.Zone, i);
-                <g @key="crew.CrewId" class="crew">
-                    <circle cx="@F(badge.X)" cy="@F(badge.Y)" r="12" />
-                    <text class="crew-count" x="@F(badge.X)" y="@F(badge.Y + 5)">@crew.Headcount</text>
-                    <text class="crew-name" x="@F(badge.X - 18)" y="@F(badge.Y + 5)">@crew.CrewId</text>
+                <g class="zone-flag-group">
+                    <text class="zone-flag halted" x="@F(x + 12)" y="@F(y + 68)">HALT</text>
+                    <g class="stop-sign" transform="translate(@F(x + 68) @F(y + 63))">
+                        <g class="stop-pop">
+                            <polygon points="@Octagon(13)" />
+                            <rect x="-7" y="-1.8" width="14" height="3.6" />
+                        </g>
+                    </g>
                 </g>
             }
+        </g>
+    }
+
+    @* World events, once each: a ring for a blast, a ripple for a seismic event, a shaking fan, a gas gauge *@
+    @foreach (var effect in map.RecentEffects)
+    {
+        var p = MapLayout.EffectPoint(effect);
+        <g @key="@($"effect-{effect.Id}")" class="effect effect-@Kebab(effect.Kind)" transform="translate(@F(p.X) @F(p.Y))">
+            @switch (effect.Kind)
+            {
+                case MarkKind.Blast:
+                    <circle class="ring" r="30" />
+                    <circle class="ring late" r="30" />
+                    <circle class="flash" r="26" />
+                    break;
+                case MarkKind.Seismic:
+                    <circle class="ripple" r="24" />
+                    <circle class="ripple second" r="24" />
+                    <circle class="ripple third" r="24" />
+                    break;
+                case MarkKind.Vibration:
+                    <g class="shake"><circle r="12" /><text y="4.5">F</text></g>
+                    <path class="waves" d="M16 -9 A12 12 0 0 1 16 9 M22 -14 A18 18 0 0 1 22 14" />
+                    break;
+                default:
+                    @* A gauge up to 1.25 times the methane limit; the tick marks the limit *@
+                    var share = Math.Clamp(effect.Level ?? 0, 0, 1.25) / 1.25;
+                    <g class="gauge @(effect.Level >= 1 ? "over" : "")">
+                        <rect class="gauge-box" x="-50" y="-12" width="100" height="24" rx="12" />
+                        <rect class="gauge-fill" x="-48" y="-10" width="@F(96 * share)" height="20" rx="10" />
+                        <line class="gauge-limit" x1="@F(-48 + (96 / 1.25))" y1="-14" x2="@F(-48 + (96 / 1.25))" y2="14" />
+                        <text class="gauge-label" y="5">@effect.Label</text>
+                    </g>
+                    break;
+            }
+        </g>
+    }
+
+    @* Crews walk to where they were sent (a CSS transition between slots) *@
+    @foreach (var (crewId, badge) in CrewPoints)
+    {
+        var crew = map.Crews.Single(c => c.CrewId == crewId);
+        <g @key="@($"crew-{crewId}")" class="crew" style="transform: translate(@F(badge.X)px, @F(badge.Y)px)">
+            <circle r="12" />
+            <text class="crew-count" y="5">@crew.Headcount</text>
+            <text class="crew-name" x="-18" y="5">@crew.CrewId</text>
         </g>
     }
 
@@ -86,30 +131,26 @@
         </g>
     }
 
-    @* Trucks at the last node they passed *@
-    @foreach (var node in MapLayout.Nodes)
+    @* Trucks on the road between nodes, or in a node's slots; each tick moves them (a CSS transition in between) *@
+    @{ var truckPoints = MapLayout.TruckPoints(map); }
+    @foreach (var truck in map.Trucks)
     {
-        var here = map.TrucksAt(node);
-        for (var i = 0; i < here.Count; i++)
-        {
-            var truck = here[i];
-            var slot = MapLayout.TruckSlot(node, i, here.Count);
-            <g @key="truck.TruckId" class="truck truck-@Kebab(truck.Type) status-@Kebab(truck.Status)" transform="translate(@F(slot.X) @F(slot.Y))">
-                @if (truck.Type == TruckType.Autonomous)
-                {
-                    <polygon class="truck-body" points="0,-14 14,0 0,14 -14,0" />
-                }
-                else
-                {
-                    <circle class="truck-body" r="12" />
-                }
-                <text class="truck-mark" y="5">@(truck.Type == TruckType.Autonomous ? "A" : "M")</text>
-                @if (truck.IsStopped)
-                {
-                    <g class="truck-stop-group"><text class="truck-stop" y="-20">STOP</text></g>
-                }
-            </g>
-        }
+        var at = truckPoints[truck.TruckId];
+        <g @key="@($"truck-{truck.TruckId}")" class="truck truck-@Kebab(truck.Type) status-@Kebab(truck.Status)" style="transform: translate(@F(at.X)px, @F(at.Y)px)">
+            @if (truck.Type == TruckType.Autonomous)
+            {
+                <polygon class="truck-body" points="0,-14 14,0 0,14 -14,0" />
+            }
+            else
+            {
+                <circle class="truck-body" r="12" />
+            }
+            <text class="truck-mark" y="5">@(truck.Type == TruckType.Autonomous ? "A" : "M")</text>
+            @if (truck.IsStopped)
+            {
+                <g class="truck-stop-group"><text class="truck-stop" y="-20">STOP</text></g>
+            }
+        </g>
     }
 
     @* Agent callouts at their zone (risk above, maintenance and roster below), with dashed lines from the evidence Safety
@@ -181,7 +222,15 @@
             {
                 @Mark(mark, "focused")
             }
-            <text class="evidence-legend" x="16" y="@F(MapLayout.Height - 16)">Evidence: @string.Join("  ·  ", FocusedMarks.Select(m => $"{m.Glyph} {m.Label}"))</text>
+            <text class="evidence-legend" x="16" y="@F(MapLayout.Height - 46)">Evidence: @string.Join("  ·  ", FocusedMarks.Select(m => $"{m.Glyph} {m.Label}"))</text>
+        </g>
+    }
+
+    @* The act caption: what is happening, from the script *@
+    @if (map.Caption is { } caption)
+    {
+        <g @key="@($"caption-{caption.SimTimeMs}-{caption.Text}")" class="map-caption">
+            <text x="16" y="@F(MapLayout.Height - 16)">@caption.Text</text>
         </g>
     }
 </svg>
@@ -217,6 +266,11 @@
         Focus is null ? new HashSet<string>() : Focus.Where(map.Marks.ContainsKey).Select(id => map.Marks[id]).Where(m => m.Kind == MarkKind.Output).Select(m => m.Zone).ToHashSet(StringComparer.Ordinal);
 
     private string Freshness(long simTimeMs) => map.IsFresh(simTimeMs) ? "fresh" : "old";
+
+    private IReadOnlyDictionary<string, MapPoint> CrewPoints => MapLayout.CrewPoints(map);
+
+    private static string Octagon(double r) =>
+        string.Join(' ', Enumerable.Range(0, 8).Select(i => (Math.PI / 4 * i) + (Math.PI / 8)).Select(a => $"{F(r * Math.Cos(a))},{F(r * Math.Sin(a))}"));
 
     private static RenderFragment Mark(EvidenceMark mark, string css)
     {

@@ -25,8 +25,8 @@ var natsUrl = Environment.GetEnvironmentVariable("NATS_URL") ?? "nats://localhos
 var scenario = ScenarioLoader.Load(path);
 // The simulated clock ticks every minute (decision 0013). In panel mode it runs on for an hour after the script, so a
 // truck dispatched by hand arrives and locks are released; a scripted run stops with its script and exits.
-var items = ScenarioCompiler.Schedule(scenario, afterEnd: livePanel ? null : 0);
-Console.WriteLine($"Scenario '{scenario.Scenario}' (seed {scenario.Seed}, x{scenario.TimeScale}): {items.Count(i => !ClockTicks.IsTick(i))} steps, clock ticks every minute");
+var items = ScenarioCompiler.Schedule(scenario, afterEnd: livePanel ? null : 0, captions: true);
+Console.WriteLine($"Scenario '{scenario.Scenario}' (seed {scenario.Seed}, x{scenario.TimeScale}): {items.Count(i => !ClockTicks.IsTick(i) && !i.IsCaption)} steps, clock ticks every minute");
 if (handedOver.Length > 0)
 {
     Console.WriteLine($"Handed over to people: {string.Join(", ", handedOver)} (scripted steps become gates)");

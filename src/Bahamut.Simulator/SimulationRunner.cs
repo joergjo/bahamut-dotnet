@@ -13,6 +13,8 @@ namespace Bahamut.Simulator;
 /// <para>Clock ticks (<see cref="ClockTicks"/>) in the list are published like scripted events, but the
 /// script ends with its last scripted step: <see cref="SimState.Finished"/> is reported then, and again with
 /// <see cref="ClockStopped"/> as its note when the ticks after it have run out (decision 0013).</para>
+/// <para>Act captions (<c>sim.caption</c>, increment 18d) are published like scripted events but never handed to the
+/// in-process world.</para>
 /// </summary>
 /// <param name="waitForPresenter">Completes when the presenter continues (Enter); null plays without pauses.</param>
 /// <param name="onPublished">Called after each scenario event is published (the in-process world).</param>
@@ -105,6 +107,12 @@ public sealed class SimulationRunner(
             }
 
             await bus.PublishAsync(evt, cancellationToken);
+            if (item.IsCaption)
+            {
+                log.WriteLine($"  {evt.SimTime}  :: {evt.Read<SimCaption>().Text}");
+                continue; // for people only: the in-process world never sees it
+            }
+
             if (!ClockTicks.IsTick(item))
             {
                 log.WriteLine($"  {evt.SimTime}  -> {evt.Subject,-34} {evt.Payload.GetRawText()}");

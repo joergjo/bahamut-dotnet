@@ -44,7 +44,7 @@ public sealed class DemoKernel
 
         foreach (var item in items)
         {
-            if (item.IsPause)
+            if (item.IsPause || item.IsCaption)
             {
                 continue;
             }

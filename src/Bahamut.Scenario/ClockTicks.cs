@@ -30,7 +30,7 @@ public static class ClockTicks
 
         var start = items[0].SimTimeMs;
         var end = items[^1].SimTimeMs + (afterEnd ?? AfterEnd);
-        var scripted = items.Select(i => i.SimTimeMs).ToHashSet();
+        var scripted = items.Where(i => !i.IsCaption).Select(i => i.SimTimeMs).ToHashSet(); // a caption moves nobody's clock
         var first = (long)Math.Floor((double)start / Interval) * Interval + Interval;
 
         var merged = new List<ScheduledItem>(items.Count + (int)((end - start) / Interval));

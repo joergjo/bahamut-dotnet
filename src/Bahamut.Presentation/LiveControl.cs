@@ -81,6 +81,11 @@ public sealed class LiveControl
                 // The commands are stamped with this run's time from now on, not the previous run's end: the simulated
                 // world advances its clock with every event it sees (increment 14).
                 latest = null;
+
+                // The simulator reports no status when it starts, only at pauses and gates: its first event says it runs
+                // (the header said "ready" and offered Start until the first pause; found in increment 18d).
+                state = SimState.Running;
+                note = null;
             }
 
             if (!seen.Add(evt.Id))

@@ -256,7 +256,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         {
             _ when evt.Subject.StartsWith(Subjects.Prefix + ".sensor.", StringComparison.Ordinal) => FeedCategory.Sensor,
             { Subject: Subjects.FleetState } => FeedCategory.Telemetry,
-            { Subject: Subjects.Control or Subjects.SimStatus or Subjects.SimControl } => FeedCategory.Control,
+            { Subject: Subjects.Control or Subjects.SimStatus or Subjects.SimCaption or Subjects.SimControl } => FeedCategory.Control,
             _ when Subjects.IsKillSwitch(evt.Subject, out _) => FeedCategory.Control,
             { Subject: Subjects.HumanDecision } => FeedCategory.Decision,
             { Subject: Subjects.FleetCommandProposed } when evt.Read<FleetCommand>().ProposedBy == FleetCommand.Controller => FeedCategory.Decision,

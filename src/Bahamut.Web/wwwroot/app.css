@@ -441,3 +441,46 @@ h1:focus { outline: none; }
 .mine-map .evidence-mark.focused circle { stroke: var(--accent); stroke-width: 3; }
 .mine-map .evidence-legend { font-size: 14px; fill: var(--accent); }
 .mine-map .zone.focused .zone-box { stroke: var(--accent); stroke-width: 5; }
+
+/* Living map (increment 18d): trucks drive and crews walk between positions (each tick moves them), zone levels fade,
+   locks hatch in, halts get a stop sign, world events animate once (keyed by event id), the act caption at the bottom. */
+.mine-map .truck { transition: transform 1.9s linear; }
+.mine-map .crew { transition: transform 3s ease-in-out; }
+.mine-map .zone-box { transition: fill 1.5s ease, stroke 1.5s ease, fill-opacity 1.5s ease; }
+.mine-map .zone-hatch { animation: hatch-in 1.6s ease-out both; }
+@keyframes hatch-in { from { opacity: 0; } to { opacity: 1; } }
+.mine-map .stop-pop { animation: stop-pop 0.7s cubic-bezier(0.3, 1.6, 0.6, 1) both; transform-box: fill-box; transform-origin: center; }
+.mine-map .stop-sign polygon { fill: var(--alert); stroke: #ffffff; stroke-width: 1.5; }
+.mine-map .stop-sign rect { fill: #ffffff; }
+@keyframes stop-pop { from { transform: scale(0); } to { transform: scale(1); } }
+
+.mine-map .effect { pointer-events: none; }
+.mine-map .effect circle { transform-box: fill-box; transform-origin: center; vector-effect: non-scaling-stroke; }
+.mine-map .effect-blast .ring { fill: none; stroke: var(--warning); stroke-width: 4; animation: ring-out 2.4s ease-out both; }
+.mine-map .effect-blast .ring.late { animation-delay: 0.45s; }
+.mine-map .effect-blast .flash { fill: #ffd27a; animation: flash 1.3s ease-out both; }
+.mine-map .effect-seismic .ripple { fill: none; stroke: var(--warning); stroke-width: 3; animation: ripple-out 2.6s ease-out both; }
+.mine-map .effect-seismic .ripple.second { animation-delay: 0.6s; }
+.mine-map .effect-seismic .ripple.third { animation-delay: 1.2s; }
+@keyframes ring-out { from { transform: scale(0.4); opacity: 1; } to { transform: scale(4.4); opacity: 0; } }
+@keyframes ripple-out { from { transform: scale(0.5); opacity: 0.9; } to { transform: scale(3.8); opacity: 0; } }
+@keyframes flash { from { transform: scale(0.5); opacity: 0.9; } to { transform: scale(1.7); opacity: 0; } }
+.mine-map .effect-vibration { animation: effect-life 4s ease-out both; }
+.mine-map .effect-vibration .shake { animation: shake 0.12s linear 18 alternate; }
+.mine-map .effect-vibration circle { fill: #0b1016; stroke: var(--warning); stroke-width: 2.5; }
+.mine-map .effect-vibration text { font-size: 12px; font-weight: 700; text-anchor: middle; }
+.mine-map .effect-vibration .waves { fill: none; stroke: var(--warning); stroke-width: 2.5; stroke-linecap: round; }
+@keyframes shake { from { transform: translate(-2.5px, 0); } to { transform: translate(2.5px, 0); } }
+.mine-map .effect-gas { animation: effect-life 6s ease-out both; }
+.mine-map .gauge-box { fill: #0b1016; stroke: var(--notice); stroke-width: 2; }
+.mine-map .gauge-fill { fill: var(--notice); fill-opacity: 0.55; animation: gauge-fill 1.4s ease-out both; transform-box: fill-box; transform-origin: left center; }
+.mine-map .gauge.over .gauge-box { stroke: var(--alert); }
+.mine-map .gauge.over .gauge-fill { fill: var(--alert); }
+.mine-map .gauge-limit { stroke: #ffffff; stroke-width: 2; }
+.mine-map .gauge-label { font-size: 12px; font-weight: 700; text-anchor: middle; }
+@keyframes gauge-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes effect-life { 0% { opacity: 0; } 8% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+
+.mine-map .map-caption text { font-size: 18px; font-weight: 600; fill: var(--text); paint-order: stroke; stroke: #0b1016; stroke-width: 5px; stroke-linejoin: round; }
+.mine-map .map-caption { animation: caption-in 0.8s ease-out both; }
+@keyframes caption-in { from { opacity: 0; } to { opacity: 1; } }

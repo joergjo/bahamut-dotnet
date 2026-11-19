@@ -34,8 +34,15 @@ trucks:
     start: crusher
     loadingPoint: section-1
 
+# Captions (a pause's note, or a caption step) are one line at the bottom of the map for the audience. Only the live
+# simulator publishes them; the kernel and the golden log never see them (decision 0006, increment 18d).
 steps:
+  - at: "T-05:00"
+    caption: "Reserve scenario: methane builds up in section-2 behind a failing fan"
+
   # The auxiliary fan of section-2 starts to fail; methane is still low.
+  - at: "T+04:00"
+    caption: "Fan-2a in section-2 starts to fail; methane is still low"
   - at: "T+04:00"
     event: sensor.vent.vibration
     fan: fan-2a
@@ -58,9 +65,11 @@ steps:
     percent: 0.6
   - at: "T+06:00"
     pause: true
-    note: "Safety Risk recommends withdrawing crew-c before methane reaches the limit"
+    note: "Safety Risk recommends withdrawing crew-c before the methane limit"
 
   # The safety officer approves; crew-c withdraws to the muster zone. Live, the inbox decides.
+  - at: "T+08:00"
+    caption: "The safety officer decides on withdrawing crew-c"
   - at: "T+08:00"
     decision: approved
     recommendation: rec-section-2-orange-sim-0007
@@ -80,6 +89,8 @@ steps:
     note: "Methane over the limit: the safety layer locks section-2 on its own"
 
   # Ventilation restored: methane drops below the release level and the lock is lifted.
+  - at: "T+14:00"
+    caption: "Ventilation restored: methane drops and the lock is lifted"
   - at: "T+14:00"
     event: sensor.gas
     sensor: gas-2

@@ -4,7 +4,8 @@ namespace Bahamut.Scenario;
 
 /// <summary>
 /// Scenarios available as code, so package-free components (the demo kernel, tests) can run them
-/// without a YAML parser. Each one mirrors a file in scenarios/; a test keeps them identical.
+/// without a YAML parser. Each one mirrors a file in scenarios/; a test keeps their events identical. Pause notes are
+/// short here, and the act captions (increment 18d) are only in the files: the kernel never plays them.
 /// </summary>
 public static class BuiltInScenarios
 {

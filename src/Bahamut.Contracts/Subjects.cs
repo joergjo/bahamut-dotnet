@@ -48,6 +48,12 @@ public static class Subjects
     /// </summary>
     public const string SimTick = "bahamut.sim.tick";
 
+    /// <summary>
+    /// The act caption at the bottom of the map (increment 18d). Only the live simulator publishes it, and no component
+    /// sees it (<c>ComponentHost</c> skips it, the kernel never plays it), so it cannot change a decision or the golden logs.
+    /// </summary>
+    public const string SimCaption = "bahamut.sim.caption";
+
     /// <summary>Presenter commands for the simulator in panel mode: start, continue, speed, reset (decision 0009).</summary>
     public const string SimControl = "bahamut.sim.control";
 
