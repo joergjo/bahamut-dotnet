@@ -182,32 +182,32 @@ public class ProvenanceTests
     public void Main_scenario_callouts_appear_at_their_zones_and_fade()
     {
         Assert.Equal(
-            ["safety-risk-0001 Risk section-4 fresh: Safety Risk · yellow 0.35 / fused: blast section-3, / crew-a (6)"],
+            ["safety-risk-0001 Risk section-4 fresh: Safety Risk · yellow / from: blast section-3, / crew-a (6)"],
             Describe(MapAt(Seismic, "T+00:00")));
 
         // Five simulated minutes later it is old: hidden until the zone is hovered or the chain selected.
         Assert.Equal(
-            ["safety-risk-0001 Risk section-4 old: Safety Risk · yellow 0.35 / fused: blast section-3, / crew-a (6)"],
+            ["safety-risk-0001 Risk section-4 old: Safety Risk · yellow / from: blast section-3, / crew-a (6)"],
             Describe(MapAt(Seismic, "T+05:00")));
 
         // Act 3: Safety Risk fuses four pieces of evidence; Fleet Dispatch proposes twice, the envelope rejects the ramp (E3).
         Assert.Equal(
             [
                 "maintenance-0001 Maintenance section-4 fresh: Maintenance · fan-4b / later: at the next shift change / T+08:00:00 to T+10:00:00",
-                "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange 0.90 / fused: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
-                "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: E3 rejected",
-                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: approved",
+                "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange / from: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
+                "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
+                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+12:00")));
 
         // Act 4: the window is brought forward (it replaces the earlier callout) and crew-a's roster is flagged.
         Assert.Equal(
             [
-                "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange 0.90 / fused: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
+                "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange / from: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
                 "maintenance-0002 Maintenance section-4 fresh: Maintenance · fan-4b / repair now, needs a fitter / T+00:15:00 to T+02:15:00",
-                "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-a / section-4 → section-1 / FLAGGED: a-fitter (fitter) would / work 10.6 h by T+08:00:00, more …",
-                "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: E3 rejected",
-                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: approved",
+                "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-a / section-4 → section-1 / flag: fitter would work 10.6 h",
+                "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
+                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+15:00")));
 
@@ -228,24 +228,24 @@ public class ProvenanceTests
         Assert.Equal(
             [
                 "maintenance-0001 Maintenance section-2 fresh: Maintenance · fan-2a / later: at the next shift change / T+08:00:00 to T+10:00:00",
-                "safety-risk-0002 Risk section-2 fresh: Safety Risk · orange 0.70 / fused: fan-2a vibration, / methane 0.6%, crew-c (3)",
-                "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: approved",
+                "safety-risk-0002 Risk section-2 fresh: Safety Risk · orange / from: fan-2a vibration, / methane 0.6%, crew-c (3)",
+                "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: ✓ approved",
             ],
             Describe(MapAt(Methane, "T+06:00")));
         Assert.Equal(
             [
                 "maintenance-0002 Maintenance section-2 fresh: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
                 "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-c / section-2 → section-1 / until T+08:00:00, no violations",
-                "safety-risk-0005 Risk section-2 fresh: Safety Risk · orange 0.80 / fused: fan-2a vibration, / methane 1.3%",
-                "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: approved",
+                "safety-risk-0005 Risk section-2 fresh: Safety Risk · orange / from: fan-2a vibration, / methane 1.3%",
+                "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: ✓ approved",
             ],
             Describe(MapAt(Methane, "T+10:00")));
         Assert.Equal(
             [
                 "maintenance-0002 Maintenance section-2 old: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
                 "shift-planning-0001 Roster section-1 old: Shift Planning · crew-c / section-2 → section-1 / until T+08:00:00, no violations",
-                "safety-risk-0006 Risk section-2 fresh: Safety Risk · green 0.20 / fused: fan-2a vibration",
-                "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 old: approved",
+                "safety-risk-0006 Risk section-2 fresh: Safety Risk · green / from: fan-2a vibration",
+                "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 old: ✓ approved",
             ],
             Describe(MapAt(Methane, "T+15:00")));
     }
@@ -261,11 +261,11 @@ public class ProvenanceTests
         }
 
         var pending = Assert.Single(map.Snapshot.Proposals);
-        Assert.Equal((RouteVerdict.Pending, (string?)null, "waiting for the envelope", Provenance.Agent), (pending.Verdict, pending.VerdictEventId, pending.VerdictText, pending.Provenance));
+        Assert.Equal((RouteVerdict.Pending, (string?)null, "waiting for the safety layer", Provenance.Agent), (pending.Verdict, pending.VerdictEventId, pending.VerdictText, pending.Provenance));
 
         map.Add(events.Single(e => e.Id == "safety-envelope-0001"));
         var rejected = Assert.Single(map.Snapshot.Proposals);
-        Assert.Equal((RouteVerdict.Rejected, "safety-envelope-0001", "E3 rejected"), (rejected.Verdict, rejected.VerdictEventId, rejected.VerdictText));
+        Assert.Equal((RouteVerdict.Rejected, "safety-envelope-0001", "✗ next to orange zone"), (rejected.Verdict, rejected.VerdictEventId, rejected.VerdictText));
         Assert.Equal(["E3"], rejected.Rules);
     }
 

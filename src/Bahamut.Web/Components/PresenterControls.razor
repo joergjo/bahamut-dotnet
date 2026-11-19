@@ -1,6 +1,7 @@
 @* The presenter's controls in the control room header (increment 18b): Start, Continue (Skip at a gate), Reset with a
-   confirmation, speed. Keyboard: Space continues at a pause (it never skips a gate), R asks to reset and R again resets,
-   Escape cancels. The parent sends the commands (OnSend). *@
+   confirmation, speed, and Show summary once the script's end card has arrived (increment 18f). Keyboard: Space continues
+   at a pause (it never skips a gate), R asks to reset and R again resets, Escape cancels, F shows or hides the summary.
+   The parent sends the commands (OnSend) and shows the summary (OnToggleSummary). *@
 @implements IAsyncDisposable
 @inject LiveControl Control
 @inject IJSRuntime JS
@@ -17,6 +18,10 @@
     {
         <button class="primary" disabled="@(!Panel.CanStart || Busy)" @onclick="() => OnSend.InvokeAsync(Control.Command(SimControl.Start))">Start</button>
         <button class="primary" disabled="@(!Panel.CanContinue || Busy)" title="@(Panel.State == SimState.Waiting ? "Skip the gate: nothing is decided for the person" : "Space")" @onclick="() => OnSend.InvokeAsync(Control.Command(SimControl.Continue))">@(Panel.State == SimState.Waiting ? "Skip" : "Continue")</button>
+        @if (SummaryReady)
+        {
+            <button class="primary summary @(SummaryShown ? "" : "expected")" title="F" @onclick="() => OnToggleSummary.InvokeAsync()">@(SummaryShown ? "Hide summary" : "Show summary")</button>
+        }
         <button class="danger" disabled="@(!Panel.CanReset || Busy)" title="R" @onclick="AskReset">Reset</button>
         <span class="speed">
             @foreach (var speed in Speeds)
@@ -40,6 +45,18 @@
     [Parameter]
     public bool Busy { get; set; }
 
+    /// <summary>The script's end card has arrived: offer "Show summary" (increment 18f).</summary>
+    [Parameter]
+    public bool SummaryReady { get; set; }
+
+    /// <summary>The summary is on screen.</summary>
+    [Parameter]
+    public bool SummaryShown { get; set; }
+
+    /// <summary>Raised when the presenter shows or hides the summary (button or F).</summary>
+    [Parameter]
+    public EventCallback OnToggleSummary { get; set; }
+
     /// <summary>Raised with the command to publish.</summary>
     [Parameter]
     public EventCallback<BusEvent> OnSend { get; set; }
@@ -62,7 +79,7 @@
         }
     }
 
-    /// <summary>A shortcut key from the page: "Space", "r" or "Escape".</summary>
+    /// <summary>A shortcut key from the page: "Space", "r", "Escape" or "f".</summary>
     [JSInvokable]
     public async Task OnShortcut(string key)
     {
@@ -79,6 +96,9 @@
                 break;
             case "Escape":
                 CancelReset();
+                break;
+            case "f" when SummaryReady && !confirmingReset:
+                await OnToggleSummary.InvokeAsync();
                 break;
         }
 

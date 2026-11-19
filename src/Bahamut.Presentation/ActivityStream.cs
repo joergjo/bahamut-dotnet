@@ -42,6 +42,37 @@ public static class ActivityStream
         return [.. entries.Where(Shows).OrderByDescending(e => e.Sequence).Take(limit)];
     }
 
+    private static readonly string Proposal = EventText.ShortSubject(Subjects.FleetCommandProposed);
+    private static readonly string Verdict = EventText.ShortSubject(Subjects.EnvelopeVerdict);
+
+    /// <summary>
+    /// The column's lines (increment 18f): one plain line per entry, newest first, at most <paramref name="limit"/>. A route
+    /// proposal and the envelope's verdict on it are one line, placed where the proposal is: the proposal alone while the
+    /// verdict has not arrived (or is held back by the reveal), then the whole line ("Route via the ramp: rejected, runs
+    /// next to orange section-4").
+    /// </summary>
+    public static IReadOnlyList<ActivityLine> Lines(IReadOnlyList<FeedEntry> entries, int limit = DefaultLimit)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        var shown = entries.Where(Shows).ToList();
+        var proposals = shown.Where(e => e.Subject == Proposal && e.CommandId is not null).Select(e => e.CommandId!).ToHashSet(StringComparer.Ordinal);
+        var verdicts = shown
+            .Where(e => e.Subject == Verdict && e.CommandId is not null && proposals.Contains(e.CommandId))
+            .GroupBy(e => e.CommandId!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        return
+        [
+            .. shown
+                .Where(e => !(e.Subject == Verdict && e.CommandId is not null && verdicts.ContainsKey(e.CommandId)))
+                .OrderByDescending(e => e.Sequence)
+                .Take(limit)
+                .Select(e => e.Subject == Proposal && e.CommandId is not null && verdicts.TryGetValue(e.CommandId, out var verdict)
+                    ? new ActivityLine(e, verdict.Plain, verdict)
+                    : new ActivityLine(e, e.Plain, null)),
+        ];
+    }
+
     /// <summary>
     /// What <paramref name="entry"/> builds on (increment 18c): the outputs of agents, the safety layer and people it
     /// names as evidence, in its evidence order, and how many world events (sensor readings, blasts, positions) it
@@ -55,4 +86,20 @@ public static class ActivityStream
         var named = entry.Evidence.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
         return ([.. named.Where(e => e.Provenance != Provenance.World)], named.Count(e => e.Provenance == Provenance.World));
     }
+}
+
+/// <summary>
+/// One line of the activity column (increment 18f): an entry with its plain text; a route proposal also carries the
+/// envelope's verdict on it, whose text the line then shows.
+/// </summary>
+public sealed record ActivityLine(FeedEntry Entry, string Text, FeedEntry? Verdict)
+{
+    /// <summary>The line's tone: the verdict's once it is there (a rejection is a warning), else the entry's.</summary>
+    public FeedTone Tone => Verdict?.Tone ?? Entry.Tone;
+
+    /// <summary>The ids this line stands for (the proposal and its verdict), for highlighting a chain.</summary>
+    public IReadOnlyList<string> Ids => Verdict is null ? [Entry.Id] : [Entry.Id, Verdict.Id];
+
+    /// <summary>The safety rule behind the line, for the tooltip: the verdict's broken rules, or a safety-layer entry's rule.</summary>
+    public string? Rule => Verdict?.Rule ?? Entry.Rule;
 }

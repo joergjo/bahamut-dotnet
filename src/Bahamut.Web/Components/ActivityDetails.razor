@@ -1,0 +1,35 @@
+@* The details of the selected activity line (increments 18c, 18f): the agent's rationale as model text and what the entry
+   builds on. Only the selected line shows them, so every other entry stays one line. *@
+
+@if (Entry.Rationale is { } rationale)
+{
+    <RationaleText Rationale="rationale" />
+}
+@if (outputs.Count > 0 || world > 0)
+{
+    <p class="builds-on">
+        builds on
+        @foreach (var output in outputs)
+        {
+            <span class="builds-on-item prov-@Css.Kebab(output.Provenance)">@output.By @SimClock.Format(output.SimTimeMs)</span>
+        }
+        @if (world > 0)
+        {
+            <span class="builds-on-item prov-world">@(world == 1 ? "1 world event" : $"{world} world events")</span>
+        }
+    </p>
+}
+
+@code {
+    private IReadOnlyList<FeedEntry> outputs = [];
+    private int world;
+
+    [Parameter, EditorRequired]
+    public FeedEntry Entry { get; set; } = null!;
+
+    /// <summary>The feed's entries, to look up what the entry names as evidence.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<FeedEntry> Entries { get; set; } = [];
+
+    protected override void OnParametersSet() => (outputs, world) = ActivityStream.BuildsOn(Entries, Entry);
+}

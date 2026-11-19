@@ -414,7 +414,7 @@ h1:focus { outline: none; }
 .mine-map .verdict-badge .badge-by { font-size: 13px; font-weight: 600; fill: var(--agent); }
 .mine-map .verdict-badge.prov-person .badge-by { fill: var(--person); }
 .mine-map .verdict-badge .badge-shield { fill: none; stroke: var(--safety); stroke-width: 1.6; }
-.mine-map .verdict-badge .badge-verdict { font-size: 15px; font-weight: 700; fill: var(--safety); }
+.mine-map .verdict-badge .badge-verdict { font-size: 13px; font-weight: 700; fill: var(--safety); }
 .mine-map .verdict-badge.verdict-rejected rect { stroke: var(--alert); }
 .mine-map .verdict-badge.verdict-rejected .badge-verdict { fill: var(--alert); }
 .mine-map .verdict-badge.verdict-approved .badge-verdict { fill: var(--ok); }
@@ -494,7 +494,7 @@ h1:focus { outline: none; }
 /* The button the script would press at a gate; the person still decides. */
 .inbox-item button.expected { box-shadow: 0 0 0 3px var(--alert); animation: badge-pulse 1.4s ease-in-out infinite; }
 .inbox-item .flags.conflicts { color: var(--warning); }
-.inbox-item.compact input[type="text"] { flex: 1 1 12rem; min-width: 0; }
+.inbox-item.compact input[type="text"] { flex: 1 1 100%; min-width: 0; }
 
 /* Proposals that can wait: one quiet line under "Needs a person". */
 .later-items { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.25rem; color: var(--muted); font-size: 0.9rem; }
@@ -511,3 +511,27 @@ h1:focus { outline: none; }
 }
 .end-card h2 { margin: 0 0 1.2rem; font-size: 1.1rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .end-card ol { margin: 0; padding-left: 1.6rem; display: grid; gap: 0.9rem; font-size: 1.6rem; line-height: 1.3; }
+
+/* Plain language (increment 18f) ----------------------------------------------------------------- */
+
+/* One line per activity entry: who, what, when. Details only for the selected line. */
+.activity-line { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.activity-line .prov { flex: 0 0 auto; font-size: 0.85rem; }
+.activity-line .activity-text { flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity-line .time { flex: 0 0 auto; font-size: 0.75rem; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.activity-item.selected .activity-text { white-space: normal; }
+.activity-item .rationale { margin: 0.35rem 0 0.15rem; }
+
+/* The short "Needs a person" card. */
+.now-tag { margin-left: auto; padding: 0 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; background: var(--alert); color: #ffffff; animation: badge-pulse 1.4s ease-in-out infinite; }
+.inbox-item.compact header { display: flex; align-items: center; gap: 0.5rem; }
+.inbox-item.compact .why-line { color: var(--text); }
+.inbox-item.compact .flag { color: var(--warning); font-weight: 600; }
+.why-details { margin: 0.3rem 0; font-size: 0.9rem; }
+.why-details summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.inbox-item.compact .decide { flex-wrap: wrap; }
+.inbox-item.compact .comment-line { background: transparent; border: none; border-bottom: 1px dashed var(--line); color: var(--text); font: inherit; font-size: 0.9rem; font-style: italic; padding: 0.2rem 0; }
+.inbox-item.compact .comment-line:focus { outline: none; border-bottom-color: var(--accent); }
+
+/* Show summary pulses once the end card is there; the presenter decides when. */
+.presenter-controls button.summary.expected { box-shadow: 0 0 0 3px var(--accent); animation: badge-pulse 1.4s ease-in-out infinite; }

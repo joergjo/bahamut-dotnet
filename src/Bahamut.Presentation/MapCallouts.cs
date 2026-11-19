@@ -126,12 +126,23 @@ public sealed record RouteProposal(
     string? VerdictEventId,
     IReadOnlyList<string> Rules)
 {
-    /// <summary>The badge on the route: "E3 rejected", "approved" or "waiting for the envelope".</summary>
+    /// <summary>
+    /// The badge on the route in plain words (increment 18f): "✗ next to orange zone" for the first rule broken, "✓ approved",
+    /// or "waiting for the safety layer". The rule ids are in <see cref="RuleTooltip"/>.
+    /// </summary>
     public string VerdictText => Verdict switch
     {
-        RouteVerdict.Rejected => $"{string.Join(' ', Rules)} rejected",
-        RouteVerdict.Approved => "approved",
-        _ => "waiting for the envelope",
+        RouteVerdict.Rejected => Rules.Count > 0 ? RuleText.Badge(Rules[0]) : "✗ rejected",
+        RouteVerdict.Approved => "✓ approved",
+        _ => "waiting for the safety layer",
+    };
+
+    /// <summary>The safety rules behind the verdict, for a tooltip: "Safety envelope rule E3"; null while waiting.</summary>
+    public string? RuleTooltip => Verdict switch
+    {
+        RouteVerdict.Rejected => $"Safety envelope rule{(Rules.Count > 1 ? "s" : "")} {string.Join(", ", Rules)}",
+        RouteVerdict.Approved => $"Safety envelope rules {RuleText.AllChecks}",
+        _ => null,
     };
 }
 
@@ -163,9 +174,9 @@ internal static class Callouts
         {
             case Subjects.RiskZone:
                 var risk = evt.Read<RiskZone>();
-                var title = string.Create(CultureInfo.InvariantCulture, $"{Origins.AgentDisplayName(evt.Source)} · {risk.Level.ToString().ToLowerInvariant()} {risk.Score:0.00}");
-                var fused = risk.Evidence.Select(id => marks.TryGetValue(id, out var m) ? m.Label : id);
-                return new MapCallout(evt.Id, CalloutKind.Risk, evt.Source, risk.Zone, [title, .. MapCallout.Wrap("fused: ", fused)], [.. risk.Evidence], evt.SimTimeMs, risk.Level >= TarpLevel.Orange);
+                var title = $"{Origins.AgentDisplayName(evt.Source)} · {risk.Level.ToString().ToLowerInvariant()}";
+                var fused = risk.Evidence.Where(marks.ContainsKey).Select(id => marks[id].Label);
+                return new MapCallout(evt.Id, CalloutKind.Risk, evt.Source, risk.Zone, [title, .. MapCallout.Wrap("from: ", fused)], [.. risk.Evidence], evt.SimTimeMs, risk.Level >= TarpLevel.Orange);
 
             case Subjects.MaintenanceWindowProposed:
                 var window = evt.Read<MaintenanceWindow>();
@@ -183,9 +194,9 @@ internal static class Callouts
                 [
                     $"{Origins.AgentDisplayName(evt.Source)} · {roster.CrewId}",
                     $"{roster.FromZone} → {roster.ToZone}",
-                    .. roster.Violations.Count == 0
-                        ? [$"until {SimClock.Format(roster.UntilSimTimeMs)}, no violations"]
-                        : Shorten(MapCallout.Wrap("FLAGGED: ", roster.Violations), MapCallout.MaxDetailLines - 1),
+                    roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired
+                        ? string.Create(CultureInfo.InvariantCulture, $"flag: {tired.Qualification} would work {tired.ProjectedHours:0.0} h")
+                        : roster.Violations.Count == 0 ? $"until {SimClock.Format(roster.UntilSimTimeMs)}, no violations" : $"{roster.Violations.Count} flagged",
                 ];
                 return new MapCallout(evt.Id, CalloutKind.Roster, evt.Source, roster.ToZone, lines, [.. roster.Evidence], evt.SimTimeMs, roster.Violations.Count > 0)
                 {
@@ -212,9 +223,6 @@ internal static class Callouts
         string[] lines = [$"{Origins.AgentDisplayName(agent)} · {window.Equipment}", $"{what} {outcome}", $"by the {by}"];
         return new MapCallout(decisionEvent.Id, CalloutKind.Maintenance, agent, window.Zone, lines, [window.Id], decisionEvent.SimTimeMs, Alert: false);
     }
-
-    private static IEnumerable<string> Shorten(IReadOnlyList<string> lines, int count) =>
-        lines.Count <= count ? lines : [.. lines.Take(count - 1), lines[count - 1].TrimEnd(' ', '…') + " …"];
 
     public static bool IsZone(string zone) => MineLayout.Zones.Contains(zone);
 }

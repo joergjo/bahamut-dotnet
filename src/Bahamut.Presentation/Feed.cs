@@ -70,8 +70,16 @@ public sealed record FeedEntry(
     Rationale? Rationale,
     Provenance Provenance,
     string By,
-    string? Rule)
+    string? Rule,
+    string Short = "",
+    string? CommandId = null)
 {
+    /// <summary>
+    /// The plain line the control room shows (increment 18f, <see cref="PlainText.Short"/>): no ids, rule ids or scores.
+    /// <see cref="Text"/> stays the technical text for the log.
+    /// </summary>
+    public string Plain => Short.Length > 0 ? Short : Text;
+
     public string SimTime => SimClock.Format(SimTimeMs);
 
     /// <summary>Sensor readings, fleet telemetry and the simulator's routine status (not its waiting at a gate).</summary>
@@ -148,6 +156,8 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
     private readonly HashSet<string> seen = new(StringComparer.Ordinal);
     private ImmutableList<FeedEntry> entries = [];
     private ImmutableList<AgentActivity> agents = InitialAgents();
+    private readonly Dictionary<string, string> subjects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FleetCommand> commands = new(StringComparer.Ordinal);
     private int run;
     private long sequence;
     private string? activeAgent;
@@ -194,7 +204,14 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             }
             else
             {
-                entry = ToEntry(++sequence, evt);
+                subjects[evt.Id] = evt.Subject;
+                if (evt.Subject == Subjects.FleetCommandProposed)
+                {
+                    var command = evt.Read<FleetCommand>();
+                    commands[command.Id] = command;
+                }
+
+                entry = ToEntry(++sequence, evt, id => subjects.GetValueOrDefault(id), id => commands.GetValueOrDefault(id));
                 entries = entries.Add(entry);
                 if (entries.Count > Capacity)
                 {
@@ -226,7 +243,12 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
     }
 
     /// <summary>Classifies an event the way the feed shows it.</summary>
-    public static FeedEntry ToEntry(long sequence, BusEvent evt)
+    /// <param name="subjectOf">Resolves an evidence id to its event's subject, for the plain text's causes (optional).</param>
+    /// <param name="proposalOf">
+    /// Resolves a command id to its proposal, so a verdict's plain text is the whole line: the route and what the envelope
+    /// said (optional).
+    /// </param>
+    public static FeedEntry ToEntry(long sequence, BusEvent evt, Func<string, string?>? subjectOf = null, Func<string, FleetCommand?>? proposalOf = null)
     {
         ArgumentNullException.ThrowIfNull(evt);
         var category = CategoryOf(evt);
@@ -246,7 +268,23 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             EventText.RationaleOf(evt),
             provenance,
             Origins.LabelOf(evt, provenance),
-            provenance == Provenance.SafetyLayer ? Origins.SafetyRuleOf(evt) : null);
+            provenance == Provenance.SafetyLayer ? Origins.SafetyRuleOf(evt) : null,
+            evt.Subject == Subjects.EnvelopeVerdict && evt.Read<EnvelopeVerdict>() is var verdict && proposalOf?.Invoke(verdict.CommandId) is { } proposal
+                ? PlainText.WithVerdict(proposal, verdict)
+                : PlainText.Short(evt, subjectOf),
+            CommandOf(evt));
+    }
+
+    /// <summary>The fleet command an event is about: a proposal's or approval's id, a verdict's command; null otherwise.</summary>
+    public static string? CommandOf(BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return evt.Subject switch
+        {
+            Subjects.FleetCommandProposed or Subjects.FleetCommandApproved => evt.Read<FleetCommand>().Id,
+            Subjects.EnvelopeVerdict => evt.Read<EnvelopeVerdict>().CommandId,
+            _ => null,
+        };
     }
 
     public static FeedCategory CategoryOf(BusEvent evt)
@@ -297,6 +335,8 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         run++;
         seen.Clear();
         entries = [];
+        subjects.Clear();
+        commands.Clear();
         agents = InitialAgents();
         sequence = 0;
         activeAgent = null;
