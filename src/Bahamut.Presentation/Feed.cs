@@ -92,7 +92,17 @@ public sealed record FeedEntry(
 }
 
 /// <summary>What an agent did last. <paramref name="Killed"/> follows its kill switch.</summary>
-public sealed record AgentActivity(string Name, bool Killed, int Outputs, string? LastEventId, long? LastSimTimeMs);
+/// <param name="Outputs">Outputs revealed so far in this run; the control room's chip lights up when it grows (increment 18g).</param>
+/// <param name="Last">The last output in plain words (<see cref="PlainText.Short"/>), or null before the first.</param>
+/// <param name="RejectedInARow">The agent's route proposals the envelope rejected since its last approved one (stops do not count).</param>
+public sealed record AgentActivity(string Name, bool Killed, int Outputs, string? LastEventId, long? LastSimTimeMs, string? Last = null, int RejectedInARow = 0)
+{
+    /// <summary>Rejections in a row from which the chip warns that the agent is going wrong (increment 18g).</summary>
+    public const int WarnAfterRejections = 3;
+
+    /// <summary>"3 proposals rejected in a row", or null while the agent's proposals are not being rejected repeatedly.</summary>
+    public string? Warning => RejectedInARow >= WarnAfterRejections ? $"{RejectedInARow} proposals rejected in a row" : null;
+}
 
 /// <summary>A consistent view of the feed at one moment.</summary>
 /// <param name="Run">Counts scenario runs seen since start; a new run clears the feed.</param>
@@ -218,7 +228,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
                     entries = entries.RemoveRange(0, entries.Count - Capacity);
                 }
 
-                Track(evt);
+                Track(evt, entry);
             }
         }
 
@@ -324,6 +334,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,
             Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch ? FeedTone.Warning : FeedTone.Normal,
             Subjects.HumanDecision => FeedTone.Notice,
+            Subjects.SurveyReport => FeedTone.Notice,
             Subjects.SimStatus => evt.Read<SimStatus>().State == SimState.Waiting ? FeedTone.Notice : FeedTone.Normal,
             var subject when Subjects.IsKillSwitch(subject, out _) => evt.Read<ControlCommand>().SwitchesOff ? FeedTone.Alert : FeedTone.Notice,
             _ => FeedTone.Normal,
@@ -343,8 +354,19 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         latest = null;
     }
 
-    private void Track(BusEvent evt)
+    private void Track(BusEvent evt, FeedEntry entry)
     {
+        // A verdict on an agent's route proposal: count the rejections in a row, an approval starts over (increment 18g).
+        if (evt.Subject == Subjects.EnvelopeVerdict &&
+            evt.Read<EnvelopeVerdict>() is var verdict &&
+            commands.GetValueOrDefault(verdict.CommandId) is { Route.Count: > 1 } proposal &&
+            AgentSources.Contains(proposal.ProposedBy))
+        {
+            var proposer = agents.Single(a => a.Name == proposal.ProposedBy);
+            agents = agents.Replace(proposer, proposer with { RejectedInARow = verdict.Approved ? 0 : proposer.RejectedInARow + 1 });
+            return;
+        }
+
         if (Subjects.IsKillSwitch(evt.Subject, out var target) && AgentSources.Contains(target))
         {
             var switched = agents.Single(a => a.Name == target);
@@ -355,7 +377,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         if (AgentSources.Contains(evt.Source))
         {
             var current = agents.Single(a => a.Name == evt.Source);
-            agents = agents.Replace(current, current with { Outputs = current.Outputs + 1, LastEventId = evt.Id, LastSimTimeMs = evt.SimTimeMs });
+            agents = agents.Replace(current, current with { Outputs = current.Outputs + 1, LastEventId = evt.Id, LastSimTimeMs = evt.SimTimeMs, Last = entry.Plain });
             activeAgent = evt.Source;
         }
     }

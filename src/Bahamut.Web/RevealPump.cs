@@ -20,6 +20,17 @@ public sealed class RevealPump(RevealQueue queue, Feed feed, MineMap map, TimePr
         arrived.Release();
     }
 
+    /// <summary>A chapter is held for the presenter's next Continue (increment 18g).</summary>
+    public bool ChapterHeld => queue.ChapterHeld;
+
+    /// <summary>Reveals the held chapter (the presenter's Continue at a pause); returns false if none was held.</summary>
+    public bool ReleaseChapter()
+    {
+        var released = queue.Release();
+        arrived.Release();
+        return released;
+    }
+
     private long Now => (long)time.GetElapsedTime(origin).TotalMilliseconds;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

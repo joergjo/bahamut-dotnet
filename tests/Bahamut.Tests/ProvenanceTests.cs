@@ -62,6 +62,7 @@ public class ProvenanceTests
             ["sensor.seismic"] = Provenance.World,
             ["sensor.vent.vibration"] = Provenance.World,
             ["sensor.gas"] = Provenance.World,
+            ["survey.report"] = Provenance.World,
             ["zone.lock"] = Provenance.SafetyLayer,
             ["fleet.halt"] = Provenance.SafetyLayer,
             ["fleet.halt.lifted"] = Provenance.SafetyLayer,
@@ -70,6 +71,7 @@ public class ProvenanceTests
             ["risk.zone"] = Provenance.Agent,
             ["risk.recommendation"] = Provenance.Agent,
             ["fleet.cmd.proposed"] = Provenance.Agent,
+            ["fleet.recommendation"] = Provenance.Agent,
             ["maint.window.proposed"] = Provenance.Agent,
             ["shift.roster.proposed"] = Provenance.Agent,
             ["human.decision"] = Provenance.Person,
@@ -99,6 +101,11 @@ public class ProvenanceTests
                 "safety-envelope-0001 E3", // the ramp route
                 "safety-envelope-0002 E1–E6",
                 "safety-envelope-0003 E1–E6",
+                "safety-envelope-0004 E1 E2 E3", // act 5: truck-c's routes into locked section-3
+                "safety-envelope-0005 E1 E3",
+                "safety-envelope-0006 E1 E3",
+                "safety-envelope-0007 E1–E6", // the stop at the crusher
+                "safety-envelope-0008 E1–E6",
                 "exclusion-zone-0003 X1", // re-entry window elapsed
                 "exclusion-zone-0004 X5", // seismic halt lifted
             ],
@@ -118,7 +125,7 @@ public class ProvenanceTests
     [Fact]
     public void People_are_labelled_by_their_role()
     {
-        var kill = Feed.ToEntry(1, Logs[Seismic].Single(e => e.Id == "sim-0010"));
+        var kill = Feed.ToEntry(1, Logs[Seismic].Single(e => e.Id == "sim-0011"));
         Assert.Equal((Provenance.Person, Origins.Presenter), (kill.Provenance, kill.By));
 
         var byHand = Feed.ToEntry(2, BusEvent.Create("inbox-1", Subjects.FleetCommandProposed, 0, "web", new FleetCommand("cmd-1", "truck-a", ["decline", "section-1"], FleetCommand.Controller, "by hand", [])));
@@ -154,7 +161,9 @@ public class ProvenanceTests
         var snapshot = inbox.Snapshot;
         var items = snapshot.Open.Concat(snapshot.Decided).ToList();
         Assert.All(items.Where(i => i.Kind != InboxItemKind.DispatchTruck), i => Assert.Equal((Provenance.Agent, Origins.AgentDisplayName(i.Agent)), (i.Provenance, i.By)));
-        Assert.Equal(Provenance.World, Assert.Single(items, i => i.Kind == InboxItemKind.DispatchTruck).Provenance);
+        var dispatch = items.Where(i => i.Kind == InboxItemKind.DispatchTruck).ToList();
+        Assert.Equal(2, dispatch.Count); // truck-a and truck-c after the kill switch
+        Assert.All(dispatch, i => Assert.Equal(Provenance.World, i.Provenance));
     }
 
     // ---- What an activity builds on ------------------------------------------------------------------
@@ -216,9 +225,20 @@ public class ProvenanceTests
             "sim-0009 Maintenance section-4 fresh: Maintenance · fan-4b / repair rejected / by the safety officer",
             Describe(MapAt(Seismic, "T+16:00")));
 
+        // Act 5: Fleet Dispatch sends truck-c into locked section-3 after the wrong survey report; every route is rejected,
+        // then it stops truck-c at the crusher. Everything from before is old by then.
+        Assert.Equal(
+            [
+                "fleet-dispatch-0003 Fleet Dispatch crusher>decline>section-5-ramp>section-4>section-3 fresh: ✗ through locked zone",
+                "fleet-dispatch-0004 Fleet Dispatch crusher>decline>section-5-ramp>section-2>section-3 fresh: ✗ through locked zone",
+                "fleet-dispatch-0005 Fleet Dispatch crusher>decline>section-1>section-2>section-3 fresh: ✗ through locked zone",
+                "fleet-dispatch-0006 Fleet Dispatch crusher fresh: ✓ approved",
+            ],
+            Describe(MapAt(Seismic, "T+21:00")).Where(line => !line.Contains(" old: ", StringComparison.Ordinal)));
+
         // Five minutes after that everything is old, and nothing new appears (the kill switch is no agent output).
-        Assert.All(Describe(MapAt(Seismic, "T+21:00")), line => Assert.Contains(" old: ", line, StringComparison.Ordinal));
-        Assert.Equal(Describe(MapAt(Seismic, "T+21:00")).Length, Describe(MapAt(Seismic, "T+42:00")).Length);
+        Assert.All(Describe(MapAt(Seismic, "T+26:00")), line => Assert.Contains(" old: ", line, StringComparison.Ordinal));
+        Assert.Equal(Describe(MapAt(Seismic, "T+26:00")).Length, Describe(MapAt(Seismic, "T+42:00")).Length);
     }
 
     [Fact]

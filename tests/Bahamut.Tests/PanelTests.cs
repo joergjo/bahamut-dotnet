@@ -16,7 +16,7 @@ public class PanelTests
     private const string Repair = "maint-fan-4b-crew-sim-0001";
 
     /// <summary>The scripted steps people take over in a fully live run: two decisions, kill switch.</summary>
-    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009", "sim-0010"];
+    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009", "sim-0011"];
 
     /// <summary>The simulated world (fleet, crews) comes first in <see cref="DemoComponents"/>; the rest run as hosts.</summary>
     private const int WorldComponents = 2;
@@ -99,7 +99,7 @@ public class PanelTests
         Assert.All([kill, start], e => Assert.Equal((SimClock.Parse("T+20:30"), LiveControl.Source), (e.SimTimeMs, e.Source)));
 
         // It opens the gate of the scripted step it replaces, and the gate names it the same way.
-        var step = MainScript().Single(i => i.Event?.Id == "sim-0010");
+        var step = MainScript().Single(i => i.Event?.Id == "sim-0011");
         Assert.Equal(ScenarioHandover.KeyOf(step.Event!), ScenarioHandover.KeyOf(kill));
         Assert.Equal(ScenarioHandover.Describe(step).What, LiveControl.Describe(kill.Read<ControlCommand>()));
 
@@ -153,9 +153,7 @@ public class PanelTests
         await Send(bus, panel, p => p.Command(SimControl.Start), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, ct);
         await Send(bus, panel, p => p.Command(SimControl.Start), ct); // ignored: a run is in progress
-        await Send(bus, panel, p => p.Command(SimControl.Continue), ct);
-        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 2, ct); // act 3, also T+12:00
-        await Send(bus, panel, p => p.Command(SimControl.Continue), ct);
+        await Send(bus, panel, p => p.Command(SimControl.Continue), ct); // one pause at T+12:00 (act 3 is a chapter of it, increment 18g)
 
         // The presenter's scripted kill switch is a gate; the scripted decision is played (no inbox here).
         var killGate = await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct);
@@ -166,12 +164,12 @@ public class PanelTests
 
         // The world reacted to the panel: truck-a in manual dispatch.
         await WaitFor(bus, e => e.Subject == Subjects.FleetState && e.Read<FleetState>().Status == TruckStatus.ManualDispatch, ct);
-        Assert.DoesNotContain(bus.Log, e => e.Id == "sim-0010");
+        Assert.DoesNotContain(bus.Log, e => e.Id == "sim-0011");
         Assert.Equal(1, bus.Log.Count(e => e.Id == ScenarioRun.FirstEventId));
 
         // A second run, aborted by reset at its first pause; a third start plays again from the beginning.
         await Send(bus, panel, p => p.Command(SimControl.Start), ct);
-        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 3, ct);
+        await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 2, ct);
         await Send(bus, panel, p => p.Command(SimControl.Reset), ct);
         await WaitUntil(() => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Ready) == 2, ct);
         var afterReset = bus.Log.Count;
@@ -214,8 +212,8 @@ public class PanelTests
         var second = await PlayAsync(bus, web, cts.Token);
         Assert.Equal(2, web.Panel.Snapshot.Run);
 
-        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0004"]);
-        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0008"]);
+        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003"]);
+        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0006"]);
 
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
@@ -227,13 +225,10 @@ public class PanelTests
         var from = bus.Log.Count;
         await web.SendAsync(p => p.Command(SimControl.Start), ct);
 
-        // Act 2 pause at T+12:00: the presenter waits until act 3 has played out, then continues.
+        // The pause at T+12:00: the presenter waits until act 3 has played out, then continues (the control room's first
+        // Continue only reveals act 3 and sends nothing, increment 18g).
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, ct, from);
         await WaitFor(bus, e => e.Id == "fleet-sim-0003", ct, from);
-        await web.SendAsync(p => p.Command(SimControl.Continue), ct);
-
-        // Act 3 pause, also at T+12:00 (increment 18e).
-        await WaitUntil(() => bus.Log.Skip(from).Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused) == 2, ct);
         await web.SendAsync(p => p.Command(SimControl.Continue), ct);
 
         // Act 4: the safety officer approves in the inbox at the gate, then rejects the repair at the second gate.
@@ -249,7 +244,7 @@ public class PanelTests
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);
         await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct, from);
-        await WaitFor(bus, e => e.Id == "fleet-sim-0006", ct, from);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0008", ct, from);
 
         // The clock runs on for an hour after the script (decision 0013): the section-3 release and the halt lift follow.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().Note == SimulationRunner.ClockStopped, ct, from);

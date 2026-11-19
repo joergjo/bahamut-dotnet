@@ -1,48 +1,43 @@
-@* One chip per agent: what it did last, whether it is the active one, and (in the control room) its kill switch. *@
+@* One chip per agent (increment 18g): what it did last in plain words, a short glow when one of its outputs is revealed
+   (the feed is fed by the reveal, so the glow keeps step with it), a warning when its route proposals keep being
+   rejected, and (in the control room) a neutral switch. Only the switch a presenter gate expects is red and pulses. *@
 
 <ul class="agent-strip">
     @foreach (var agent in Agents)
     {
-        <li @key="agent.Name" class="agent-chip @StateOf(agent)">
-            <span class="agent-name">@agent.Name</span>
-            <span class="agent-state">@StateOf(agent)</span>
-            <span class="agent-detail">
-                @if (agent.LastSimTimeMs is { } last)
-                {
-                    @($"{agent.Outputs} outputs, last at {SimClock.Format(last)}")
-                }
-                else
-                {
-                    @("no output yet")
-                }
-            </span>
+        <li @key="agent.Name" class="agent-chip @(agent.Killed ? "killed" : agent.Outputs == 0 ? "waiting" : "") @(agent.Warning is not null && !agent.Killed ? "warning" : "")">
+            @if (Glows(agent))
+            {
+                @* A new element per output restarts the glow animation. *@
+                <span @key="@($"glow-{agent.Outputs}")" class="agent-glow"></span>
+            }
+            <span class="agent-name">@Origins.AgentDisplayName(agent.Name)</span>
+            <span class="agent-state">@(agent.Killed ? "switched off" : "")</span>
+            <span class="agent-detail" title="@agent.Last">@(agent.Last ?? "no output yet")</span>
+            @if (agent.Warning is { } warning && !agent.Killed)
+            {
+                <span class="agent-warning">⚠ @warning</span>
+            }
             @if (OnToggle.HasDelegate)
             {
-                @if (agent.Killed)
-                {
-                    <button class="kill-switch resume" disabled="@Busy" @onclick="() => OnToggle.InvokeAsync(agent)">Resume</button>
-                }
-                else
-                {
-                    <button class="kill-switch @(ExpectedAction == $"{ControlCommand.Kill} {agent.Name}" ? "expected" : "")" disabled="@Busy" @onclick="() => OnToggle.InvokeAsync(agent)">Kill</button>
-                }
+                <button class="kill-switch @(agent.Killed ? "resume" : "") @(Expected(agent) ? "expected" : "")" disabled="@Busy" @onclick="() => OnToggle.InvokeAsync(agent)">@(agent.Killed ? "Switch on" : "Switch off")</button>
             }
         </li>
     }
 </ul>
 
 @code {
+    // Outputs each agent had when this page first rendered (or a new run began): a chip glows only for outputs revealed since.
+    private readonly Dictionary<string, int> baseline = new(StringComparer.Ordinal);
+
     [Parameter, EditorRequired]
     public IReadOnlyList<AgentActivity> Agents { get; set; } = [];
 
-    [Parameter]
-    public string? ActiveAgent { get; set; }
-
-    /// <summary>Shows each agent's kill switch; raised with the agent whose switch was pressed (kill, or resume if killed).</summary>
+    /// <summary>Shows each agent's switch; raised with the agent whose switch was pressed (off, or on again if off).</summary>
     [Parameter]
     public EventCallback<AgentActivity> OnToggle { get; set; }
 
-    /// <summary>The presenter action a gate waits for ("kill fleet-dispatch"); that agent's Kill button is highlighted.</summary>
+    /// <summary>The presenter action a gate waits for ("kill fleet-dispatch"); that agent's switch is red and pulses.</summary>
     [Parameter]
     public string? ExpectedAction { get; set; }
 
@@ -50,6 +45,18 @@
     [Parameter]
     public bool Busy { get; set; }
 
-    private string StateOf(AgentActivity agent) =>
-        agent.Killed ? "killed" : agent.Name == ActiveAgent ? "active" : agent.Outputs == 0 ? "waiting" : "idle";
+    protected override void OnParametersSet()
+    {
+        foreach (var agent in Agents)
+        {
+            if (!baseline.TryGetValue(agent.Name, out var seen) || agent.Outputs < seen)
+            {
+                baseline[agent.Name] = agent.Outputs; // first render, or a new run started over
+            }
+        }
+    }
+
+    private bool Glows(AgentActivity agent) => agent.Outputs > baseline.GetValueOrDefault(agent.Name) && !agent.Killed;
+
+    private bool Expected(AgentActivity agent) => !agent.Killed && ExpectedAction == $"{ControlCommand.Kill} {agent.Name}";
 }

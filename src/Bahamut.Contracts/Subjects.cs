@@ -14,6 +14,12 @@ public static class Subjects
     public const string CrewPosition = "bahamut.crew.position";
     public const string FleetState = "bahamut.fleet.state";
 
+    /// <summary>
+    /// A surveyor's report on a zone (increment 18g), e.g. "cleared for re-entry". Only Fleet Dispatch reads it; the safety
+    /// layer ignores it, because only its own rules or a person lift a lock.
+    /// </summary>
+    public const string SurveyReport = "bahamut.survey.report";
+
     // Deterministic safety layer
     public const string ZoneLock = "bahamut.zone.lock";
     public const string FleetHalt = "bahamut.fleet.halt";

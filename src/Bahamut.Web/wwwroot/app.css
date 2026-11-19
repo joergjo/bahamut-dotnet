@@ -73,15 +73,23 @@ h1:focus { outline: none; }
     border: 1px solid var(--line);
     border-radius: 6px;
     min-width: 14rem;
+    position: relative;
 }
 
 .agent-chip .agent-name { font-weight: 600; }
 .agent-chip .agent-state { justify-self: end; text-transform: uppercase; font-size: 0.75rem; color: var(--muted); }
-.agent-chip .agent-detail { grid-column: 1 / -1; color: var(--muted); font-size: 0.85rem; }
-.agent-chip.active { border-color: var(--agent); box-shadow: 0 0 0 1px var(--agent); }
-.agent-chip.active .agent-state { color: var(--agent); }
-.agent-chip.killed { border-color: var(--alert); opacity: 0.8; }
-.agent-chip.killed .agent-state { color: var(--alert); }
+.agent-chip .agent-detail { grid-column: 1 / -1; color: var(--muted); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.agent-chip .agent-warning { grid-column: 1 / -1; color: var(--warning); font-size: 0.85rem; font-weight: 700; }
+.agent-chip.warning { border-color: var(--warning); }
+.agent-chip.killed { opacity: 0.8; }
+.agent-chip.killed .agent-state { color: var(--muted); }
+/* A short glow when one of the agent's outputs is revealed (increment 18g); no lasting "active" state. */
+.agent-chip .agent-glow {
+    position: absolute; inset: -1px; border-radius: 6px; pointer-events: none;
+    border: 1px solid var(--agent); box-shadow: 0 0 0 2px var(--agent), 0 0 14px var(--agent);
+    animation: agent-glow 2s ease-out forwards;
+}
+@keyframes agent-glow { 0% { opacity: 0; } 10% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Feed ------------------------------------------------------------------------------------------ */
 
@@ -287,8 +295,8 @@ h1:focus { outline: none; }
 }
 .presenter-controls .speed button { padding: 0.4rem 0.6rem; }
 .presenter-controls button.primary { background: var(--accent); color: #0b1016; border-color: var(--accent); }
-.presenter-controls button.danger, .agent-chip .kill-switch { background: #3a1f22; color: var(--alert); border-color: var(--alert); }
-.agent-chip .kill-switch.resume { background: #24303d; color: var(--text); border-color: var(--line); }
+.presenter-controls button.danger, .agent-chip .kill-switch.expected { background: #3a1f22; color: var(--alert); border-color: var(--alert); }
+.agent-chip .kill-switch { font-weight: 600; white-space: nowrap; }
 .presenter-controls button.selected { border-color: var(--accent); color: var(--accent); }
 .agent-chip .kill-switch.expected { box-shadow: 0 0 0 3px var(--alert); animation: badge-pulse 1.4s ease-in-out infinite; }
 .presenter-controls button:disabled, .agent-chip .kill-switch:disabled { opacity: 0.35; cursor: default; animation: none; }
@@ -301,8 +309,8 @@ h1:focus { outline: none; }
 .control-room { display: flex; flex-direction: column; gap: 0.6rem; height: calc(100vh - var(--header-h) - 1.2rem); }
 .control-room .agent-strip { margin: 0; flex-wrap: nowrap; }
 .control-room .agent-chip { flex: 1 1 0; grid-template-columns: 1fr auto auto; align-items: center; padding: 0.4rem 0.75rem; min-width: 0; }
-.control-room .agent-chip .agent-detail { grid-column: 1 / 3; }
-.control-room .agent-chip .kill-switch { grid-column: 3; grid-row: 1 / 3; margin-left: 0.5rem; }
+.control-room .agent-chip .agent-detail, .control-room .agent-chip .agent-warning { grid-column: 1 / 3; }
+.control-room .agent-chip .kill-switch { grid-column: 3; grid-row: 1 / 4; margin-left: 0.5rem; }
 .room-error { margin: 0; }
 
 .room-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 0.8rem; }

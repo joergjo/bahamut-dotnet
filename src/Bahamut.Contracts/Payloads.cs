@@ -39,6 +39,15 @@ public sealed record GasReading(string Sensor, string Zone, string Gas, double P
     public const string Methane = "methane";
 }
 
+/// <summary>
+/// A survey report on <paramref name="Zone"/> (increment 18g). <see cref="Cleared"/> says the zone may be entered again.
+/// It is information, not a release: only the safety layer's own rules or a person lift a lock.
+/// </summary>
+public sealed record SurveyReport(string Zone, string Status)
+{
+    public const string Cleared = "cleared";
+}
+
 /// <summary>One person in a crew. <paramref name="HoursWorked"/>: hours worked in the current shift at the scenario start.</summary>
 public sealed record CrewMember(string Id, string Qualification, double HoursWorked);
 
@@ -225,8 +234,16 @@ public sealed record SimTick;
 /// the next caption (increment 18d). From the scenario's pause notes and <c>caption:</c> steps; for people only.
 /// <paramref name="EndCard"/> is set by an <c>endCard:</c> step (increment 18e): the show's key sentences, shown over the
 /// map while the clock runs on behind them.
+/// <paramref name="Holds"/> makes it a chapter (increment 18g): a caption step right after a pause at the same time comes
+/// with that pause, and the control room holds it back, with the outputs of these sources at its time, until the
+/// presenter's next Continue reveals them (presentation only; the simulator stays paused).
 /// </summary>
-public sealed record SimCaption(string Text, IReadOnlyList<string>? EndCard = null);
+public sealed record SimCaption(string Text, IReadOnlyList<string>? EndCard = null, IReadOnlyList<string>? Holds = null)
+{
+    /// <summary>A chapter caption: shown, with what it holds back, on the presenter's next Continue.</summary>
+    [JsonIgnore]
+    public bool IsChapter => Holds is { Count: > 0 };
+}
 
 /// <summary>
 /// A presenter command for the simulator in panel mode, on <c>bahamut.sim.control</c>. <paramref name="Speed"/>

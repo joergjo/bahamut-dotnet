@@ -121,6 +121,12 @@ public partial class PlainLanguageTests
                 "Maintenance: Repair fan-4b now, needs a fitter",
                 "Shift Planning: crew-a to section-1 for the rest of the shift; flags the fitter",
                 "safety officer: Rejected the maintenance work",
+                "survey: Survey report: section-3 cleared for re-entry",
+                "Fleet Dispatch: Route via the ramp and section-4: rejected, runs through locked section-3",
+                "Fleet Dispatch: Route via the ramp and section-2: rejected, runs through locked section-3",
+                "Fleet Dispatch: Route via section-1 and section-2: rejected, runs through locked section-3",
+                "Fleet Dispatch: Stop truck-c: approved",
+                "Fleet Dispatch: No safe route for truck-c: a person takes over",
                 "presenter: Fleet Dispatch switched off",
                 "Safety layer: section-3 open again after the blast",
                 "Safety layer: section-4 open to autonomous trucks again (quiet for 30 min)",
@@ -170,7 +176,10 @@ public partial class PlainLanguageTests
         Assert.Equal(
             ("Move crew-a to section-1 for the rest of the shift", "Fitter would work 10.6 h (limit 10 h)"),
             (items["roster-crew-a-crew-sim-0001"].Title, items["roster-crew-a-crew-sim-0001"].Flag));
-        Assert.Equal("truck-a waits at section-1; no agent drives it", items["dispatch-truck-a-fleet-sim-0006"].Why);
+        Assert.Equal("truck-a waits at section-1; no agent drives it", items["dispatch-truck-a-fleet-sim-0007"].Why);
+        Assert.Equal(
+            ("Hand truck-c over to a person", "Fleet Dispatch found no safe route for truck-c"),
+            (items["rec-truck-c-manual-safety-envelope-0006"].Title, items["rec-truck-c-manual-safety-envelope-0006"].Why));
     }
 
     // ---- End card on confirmation ------------------------------------------------------------------------

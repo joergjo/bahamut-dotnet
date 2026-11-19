@@ -157,6 +157,24 @@ public class ExclusionZoneTests
         Assert.Equal(ExclusionZoneController.ComponentName, halt.Source);
     }
 
+    // ---- A survey report is no release (increment 18g) ----------------------------------------------
+
+    [Fact]
+    public void A_survey_report_that_clears_the_zone_does_not_lift_the_lock()
+    {
+        var outputs = Run(
+            Blast("T+00:00"),
+            World(Subjects.SurveyReport, "T+20:00", new SurveyReport("section-3", SurveyReport.Cleared)),
+            Crew("T+29:59"));
+
+        Assert.Single(outputs); // the blast's lock, nothing else: the report released nothing
+
+        // The lock ends by its own rule, at the end of the re-entry window.
+        var released = Run(Blast("T+00:00"), World(Subjects.SurveyReport, "T+20:00", new SurveyReport("section-3", SurveyReport.Cleared)), Crew("T+30:00"));
+        Assert.False(Lock(released[^1]).Locked);
+        Assert.Equal(ExclusionZoneRules.ReentryWindowElapsed, Lock(released[^1]).Reason);
+    }
+
     // ---- X3: only sensor and blast data, never agent output --------------------------------------
 
     [Fact]

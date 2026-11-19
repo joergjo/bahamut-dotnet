@@ -108,6 +108,9 @@ public static class PlainText
             Subjects.SensorSeismic when evt.Read<SeismicEvent>() is var s => Inv($"Seismic event, magnitude {s.Magnitude:0.0}, near {s.NearZone}"),
             Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => $"{v.Fan} vibration {v.Trend} in {v.Zone}",
             Subjects.SensorGas when evt.Read<GasReading>() is var g => Inv($"Methane at {g.Percent:0.0#}% in {g.Zone}"),
+            Subjects.SurveyReport when evt.Read<SurveyReport>() is var r => r.Status == SurveyReport.Cleared
+                ? $"Survey report: {r.Zone} cleared for re-entry"
+                : $"Survey report: {r.Zone} {r.Status}",
             Subjects.FleetState when evt.Read<FleetState>() is var f => f.Status switch
             {
                 TruckStatus.EnRoute => $"{f.TruckId} at {Place(f.Node)}, driving to {f.Route[^1]}",
@@ -277,8 +280,9 @@ public static class PlainText
         return causes.Length == 0 ? $"{zone} is {word}" : $"{zone} is {word}: {causes}{(causes.Contains(" and ", StringComparison.Ordinal) ? " together" : "")}";
     }
 
+    // The first rule broken (the envelope lists them E1 first), so the line stays one line; the tooltip and /log have them all.
     private static string Reasons(EnvelopeVerdict verdict) =>
-        verdict.Violations.Count == 0 ? "breaks a safety rule" : Join([.. verdict.Violations.Select(RuleText.Of).Distinct(StringComparer.Ordinal)]);
+        verdict.Violations.Count == 0 ? "breaks a safety rule" : RuleText.Of(verdict.Violations[0]);
 
     private static string Outcome(DecisionOutcome outcome) => outcome == DecisionOutcome.Approved ? "Approved" : "Rejected";
 

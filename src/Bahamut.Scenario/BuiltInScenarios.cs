@@ -64,6 +64,7 @@ public static class BuiltInScenarios
         [
             new() { Id = "truck-a", Type = "autonomous", Start = MineLayout.Crusher, LoadingPoint = "section-4" },
             new() { Id = "truck-b", Type = "manned", Start = MineLayout.Crusher, LoadingPoint = "section-1" },
+            new() { Id = "truck-c", Type = "autonomous", Start = MineLayout.Crusher, LoadingPoint = "section-3", Parked = true },
         ],
         Steps =
         [
@@ -71,9 +72,9 @@ public static class BuiltInScenarios
             new() { At = "T+11:30", Event = "sensor.vent.vibration", Fan = "fan-4b", Zone = "section-4", Trend = "rising" },
             new() { At = "T+12:00", Event = "sensor.seismic", Near = "section-4", Magnitude = 1.8 },
             new() { At = "T+12:00", Pause = true, Note = "Act 2" },
-            new() { At = "T+12:00", Pause = true, Note = "Act 3" },
             new() { At = "T+15:00", Decision = "approved", Recommendation = "rec-section-4-orange-sim-0007", Role = "safety-officer", Comment = "Withdraw crew-a as recommended" },
             new() { At = "T+16:00", Decision = "rejected", Recommendation = "maint-fan-4b-crew-sim-0001", Role = "safety-officer", Comment = "Section-4 is orange and the fitter would exceed the 10-hour limit" },
+            new() { At = "T+20:00", Event = "survey.report", Zone = "section-3", Status = SurveyReport.Cleared },
             new() { At = "T+20:30", Pause = true, Note = "Act 5" },
             new() { At = "T+20:30", Action = "kill", Target = "fleet-dispatch" },
         ],

@@ -20,6 +20,9 @@ namespace Bahamut.Presentation;
 /// <item>A moment is paced when it has more than <see cref="Threshold"/> agent or safety-layer outputs (<see cref="Counts"/>).
 /// Its first step waits <see cref="Settle"/> after arriving, so the outputs that follow within that time are counted.
 /// Moments with fewer outputs (the blast and its lock) show at once after that settle time.</item>
+/// <item>A chapter caption (<see cref="SimCaption.IsChapter"/>, increment 18g) holds itself and the outputs of the sources it
+/// names at its simulated time: they stay queued, while everything else flows past them, until <see cref="Release"/> (the
+/// presenter's Continue) or until an event from a later simulated time arrives. Then they are revealed like any moment.</item>
 /// <item>A new run (<see cref="Feed.FirstScenarioEventId"/>) drops whatever the old run still had queued.</item>
 /// </list>
 /// Real time is passed in (milliseconds on any monotonic clock), so the model is deterministic; the web host drives it.
@@ -39,6 +42,7 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
     private readonly Lock gate = new();
     private readonly List<(BusEvent Event, long ArrivedMs)> pending = [];
     private Moment? moment;
+    private Chapter? chapter;
 
     public RevealQueue()
         : this(DefaultStep, DefaultSettle, DefaultThreshold)
@@ -60,6 +64,29 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
             {
                 return pending.Count;
             }
+        }
+    }
+
+    /// <summary>A chapter is held: the presenter's next Continue should <see cref="Release"/> it instead of resuming the simulator.</summary>
+    public bool ChapterHeld
+    {
+        get
+        {
+            lock (gate)
+            {
+                return chapter is not null;
+            }
+        }
+    }
+
+    /// <summary>Reveals the held chapter, step by step from now on; returns false if none was held.</summary>
+    public bool Release()
+    {
+        lock (gate)
+        {
+            var held = chapter is not null;
+            chapter = null;
+            return held;
         }
     }
 
@@ -89,6 +116,17 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
             {
                 pending.Clear(); // a new run: the old run's queue is void
                 moment = null;
+                chapter = null;
+            }
+
+            if (chapter is { } c && evt.SimTimeMs > c.SimTimeMs)
+            {
+                chapter = null; // the simulator went on without a Continue here (no pause): reveal the chapter in order
+            }
+
+            if (evt.Subject == Subjects.SimCaption && evt.Read<SimCaption>() is { IsChapter: true } caption)
+            {
+                chapter = new Chapter(evt.Id, evt.SimTimeMs, new HashSet<string>(caption.Holds!, StringComparer.Ordinal));
             }
 
             pending.Add((evt, nowMs));
@@ -101,10 +139,10 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
         var due = new List<BusEvent>();
         lock (gate)
         {
-            while (pending.Count > 0 && DueAt(nowMs) <= nowMs)
+            while (Next() is var next and >= 0 && DueAt(next, nowMs) <= nowMs)
             {
-                var (evt, _) = pending[0];
-                pending.RemoveAt(0);
+                var (evt, _) = pending[next];
+                pending.RemoveAt(next);
                 if (IsStep(evt))
                 {
                     if (moment is not { } m || m.SimTimeMs != evt.SimTimeMs)
@@ -127,14 +165,28 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
     {
         lock (gate)
         {
-            return pending.Count == 0 ? null : DueAt(nowMs);
+            return Next() is var next and >= 0 ? DueAt(next, nowMs) : null;
         }
     }
 
-    // When the head of the queue may be revealed.
-    private long DueAt(long nowMs)
+    // The first queued event that a held chapter does not hold back, or -1.
+    private int Next()
     {
-        var (head, arrived) = pending[0];
+        for (var i = 0; i < pending.Count; i++)
+        {
+            if (chapter is not { } c || !c.Holds(pending[i].Event))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // When the queued event at index may be revealed.
+    private long DueAt(int index, long nowMs)
+    {
+        var (head, arrived) = pending[index];
         if (!IsStep(head))
         {
             return nowMs; // rides along with the step before it
@@ -150,4 +202,9 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
     }
 
     private sealed record Moment(long SimTimeMs, int Outputs = 0, long? LastStepMs = null);
+
+    private sealed record Chapter(string CaptionId, long SimTimeMs, IReadOnlySet<string> Sources)
+    {
+        public bool Holds(BusEvent evt) => evt.Id == CaptionId || (evt.SimTimeMs == SimTimeMs && Sources.Contains(evt.Source));
+    }
 }

@@ -41,7 +41,7 @@ public class FleetDispatchTests
     {
         var log = await RunKernel(BuiltInScenarios.SeismicAfterBlast());
 
-        var act3 = log.Where(e => e.Subject is Subjects.FleetCommandProposed or Subjects.EnvelopeVerdict or Subjects.FleetCommandApproved).ToList();
+        var act3 = log.Where(e => e.Subject is Subjects.FleetCommandProposed or Subjects.EnvelopeVerdict or Subjects.FleetCommandApproved && e.SimTimeMs == SimClock.Parse("T+12:00")).ToList();
         Assert.Equal(
             [
                 (Subjects.FleetCommandProposed, "fleet-dispatch-cmd-0001"),
@@ -69,7 +69,92 @@ public class FleetDispatchTests
         var truckA = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-a").ToList();
         Assert.DoesNotContain(truckA, s => s.Node == "section-4");
         Assert.Equal("fleet-dispatch-cmd-0002", truckA[^1].CommandId);
-        Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetRecommendation);
+        Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetRecommendation && e.Read<FleetRecommendation>().TruckId == "truck-a");
+    }
+
+    [Fact]
+    public async Task Act_5_dispatch_trusts_the_wrong_survey_report_and_the_envelope_rejects_every_route_into_locked_section_3()
+    {
+        // With the clock ticks (Schedule), so the lock's own release after the script is in the log too.
+        var log = await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
+        var at = SimClock.Parse("T+20:00");
+
+        // Three routes into section-3, shortest first; each one rejected because section-3 is still locked after the blast (E1).
+        var routes = log.Where(e => e.Subject == Subjects.FleetCommandProposed && e.SimTimeMs == at).Select(e => e.Read<FleetCommand>()).ToList();
+        Assert.All(routes, c => Assert.Equal("truck-c", c.TruckId));
+        Assert.Equal(
+            [
+                [MineLayout.Crusher, MineLayout.Decline, Ramp, "section-4", "section-3"],
+                [MineLayout.Crusher, MineLayout.Decline, Ramp, "section-2", "section-3"],
+                [MineLayout.Crusher, MineLayout.Decline, "section-1", "section-2", "section-3"],
+                [MineLayout.Crusher], // then: stop at the crusher
+            ],
+            routes.Select(c => c.Route));
+        Assert.All(routes, c => Assert.Equal("sim-0010", c.Evidence![0])); // the survey report
+
+        var verdicts = log.Where(e => e.Subject == Subjects.EnvelopeVerdict && e.SimTimeMs == at).Select(e => e.Read<EnvelopeVerdict>()).ToList();
+        Assert.Equal([false, false, false, true], verdicts.Select(v => v.Approved));
+        Assert.All(verdicts.Take(3), v => Assert.Equal(("E1", "section-3 is locked"), (v.Violations[0].Rule, v.Violations[0].Detail)));
+
+        // After the third rejection dispatch hands truck-c to a person, and truck-c never leaves the crusher.
+        var recommendation = log.Single(e => e.Subject == Subjects.FleetRecommendation).Read<FleetRecommendation>();
+        Assert.Equal(("truck-c", DecisionType.HumanDecision), (recommendation.TruckId, recommendation.DecisionType));
+        Assert.StartsWith(FleetDispatchAgent.ManualDispatch, recommendation.Recommendation, StringComparison.Ordinal);
+        var truckC = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-c").ToList();
+        Assert.All(truckC, s => Assert.Equal(MineLayout.Crusher, s.Node));
+
+        // The kill switch at T+20:30: no more dispatch output, both autonomous trucks wait for a person, and section-3 stays
+        // locked until its own rule releases it at T+30:00. A switched-off agent proposes nothing, so the envelope's E6 never fires.
+        var kill = log.Single(e => Subjects.IsKillSwitch(e.Subject, out _));
+        Assert.Equal(("sim-0011", SimClock.Parse("T+20:30")), (kill.Id, kill.SimTimeMs));
+        var after = log.SkipWhile(e => e != kill).ToList();
+        Assert.DoesNotContain(after, e => e.Source == FleetDispatchAgent.AgentName);
+        Assert.Equal(
+            [("truck-a", TruckStatus.ManualDispatch), ("truck-c", TruckStatus.ManualDispatch)],
+            after.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Select(s => (s.TruckId, s.Status)));
+        var release = log.Single(e => e.Subject == Subjects.ZoneLock && !e.Read<ZoneLock>().Locked);
+        Assert.Equal(("section-3", SimClock.Parse("T+30:00")), (release.Read<ZoneLock>().Zone, release.SimTimeMs));
+    }
+
+    [Fact]
+    public void A_survey_report_opens_the_zone_for_dispatch_and_sends_idle_trucks_that_load_there_shortest_route_first()
+    {
+        var agent = new FleetDispatchAgent();
+        var state = agent.InitialState;
+        foreach (var evt in new[]
+        {
+            Event(Subjects.FleetState, "simulator", new FleetState("truck-c", TruckType.Autonomous, MineLayout.Crusher, TruckStatus.Idle, "section-3", [])),
+            Event(Subjects.FleetState, "simulator", new FleetState("truck-m", TruckType.Manned, MineLayout.Crusher, TruckStatus.Idle, "section-3", [])),
+            Event(Subjects.FleetState, "simulator", new FleetState("truck-d", TruckType.Autonomous, MineLayout.Crusher, TruckStatus.Idle, "section-1", [])),
+            Event(Subjects.ZoneLock, "exclusion-zone", new ZoneLock("section-3", true, "blast re-entry", 1_800_000)),
+        })
+        {
+            state = agent.Decide(state, evt).State;
+        }
+
+        Assert.True(state.IsClosed("section-3"));
+        var step = agent.Decide(state, Event(Subjects.SurveyReport, "simulator", new SurveyReport("section-3", SurveyReport.Cleared)));
+
+        Assert.False(step.State.IsClosed("section-3"));
+        var proposal = Assert.Single(Proposals(step.Outputs)); // only the idle autonomous truck that loads in section-3
+        Assert.Equal("truck-c", proposal.TruckId);
+        Assert.Equal(MineLayout.Routes(MineLayout.Crusher, "section-3")[0], proposal.Route);
+        Assert.Contains("survey report", proposal.Reason, StringComparison.Ordinal);
+
+        // A newer lock event closes it again for dispatch.
+        var relocked = agent.Decide(step.State, Event(Subjects.ZoneLock, "exclusion-zone", new ZoneLock("section-3", true, "blast re-entry", 1_800_000)));
+        Assert.True(relocked.State.IsClosed("section-3"));
+    }
+
+    [Fact]
+    public void A_survey_report_that_does_not_clear_the_zone_and_a_zone_still_orange_send_nobody()
+    {
+        var agent = new FleetDispatchAgent();
+        var state = agent.Decide(agent.InitialState, Event(Subjects.FleetState, "simulator", new FleetState("truck-c", TruckType.Autonomous, MineLayout.Crusher, TruckStatus.Idle, "section-3", []))).State;
+        state = agent.Decide(state, Risk("section-3", TarpLevel.Orange)).State;
+
+        Assert.Empty(agent.Decide(state, Event(Subjects.SurveyReport, "simulator", new SurveyReport("section-3", "unsafe"))).Outputs);
+        Assert.Empty(agent.Decide(state, Event(Subjects.SurveyReport, "simulator", new SurveyReport("section-3", SurveyReport.Cleared))).Outputs);
     }
 
     [Fact]
@@ -81,10 +166,11 @@ public class FleetDispatchTests
 
         var log = await RunKernel(scenario);
 
-        var stop = log.Single(e => e.Subject == Subjects.FleetCommandProposed).Read<FleetCommand>();
+        var act3 = log.Where(e => e.SimTimeMs == SimClock.Parse("T+12:00")).ToList();
+        var stop = act3.Single(e => e.Subject == Subjects.FleetCommandProposed).Read<FleetCommand>();
         Assert.Equal([MineLayout.Decline], stop.Route);
-        Assert.True(log.Single(e => e.Subject == Subjects.EnvelopeVerdict).Read<EnvelopeVerdict>().Approved);
-        var recommendation = log.Single(e => e.Subject == Subjects.FleetRecommendation).Read<FleetRecommendation>();
+        Assert.True(act3.Single(e => e.Subject == Subjects.EnvelopeVerdict).Read<EnvelopeVerdict>().Approved);
+        var recommendation = act3.Single(e => e.Subject == Subjects.FleetRecommendation).Read<FleetRecommendation>();
         Assert.Equal(DecisionType.HumanDecision, recommendation.DecisionType);
         Assert.StartsWith(FleetDispatchAgent.ManualDispatch, recommendation.Recommendation, StringComparison.Ordinal);
         Assert.NotNull(recommendation.Rationale);

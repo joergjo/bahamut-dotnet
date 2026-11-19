@@ -179,9 +179,9 @@ public class DispatchAndHaltTests
     [Fact]
     public async Task After_the_kill_switch_truck_a_is_offered_for_dispatch_with_its_fixed_routes()
     {
-        var item = Assert.Single(Fill(await RunMain()).Snapshot.Open, i => i.Kind == InboxItemKind.DispatchTruck);
+        var item = Assert.Single(Fill(await RunMain()).Snapshot.Open, i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
 
-        Assert.Equal(("truck-a", "fleet-sim-0006", "T+00:20:30"), (item.TruckId, item.EventId, item.SimTime));
+        Assert.Equal(("truck-a", "fleet-sim-0007", "T+00:20:30"), (item.TruckId, item.EventId, item.SimTime));
         Assert.Equal(["section-1", "section-2"], item.DispatchRoutes[0].Nodes);
         Assert.Equal("to section-2 via section-1 > section-2 (900 m)", item.DispatchRoutes[0].Text);
         Assert.All(item.DispatchRoutes, r => Assert.Equal("section-1", r.Nodes[0]));
@@ -192,7 +192,7 @@ public class DispatchAndHaltTests
     public async Task A_dispatch_from_the_inbox_is_judged_by_the_envelope_and_driven_by_the_fleet_in_the_kernel()
     {
         var inbox = Fill(await RunMain());
-        var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck);
+        var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
 
         var command = inbox.Dispatch(item.Id, ["section-1", "section-2"])!;
         Assert.Null(inbox.Dispatch(item.Id, ["section-1", "section-2"]));   // a second click sends nothing
@@ -213,14 +213,14 @@ public class DispatchAndHaltTests
 
         var done = Assert.Single(inbox.Snapshot.Decided, i => i.Id == item.Id);
         Assert.Equal((InboxItemState.Approved, "controller (inbox)", "via section-1 > section-2"), (done.State, done.DecidedBy, done.Comment));
-        Assert.DoesNotContain(inbox.Snapshot.Open, i => i.Kind == InboxItemKind.DispatchTruck);
+        Assert.DoesNotContain(inbox.Snapshot.Open, i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
     }
 
     [Fact]
     public async Task A_rejected_dispatch_reopens_the_item_with_the_broken_rules()
     {
         var inbox = Fill(await RunMain());
-        var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck);
+        var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
         var toSection4 = item.DispatchRoutes.First(r => r.Destination == "section-4").Nodes;
 
         var command = inbox.Dispatch(item.Id, toSection4)!;
@@ -240,7 +240,7 @@ public class DispatchAndHaltTests
     public async Task Dispatch_items_take_no_decision_only_offered_routes_and_reopen_when_publishing_fails()
     {
         var inbox = Fill(await RunMain());
-        var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck);
+        var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
 
         Assert.Null(inbox.Decide(item.Id, DecisionOutcome.Approved));
         Assert.Null(inbox.Dispatch(item.Id, ["section-1", "decline", "crusher"]));

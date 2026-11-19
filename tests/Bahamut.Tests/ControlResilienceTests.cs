@@ -228,16 +228,18 @@ public class ControlResilienceTests
     // ---- Act 5 in the kernel ----------------------------------------------------------------------------
 
     [Fact]
-    public async Task Main_scenario_ends_with_truck_a_in_manual_dispatch_and_dispatch_silent()
+    public async Task Main_scenario_ends_with_both_autonomous_trucks_in_manual_dispatch_and_dispatch_silent()
     {
         var log = await Run(MainSchedule());
         var kill = log.Single(e => e.Subject == Subjects.KillSwitch(Dispatch));
         var after = log.SkipWhile(e => e != kill).Skip(1).ToList();
 
-        // Right after the kill only truck-a reports (manual dispatch); then only the safety layer's releases follow.
-        var truck = after[0].Read<FleetState>();
-        Assert.Equal(("truck-a", TruckStatus.ManualDispatch, "section-1"), (truck.TruckId, truck.Status, truck.Node));
-        Assert.All(after.Skip(1), e => Assert.Equal(ExclusionZoneController.ComponentName, e.Source));
+        // Right after the kill only the autonomous trucks report (manual dispatch: truck-a on its way, truck-c at the crusher
+        // where act 5 stopped it); then only the safety layer's releases follow.
+        Assert.Equal(
+            [("truck-a", TruckStatus.ManualDispatch, "section-1"), ("truck-c", TruckStatus.ManualDispatch, MineLayout.Crusher)],
+            after.Take(2).Select(e => e.Read<FleetState>()).Select(t => (t.TruckId, t.Status, t.Node)));
+        Assert.All(after.Skip(2), e => Assert.Equal(ExclusionZoneController.ComponentName, e.Source));
     }
 
     /// <summary>

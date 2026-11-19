@@ -70,7 +70,7 @@ public static class Origins
 
     /// <summary>
     /// The label next to the provenance mark: the agent's name, "Safety layer", the person's role ("safety officer",
-    /// "controller", "presenter"), or the source for the world.
+    /// "controller", "presenter"), "survey" for a survey report (increment 18g), or the source for the rest of the world.
     /// </summary>
     public static string LabelOf(BusEvent evt, Provenance provenance)
     {
@@ -85,9 +85,13 @@ public static class Origins
                 Subjects.FleetCommandProposed => FleetCommand.Controller,
                 _ => Presenter,
             },
+            _ when evt.Subject == Subjects.SurveyReport => Survey,
             _ => evt.Source,
         };
     }
+
+    /// <summary>The label of a survey report (increment 18g).</summary>
+    public const string Survey = "survey";
 
     /// <summary>
     /// The safety rule behind a safety-layer event: X1 blast lock and its release, X2 seismic halt, X4 gas lock, halt
