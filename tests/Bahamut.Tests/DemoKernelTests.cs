@@ -173,6 +173,7 @@ public class DemoKernelTests
                 CrewSimulator.ComponentName,
                 Bahamut.Safety.ExclusionZone.ExclusionZoneController.ComponentName,
                 Bahamut.Safety.Envelope.SafetyEnvelope.ComponentName,
+                Heartbeat.SafetyLayer,
                 SafetyRiskAgent.AgentName,
                 Bahamut.Agents.FleetDispatch.FleetDispatchAgent.AgentName,
                 Bahamut.Agents.Maintenance.MaintenanceAgent.AgentName,

@@ -51,6 +51,8 @@ public sealed record FleetDispatchState(
 /// remaining route, that truck is re-planned the same way. The scenario's start plan is not re-planned for the crews
 /// already there at the start (decided with the user, 2026-11-19); the envelope (E7) and the exclusion zone controller
 /// (X6) keep trucks out of zones with people.
+/// Fail-safe (increment 20): when a truck the fleet simulator stopped for a missing safety heartbeat is idle again, it is sent
+/// to its loading point the same way.
 /// Deterministic: fixed rules, simulated time, ids from a counter in the state.
 /// </summary>
 public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
@@ -92,7 +94,11 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         {
             case Subjects.FleetState:
                 var truck = evt.Read<FleetState>();
-                return AgentStep<FleetDispatchState>.Unchanged(state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) });
+                var released = state.Trucks.TryGetValue(truck.TruckId, out var was) && was.Status == TruckStatus.FailSafe && truck.Status == TruckStatus.Idle;
+                state = state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) };
+                return released
+                    ? SendOn(state, truck, evt.Id)
+                    : AgentStep<FleetDispatchState>.Unchanged(state);
 
             case Subjects.CrewPosition:
                 var crew = evt.Read<CrewPosition>();
@@ -195,6 +201,30 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         }
 
         return new AgentStep<FleetDispatchState>(state, outputs);
+    }
+
+    /// <summary>
+    /// The fail-safe stop is over (the safety layer's heartbeat is back, increment 20): the truck is sent to its loading point,
+    /// or to the nearest open one when its own is closed or has people (fixed routes, shortest first, the envelope decides).
+    /// </summary>
+    private AgentStep<FleetDispatchState> SendOn(FleetDispatchState state, FleetState truck, string triggerId)
+    {
+        if (truck.Type != TruckType.Autonomous || state.Pending.ContainsKey(truck.TruckId) || state.Manual.Contains(truck.TruckId))
+        {
+            return AgentStep<FleetDispatchState>.Unchanged(state);
+        }
+
+        var destination = state.IsClosed(truck.LoadingPoint) || state.HasPeople(truck.LoadingPoint) ? NewDestination(state, truck.Node) : truck.LoadingPoint;
+        if (destination == truck.Node)
+        {
+            return AgentStep<FleetDispatchState>.Unchanged(state); // already where it loads
+        }
+
+        var routes = destination is null ? [] : MineLayout.Routes(truck.Node, destination).ToImmutableList();
+        var trigger = $"the safety layer is back after a fail-safe stop of {truck.TruckId}";
+        var plan = new DispatchPlan(truck.TruckId, destination ?? "none", trigger, ImmutableList.Create(triggerId), 0, "", routes, []);
+        var (next, outputs) = Next(state, plan);
+        return new AgentStep<FleetDispatchState>(next, outputs);
     }
 
     private AgentStep<FleetDispatchState> OnVerdict(FleetDispatchState state, EnvelopeVerdict verdict, string verdictId)

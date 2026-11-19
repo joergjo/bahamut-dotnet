@@ -26,6 +26,12 @@ public sealed record EnvelopeState(
 
     /// <summary>The crews with people in <paramref name="zone"/>, in id order.</summary>
     public IReadOnlyList<string> CrewsIn(string zone) => [.. Crews.Values.Where(c => c.Zone == zone && c.Headcount > 0).Select(c => c.CrewId)];
+
+    /// <summary>Clock ticks since the last sign of life (heartbeat or output) from Safety Risk (increment 20).</summary>
+    public int RiskSilentTicks { get; init; }
+
+    /// <summary>Time of Safety Risk's last sign of life; null before the first.</summary>
+    public long? RiskLastSignMs { get; init; }
 }
 
 /// <summary>Something the envelope publishes: a subject and its payload.</summary>
@@ -49,6 +55,10 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// <item>E6: kill switch: commands proposed by an agent whose kill switch is engaged are rejected, so
 /// proposals still in flight when the presenter pulls the switch are discarded. Resume lifts it. The
 /// envelope itself has no kill switch; it only reads the agents' switches.</item>
+/// <item>E4 also fails safe on stale risk levels (increment 20): while <see cref="RiskSource"/> is switched off, or has given no
+/// sign of life (heartbeat or output) for more than <see cref="Heartbeat.MissedLimit"/> clock ticks, its levels are untrusted
+/// and every route an autonomous truck would drive is rejected, whoever proposes it. Stop commands and manned trucks pass.
+/// Its next heartbeat (after a resume) restores normal judging.</item>
 /// </list>
 /// </summary>
 public static class EnvelopeRules
@@ -60,13 +70,24 @@ public static class EnvelopeRules
     public const string E6 = "E6";
     public const string E7 = "E7";
 
+    /// <summary>The agent whose <c>risk.zone</c> levels E2 and E3 rely on.</summary>
+    public const string RiskSource = "safety-risk";
+
     public static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Apply(EnvelopeState state, BusEvent evt)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(evt);
 
+        if (evt.Source == RiskSource)
+        {
+            state = state with { RiskSilentTicks = 0, RiskLastSignMs = evt.SimTimeMs };
+        }
+
         switch (evt.Subject)
         {
+            case Subjects.SimTick:
+                return (state with { RiskSilentTicks = state.RiskSilentTicks + 1 }, []);
+
             case Subjects.ZoneLock:
                 var zoneLock = evt.Read<ZoneLock>();
                 return (state with { LockedZones = zoneLock.Locked ? state.LockedZones.Add(zoneLock.Zone) : state.LockedZones.Remove(zoneLock.Zone) }, []);
@@ -133,6 +154,10 @@ public static class EnvelopeRules
         {
             missing.Add(new(E4, "no risk assessment received yet"));
         }
+        else if (truck is { Type: TruckType.Autonomous } && command.Route.Count > 1 && RiskDistrust(state) is { } distrust)
+        {
+            missing.Add(new(E4, distrust));
+        }
 
         if (missing.Count > 0)
         {
@@ -169,6 +194,25 @@ public static class EnvelopeRules
         }
 
         return violations;
+    }
+
+    /// <summary>Why Safety Risk's levels cannot be trusted right now (switched off, or silent too long); null when they can.</summary>
+    public static string? RiskDistrust(EnvelopeState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.SwitchedOff.Contains(RiskSource))
+        {
+            return $"{RiskSource} is switched off, so its risk levels cannot be trusted";
+        }
+
+        if (state.RiskSilentTicks > Heartbeat.MissedLimit)
+        {
+            return state.RiskLastSignMs is { } last
+                ? $"no sign of life from {RiskSource} since {SimClock.Format(last)}, so its risk levels cannot be trusted"
+                : $"no sign of life from {RiskSource}, so its risk levels cannot be trusted";
+        }
+
+        return null;
     }
 
     private static string Level(TarpLevel level) => level.ToString().ToLowerInvariant();

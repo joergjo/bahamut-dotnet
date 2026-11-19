@@ -34,6 +34,12 @@ public class PanelTests
 
     private static IReadOnlyList<IEventComponent> World() => [.. DemoComponents.Create().Take(WorldComponents)];
 
+    /// <summary>The world without its heartbeat fail-safe (increment 20), for director tests that run no safety layer.</summary>
+    private static IReadOnlyList<IEventComponent> WorldWithoutSafetyLayer() => [new FleetSimulator(watchSafetyLayer: false), new CrewSimulator()];
+
+    /// <summary>Everything after the world in <see cref="DemoComponents"/>: safety layer, its heartbeat and the agents.</summary>
+    private static readonly int HostedComponents = DemoComponents.Create().Count - WorldComponents;
+
     // ---- Host reset ----------------------------------------------------------------------------------
 
     [Fact]
@@ -144,7 +150,7 @@ public class PanelTests
         await using var bus = new InMemoryEventBus();
         var panel = new LiveControl();
         var presenter = new PresenterSignal();
-        var director = new ScenarioDirector(bus, MainScript(), 6000, World, [StepActor.Presenter], presenter, new SimPace(), TextWriter.Null);
+        var director = new ScenarioDirector(bus, MainScript(), 6000, WorldWithoutSafetyLayer, [StepActor.Presenter], presenter, new SimPace(), TextWriter.Null);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var directing = director.RunAsync(cts.Token);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Ready, ct);
@@ -197,13 +203,13 @@ public class PanelTests
         cts.CancelAfter(TimeSpan.FromSeconds(90));
 
         // Safety layer and agents as separate hosts (fresh per run), the simulator in panel mode.
-        var hosts = Enumerable.Range(WorldComponents, 6)
+        var hosts = Enumerable.Range(WorldComponents, HostedComponents)
             .Select(i => new ComponentHost(() => DemoComponents.Create()[i], bus, TextWriter.Null).RunAsync(cts.Token))
             .ToList();
         var presenter = new PresenterSignal();
         var director = new ScenarioDirector(bus, StageScript(), 600, World, [StepActor.SafetyOfficer, StepActor.Presenter], presenter, new SimPace(), TextWriter.Null);
         var directing = director.RunAsync(cts.Token);
-        await WaitUntil(() => bus.SubscriberCount == 7, cts.Token);
+        await WaitUntil(() => bus.SubscriberCount == HostedComponents + 1, cts.Token);
 
         // One web UI for both runs, as on stage: the second run starts after the first finished, without a reset
         // (a stale latest time in the panel once moved the second run's world clock forward, increment 14).
@@ -266,7 +272,8 @@ public class PanelTests
         // Nothing else happened, apart from the people's events, the simulator's status and the act captions, which
         // changed nothing (increment 18d).
         string[] extraSources = [Presentation.Inbox.Source, LiveControl.Source];
-        var others = run.Where(e => e.Subject is not (Subjects.SimStatus or Subjects.SimTick or Subjects.SimCaption) && !extraSources.Contains(e.Source)).Select(e => e.Id).Order(StringComparer.Ordinal);
+        var others = run.Where(e => e.Subject is not (Subjects.SimStatus or Subjects.SimTick or Subjects.SimCaption) && !Subjects.IsHeartbeat(e.Subject) && !extraSources.Contains(e.Source))
+            .Select(e => e.Id).Order(StringComparer.Ordinal);
         Assert.Equal(StageScript().Count(i => i.IsCaption), run.Count(e => e.Subject == Subjects.SimCaption));
         Assert.Equal(Golden.Value.Select(e => e.Id).Except(PeoplesSteps).Order(StringComparer.Ordinal), others);
         Assert.Equal(

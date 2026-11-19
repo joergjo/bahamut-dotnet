@@ -65,6 +65,7 @@ public static partial class RuleText
             EnvelopeRules.E2 => AtLevel().Match(violation.Detail),
             EnvelopeRules.E3 => Adjacent().Match(violation.Detail),
             EnvelopeRules.E7 => People().Match(violation.Detail),
+            EnvelopeRules.E4 => Untrusted().Match(violation.Detail),
             _ => Match.Empty,
         };
         return (violation.Rule, match.Success) switch
@@ -73,6 +74,9 @@ public static partial class RuleText
             (EnvelopeRules.E2, true) => $"enters {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E3, true) => $"runs next to {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E7, true) => $"enters {match.Groups["zone"].Value}, where people work",
+            (EnvelopeRules.E4, true) => match.Groups["off"].Success
+                ? $"cannot be checked: {Origins.AgentDisplayName(EnvelopeRules.RiskSource)} is switched off"
+                : $"cannot be checked: no sign of life from {Origins.AgentDisplayName(EnvelopeRules.RiskSource)}",
             _ => Of(violation.Rule) ?? "breaks a safety rule",
         };
     }
@@ -95,6 +99,10 @@ public static partial class RuleText
 
     [GeneratedRegex(@"^(?<zone>\S+) has people")]
     private static partial Regex People();
+
+    // E4 on untrusted risk levels (increment 20): "safety-risk is switched off, ..." or "no sign of life from safety-risk ...".
+    [GeneratedRegex(@"^(?:(?<off>safety-risk is switched off)|no sign of life from safety-risk)")]
+    private static partial Regex Untrusted();
 }
 
 /// <summary>
@@ -125,6 +133,7 @@ public static class PlainText
                 TruckStatus.EnRoute => $"{f.TruckId} at {Place(f.Node)}, driving to {f.Route[^1]}",
                 TruckStatus.ManualDispatch => $"{f.TruckId} waits for a person at {Place(f.Node)}",
                 TruckStatus.Halted => $"{f.TruckId} stopped at {Place(f.Node)}",
+                TruckStatus.FailSafe => $"{f.TruckId} stopped at {Place(f.Node)}: no signal from the safety layer",
                 _ => $"{f.TruckId} at {Place(f.Node)}",
             },
             Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => (l.Locked, l.Reason) switch

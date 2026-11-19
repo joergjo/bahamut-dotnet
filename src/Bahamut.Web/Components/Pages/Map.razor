@@ -116,6 +116,7 @@
         TruckStatus.Idle => $"idle at {truck.Node}",
         TruckStatus.Halted => $"halted by the safety layer, last passed {truck.Node}",
         TruckStatus.ManualDispatch => $"stopped, last passed {truck.Node}; waiting for manual dispatch",
+        TruckStatus.FailSafe => $"stopped, last passed {truck.Node}: no heartbeat from the safety layer",
         _ => truck.Node,
     };
 

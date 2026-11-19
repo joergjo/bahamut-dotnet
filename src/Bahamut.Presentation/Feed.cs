@@ -231,9 +231,9 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             }
 
             latest = latest is { } t ? Math.Max(t, evt.SimTimeMs) : evt.SimTimeMs;
-            if (evt.Subject == Subjects.SimTick)
+            if (evt.Subject == Subjects.SimTick || Subjects.IsHeartbeat(evt.Subject))
             {
-                entry = null; // the clock moves the time shown; it is not a row (decision 0013)
+                entry = null; // the clock moves the time shown; it is not a row (decision 0013); nor is a heartbeat (increment 20)
             }
             else
             {
@@ -355,7 +355,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.EnvelopeVerdict => evt.Read<EnvelopeVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
             Subjects.FleetRecommendation => FeedTone.Warning,
             Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,
-            Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch ? FeedTone.Warning : FeedTone.Normal,
+            Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch or TruckStatus.FailSafe ? FeedTone.Warning : FeedTone.Normal,
             Subjects.HumanDecision => FeedTone.Notice,
             Subjects.SurveyReport => FeedTone.Notice,
             Subjects.SimStatus => evt.Read<SimStatus>().State == SimState.Waiting ? FeedTone.Notice : FeedTone.Normal,

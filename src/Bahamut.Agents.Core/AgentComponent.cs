@@ -6,7 +6,8 @@ namespace Bahamut.Agents.Core;
 /// <summary>
 /// Wraps an <see cref="IAgent{TState}"/> as an event component: keeps its state, filters its
 /// subscriptions, honours its kill-switch ("kill" stops output, "resume" starts again), attaches
-/// rationales and numbers its output events ("safety-risk-0001"). The live
+/// rationales and numbers its output events ("safety-risk-0001"). While switched on it publishes a
+/// <see cref="Heartbeat"/> on every clock tick (increment 20). The live
 /// <see cref="AgentHost{TState}"/> and the demo kernel both use it, so they behave identically.
 /// </summary>
 public sealed class AgentComponent<TState>(IAgent<TState> agent, IRationaleProvider rationale, TextWriter? log = null) : IEventComponent
@@ -31,15 +32,26 @@ public sealed class AgentComponent<TState>(IAgent<TState> agent, IRationaleProvi
             return [];
         }
 
-        if (killed || !SubjectMatcher.MatchesAny(agent.Subscriptions, evt.Subject))
+        if (killed)
         {
             return [];
+        }
+
+        // A sign of life on every clock tick while switched on (increment 20); not an agent output, so it has its own ids.
+        var published = new List<BusEvent>();
+        if (evt.Subject == Subjects.SimTick)
+        {
+            published.Add(Heartbeat.At(agent.Name, evt.SimTimeMs));
+        }
+
+        if (!SubjectMatcher.MatchesAny(agent.Subscriptions, evt.Subject))
+        {
+            return published;
         }
 
         var step = agent.Decide(state, evt);
         state = step.State;
 
-        var published = new List<BusEvent>(step.Outputs.Count);
         foreach (var output in step.Outputs)
         {
             var payload = output.Payload;

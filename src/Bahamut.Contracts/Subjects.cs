@@ -63,6 +63,19 @@ public static class Subjects
     /// <summary>Presenter commands for the simulator in panel mode: start, continue, speed, reset (decision 0009).</summary>
     public const string SimControl = "bahamut.sim.control";
 
+    /// <summary>Prefix of every heartbeat subject (increment 20); the component's name follows.</summary>
+    public const string HeartbeatPrefix = "bahamut.heartbeat.";
+
+    /// <summary>The heartbeat subject of <paramref name="component"/>, e.g. <c>bahamut.heartbeat.safety-layer</c>.</summary>
+    public static string Heartbeat(string component) => HeartbeatPrefix + component;
+
+    /// <summary>True for any heartbeat: a sign of life, never a row in the feed or a step on stage.</summary>
+    public static bool IsHeartbeat(string subject)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        return subject.StartsWith(HeartbeatPrefix, StringComparison.Ordinal);
+    }
+
     /// <summary>Prefix of every kill-switch subject; the agent's name follows.</summary>
     public const string KillSwitchPrefix = "bahamut.control.killswitch.";
 

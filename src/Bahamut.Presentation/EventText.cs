@@ -60,6 +60,7 @@ public static class EventText
                 : $"presenter: {c.Action}",
             var subject when Subjects.IsKillSwitch(subject, out var agent) =>
                 $"kill switch {agent}: {(evt.Read<ControlCommand>().SwitchesOff ? "ENGAGED" : "released")}",
+            var subject when Subjects.IsHeartbeat(subject) => $"heartbeat of {evt.Read<Heartbeat>().Component}",
             _ => evt.Payload.GetRawText(),
         };
     }

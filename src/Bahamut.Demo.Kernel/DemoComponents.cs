@@ -3,6 +3,7 @@ using Bahamut.Agents.FleetDispatch;
 using Bahamut.Agents.Maintenance;
 using Bahamut.Agents.ShiftPlanning;
 using Bahamut.Agents.SafetyRisk;
+using Bahamut.Contracts;
 using Bahamut.Contracts.Messaging;
 using Bahamut.Safety.Envelope;
 using Bahamut.Safety.ExclusionZone;
@@ -30,6 +31,7 @@ public static class DemoComponents
             // Deterministic safety layer
             new ExclusionZoneController(),
             new SafetyEnvelope(),
+            new HeartbeatComponent(Heartbeat.SafetyLayer),
 
             // Agents
             new AgentComponent<SafetyRiskState>(new SafetyRiskAgent(), rationale),

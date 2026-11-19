@@ -94,7 +94,7 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
     public static bool Counts(BusEvent evt)
     {
         ArgumentNullException.ThrowIfNull(evt);
-        return evt.Subject != Subjects.FleetCommandApproved &&
+        return evt.Subject != Subjects.FleetCommandApproved && !Subjects.IsHeartbeat(evt.Subject) &&
                (Feed.AgentNames.Contains(evt.Source) || evt.Source is ExclusionZoneController.ComponentName or SafetyEnvelope.ComponentName);
     }
 

@@ -1,4 +1,5 @@
 using Bahamut.Bus.Nats;
+using Bahamut.Contracts;
 using Bahamut.Contracts.Messaging;
 using Bahamut.Safety.Envelope;
 using Bahamut.Safety.ExclusionZone;
@@ -16,7 +17,8 @@ Console.CancelKeyPress += (_, e) =>
 
 await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-safety", cts.Token);
 Console.WriteLine($"[{ExclusionZoneController.ComponentName}] listening on {string.Join(", ", ExclusionZoneRules.WorldSubjects)}");
-Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Bahamut.Contracts.Subjects.FleetCommandProposed} (rules E1-E6)");
+Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Subjects.FleetCommandProposed} (rules E1-E7)");
+Console.WriteLine($"[{Heartbeat.SafetyLayer}] heartbeat on {Subjects.Heartbeat(Heartbeat.SafetyLayer)} every clock tick");
 
 try
 {
@@ -24,7 +26,8 @@ try
     // starts from a fresh component (decision 0009).
     await Task.WhenAll(
         new ComponentHost(() => new ExclusionZoneController(), bus, Console.Out).RunAsync(cts.Token),
-        new ComponentHost(() => new SafetyEnvelope(), bus, Console.Out).RunAsync(cts.Token));
+        new ComponentHost(() => new SafetyEnvelope(), bus, Console.Out).RunAsync(cts.Token),
+        new ComponentHost(new HeartbeatComponent(Heartbeat.SafetyLayer), bus, TextWriter.Null).RunAsync(cts.Token));
 }
 catch (OperationCanceledException)
 {

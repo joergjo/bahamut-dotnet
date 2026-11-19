@@ -76,6 +76,13 @@ public enum TruckStatus
     /// dispatch it and ignores further commands from the dispatch agent.
     /// </summary>
     ManualDispatch,
+
+    /// <summary>
+    /// Autonomous truck stopped by the fleet simulator itself because the safety layer's heartbeat is missing
+    /// (<see cref="Heartbeat.MissedLimit"/> ticks in a row, increment 20); ignores commands. When heartbeats return it is
+    /// idle again (or back in manual dispatch) and waits for dispatch or a person to send it.
+    /// </summary>
+    FailSafe,
 }
 
 /// <summary>One truck as the simulator sees it. Published at start and on every change.</summary>
@@ -228,6 +235,28 @@ public sealed record SimStatus(
 
 /// <summary>A tick of the simulated clock on <c>bahamut.sim.tick</c>; the event's <c>SimTimeMs</c> is the time. Carries nothing else.</summary>
 public sealed record SimTick;
+
+/// <summary>
+/// A sign of life on <c>bahamut.heartbeat.&lt;component&gt;</c> (increment 20): published on every clock tick by the safety
+/// layer (<see cref="SafetyLayer"/>, read by the fleet simulator) and by every agent that is not switched off (the envelope
+/// reads <c>safety-risk</c>'s). The event's <c>SimTimeMs</c> is the tick's time. The kernel does not log heartbeats, like
+/// ticks; what their absence causes (a fail-safe stop, an E4 rejection) is logged.
+/// </summary>
+public sealed record Heartbeat(string Component)
+{
+    /// <summary>The safety host's heartbeat: exclusion zone controller and envelope are running.</summary>
+    public const string SafetyLayer = "safety-layer";
+
+    /// <summary>Missed heartbeats tolerated: the tick after this many ticks without a heartbeat counts as a failure.</summary>
+    public const int MissedLimit = 2;
+
+    /// <summary>The heartbeat of <paramref name="component"/> at a tick; its id names the component and the time.</summary>
+    public static BusEvent At(string component, long simTimeMs)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+        return BusEvent.Create($"{component}-heartbeat-{SimClock.Format(simTimeMs)}", Subjects.Heartbeat(component), simTimeMs, component, new Heartbeat(component));
+    }
+}
 
 /// <summary>
 /// One line for the audience on <c>bahamut.sim.caption</c>: what the act is about, shown at the bottom of the map until
