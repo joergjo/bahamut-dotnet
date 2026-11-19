@@ -213,10 +213,43 @@ public class EnvelopeTests
         Assert.Equal([EnvelopeRules.E1], Rules(after, Command("auto", ViaSection1)));
     }
 
-    // ---- Property: no approval ever violates E1-E3 ---------------------------------------------------
+    // ---- E7: no autonomous route into a zone with people (increment 19) -------------------------------
+
+    private static EnvelopeState WithCrews(EnvelopeState state, params (string Crew, string Zone, int Headcount)[] crews) =>
+        state with { Crews = state.Crews.SetItems(crews.Select(c => KeyValuePair.Create(c.Crew, new CrewPosition(c.Crew, c.Zone, c.Headcount)))) };
 
     [Fact]
-    public void No_approval_over_all_routes_of_the_graph_violates_E1_to_E3()
+    public void E7_no_autonomous_truck_into_a_zone_with_people()
+    {
+        var world = WithCrews(World(), ("crew-b", "section-1", 4));
+
+        var violation = Assert.Single(EnvelopeRules.Check(world, Command("auto", ViaSection1)));
+        Assert.Equal((EnvelopeRules.E7, "section-1 has people (crew-b)"), (violation.Rule, violation.Detail));
+        Assert.Empty(Rules(world, Command("auto", ViaRamp)));       // section-2 has nobody
+        Assert.Empty(Rules(world, Command("manned", ViaSection1))); // people drive manned trucks
+    }
+
+    [Fact]
+    public void E7_follows_the_latest_position_and_ignores_empty_crews_and_the_zone_a_truck_leaves()
+    {
+        var (moved, _) = EnvelopeRules.Apply(World(), BusEvent.Create("a", Subjects.CrewPosition, 0, "simulator", new CrewPosition("crew-b", "section-1", 4)));
+        Assert.Equal([EnvelopeRules.E7], Rules(moved, Command("auto", ViaSection1)));
+        var (away, _) = EnvelopeRules.Apply(moved, BusEvent.Create("b", Subjects.CrewPosition, 1, "crew-sim", new CrewPosition("crew-b", "section-4", 4)));
+        Assert.Empty(Rules(away, Command("auto", ViaSection1)));
+
+        Assert.Empty(Rules(WithCrews(World(), ("crew-x", "section-1", 0)), Command("auto", ViaSection1)));
+
+        // A truck may always drive out of a zone that has people, and a stop there passes.
+        var withPeople = WithCrews(World(), ("crew-b", "section-1", 4));
+        var inSection1 = withPeople with { Trucks = withPeople.Trucks.SetItem("auto", withPeople.Trucks["auto"] with { Node = "section-1" }) };
+        Assert.Empty(Rules(inSection1, Command("auto", "section-1", "section-2")));
+        Assert.Empty(Rules(inSection1, Command("auto", "section-1")));
+    }
+
+    // ---- Property: no approval ever violates E1-E3 or E7 ---------------------------------------------
+
+    [Fact]
+    public void No_approval_over_all_routes_of_the_graph_and_crew_placements_violates_E1_to_E3_or_E7()
     {
         var random = new Random(4711); // seeded: the same worlds on every run
         var levels = Enum.GetValues<TarpLevel>();
@@ -229,7 +262,8 @@ public class EnvelopeTests
         {
             var locked = MineLayout.Zones.Where(_ => random.Next(4) == 0).ToList();
             var zoneLevels = MineLayout.Zones.ToDictionary(z => z, _ => levels[random.Next(levels.Length)]);
-            var state = World(locked, zoneLevels);
+            var crews = Enumerable.Range(0, random.Next(4)).Select(i => ($"crew-{i}", MineLayout.Zones[random.Next(MineLayout.Zones.Count)], random.Next(3))).ToArray();
+            var state = WithCrews(World(locked, zoneLevels), crews);
 
             foreach (var route in routes)
             {
@@ -249,6 +283,7 @@ public class EnvelopeTests
                     {
                         Assert.DoesNotContain(entered, z => zoneLevels[z] >= TarpLevel.Orange);                 // E2
                         Assert.DoesNotContain(entered, z => MineLayout.Neighbours(z).Any(n => zoneLevels[n] >= TarpLevel.Orange)); // E3
+                        Assert.DoesNotContain(entered, z => crews.Any(c => c.Item2 == z && c.Item3 > 0));          // E7
                     }
                 }
             }
@@ -260,33 +295,30 @@ public class EnvelopeTests
     // ---- Kernel: the act 3 sequence, with proposals scripted by hand ---------------------------------
 
     [Fact]
-    public async Task In_the_main_scenario_the_ramp_route_is_rejected_and_the_section_1_route_approved_and_driven()
+    public async Task In_the_main_scenario_the_ramp_route_and_the_route_through_crew_b_are_rejected_and_the_way_back_approved()
     {
         var items = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()).ToList();
         var seismic = items.FindIndex(i => i.Event?.Subject == Subjects.SensorSeismic);
         var at = items[seismic].SimTimeMs;
         ScheduledItem Proposal(string id, string[] route) =>
             new(at, BusEvent.Create(id, Subjects.FleetCommandProposed, at, "fleet-dispatch", new FleetCommand(id, "truck-a", route, "fleet-dispatch", "section-4 at orange")), null);
-        items.InsertRange(seismic + 1, [Proposal("cmd-1", ViaRamp), Proposal("cmd-2", ViaSection1)]);
+        items.InsertRange(seismic + 1, [Proposal("cmd-1", ViaRamp), Proposal("cmd-2", ViaSection1), Proposal("cmd-3", [MineLayout.Decline, MineLayout.Crusher])]);
 
         // Without fleet dispatch, so only the hand-written proposals reach the envelope.
         var components = DemoComponents.Create().Where(c => c.Name != Bahamut.Agents.FleetDispatch.FleetDispatchAgent.AgentName);
         var log = await new DemoKernel(components).RunAsync(items, TestContext.Current.CancellationToken);
 
         var verdicts = log.Where(e => e.Subject == Subjects.EnvelopeVerdict).Select(e => e.Read<EnvelopeVerdict>()).ToList();
-        Assert.Equal(2, verdicts.Count);
+        Assert.Equal(3, verdicts.Count);
         Assert.Equal(("cmd-1", false, EnvelopeRules.E3), (verdicts[0].CommandId, verdicts[0].Approved, verdicts[0].Violations.Single().Rule));
-        Assert.Equal(("cmd-2", true), (verdicts[1].CommandId, verdicts[1].Approved));
+        Assert.Equal(("cmd-2", false, EnvelopeRules.E7), (verdicts[1].CommandId, verdicts[1].Approved, verdicts[1].Violations.Single().Rule)); // crew-b (increment 19)
+        Assert.Equal(("cmd-3", true), (verdicts[2].CommandId, verdicts[2].Approved));
 
         var approved = log.Single(e => e.Subject == Subjects.FleetCommandApproved);
         Assert.Equal(SafetyEnvelope.ComponentName, approved.Source);
         var truckA = log.Where(e => e.Subject == Subjects.FleetState && e.Read<FleetState>().TruckId == "truck-a").Select(e => e.Read<FleetState>()).ToList();
-        Assert.Contains(truckA, s => s.CommandId == "cmd-2" && s.Route.SequenceEqual(ViaSection1));
-        Assert.DoesNotContain(truckA, s => s.Node == "section-4");
-        // Departs the decline at T+12:00; section-1 at T+17:00, section-2 only at T+21:30. The act 5 kill
-        // switch (T+20:30) stops it before that.
-        Assert.Equal(("section-1", TruckStatus.EnRoute), (truckA[^2].Node, truckA[^2].Status));
-        Assert.Equal(("section-1", TruckStatus.ManualDispatch), (truckA[^1].Node, truckA[^1].Status));
+        Assert.Contains(truckA, s => s.CommandId == "cmd-3" && s.Route[^1] == MineLayout.Crusher);
+        Assert.DoesNotContain(truckA, s => s.Node is "section-4" or "section-1");
     }
 
     // ---- Structure ---------------------------------------------------------------------------------

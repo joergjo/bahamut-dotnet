@@ -244,7 +244,7 @@ public class PanelTests
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);
         await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct, from);
-        await WaitFor(bus, e => e.Id == "fleet-sim-0008", ct, from);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0007", ct, from);
 
         // The clock runs on for an hour after the script (decision 0013): the section-3 release and the halt lift follow.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().Note == SimulationRunner.ClockStopped, ct, from);

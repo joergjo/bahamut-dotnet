@@ -234,10 +234,10 @@ public class ControlResilienceTests
         var kill = log.Single(e => e.Subject == Subjects.KillSwitch(Dispatch));
         var after = log.SkipWhile(e => e != kill).Skip(1).ToList();
 
-        // Right after the kill only the autonomous trucks report (manual dispatch: truck-a on its way, truck-c at the crusher
-        // where act 5 stopped it); then only the safety layer's releases follow.
+        // Right after the kill only the autonomous trucks report (manual dispatch: truck-a at the decline where act 3 stopped
+        // it, increment 19; truck-c at the crusher where act 5 stopped it); then only the safety layer's releases follow.
         Assert.Equal(
-            [("truck-a", TruckStatus.ManualDispatch, "section-1"), ("truck-c", TruckStatus.ManualDispatch, MineLayout.Crusher)],
+            [("truck-a", TruckStatus.ManualDispatch, MineLayout.Decline), ("truck-c", TruckStatus.ManualDispatch, MineLayout.Crusher)],
             after.Take(2).Select(e => e.Read<FleetState>()).Select(t => (t.TruckId, t.Status, t.Node)));
         Assert.All(after.Skip(2), e => Assert.Equal(ExclusionZoneController.ComponentName, e.Source));
     }
@@ -254,7 +254,7 @@ public class ControlResilienceTests
             items.RemoveAll(i => i.Event?.Subject == Subjects.KillSwitch(Dispatch));
         }
 
-        var late = new FleetCommand("fleet-dispatch-cmd-late", "truck-a", ["section-1", "section-2"], Dispatch, "in flight");
+        var late = new FleetCommand("fleet-dispatch-cmd-late", "truck-a", [MineLayout.Decline, MineLayout.Crusher], Dispatch, "in flight");
         Insert(items, Item(Event(Subjects.FleetCommandProposed, "T+20:30", Dispatch, late)));
         Insert(items, Item(Event(Subjects.BlastFired, "T+21:00", "presenter", new BlastFired("section-2"))));
         Insert(items, Item(Event(Subjects.SensorSeismic, "T+21:30", "presenter", new SeismicEvent("section-1", 1.6))));
@@ -284,11 +284,9 @@ public class ControlResilienceTests
         Assert.Contains(killed, e => e.Subject == Subjects.ZoneLock && e.Read<ZoneLock>().Zone == "section-2");
         Assert.Contains(killed, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>().Zone == "section-1");
 
-        // The halt still stops truck-a in section-1; once it is lifted (X5) the truck waits for manual dispatch again.
-        var states = killed.Where(e => e.Subject == Subjects.FleetState && e.SimTimeMs >= SimClock.Parse("T+21:30"))
-            .Select(e => e.Read<FleetState>())
-            .Select(s => (s.TruckId, s.Status, s.Node));
-        Assert.Equal([("truck-a", TruckStatus.Halted, "section-1"), ("truck-a", TruckStatus.ManualDispatch, "section-1")], states);
+        // truck-a stays where the kill switch found it, waiting for a person at the decline.
+        var truckA = killed.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Last(s => s.TruckId == "truck-a");
+        Assert.Equal((TruckStatus.ManualDispatch, MineLayout.Decline), (truckA.Status, truckA.Node));
     }
 
     private static ScheduledItem Item(BusEvent evt) => new(evt.SimTimeMs, evt, null);

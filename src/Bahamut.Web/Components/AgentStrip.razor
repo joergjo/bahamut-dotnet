@@ -5,7 +5,8 @@
 <ul class="agent-strip">
     @foreach (var agent in Agents)
     {
-        <li @key="agent.Name" class="agent-chip @(agent.Killed ? "killed" : agent.Outputs == 0 ? "waiting" : "") @(agent.Warning is not null && !agent.Killed ? "warning" : "")">
+        var warning = agent.Killed ? null : agent.WarningAt(Now);
+        <li @key="agent.Name" class="agent-chip @(agent.Killed ? "killed" : agent.Outputs == 0 ? "waiting" : "") @(warning is not null ? "warning" : "")">
             @if (Glows(agent))
             {
                 @* A new element per output restarts the glow animation. *@
@@ -14,7 +15,7 @@
             <span class="agent-name">@Origins.AgentDisplayName(agent.Name)</span>
             <span class="agent-state">@(agent.Killed ? "switched off" : "")</span>
             <span class="agent-detail" title="@agent.Last">@(agent.Last ?? "no output yet")</span>
-            @if (agent.Warning is { } warning && !agent.Killed)
+            @if (warning is not null)
             {
                 <span class="agent-warning">⚠ @warning</span>
             }
@@ -40,6 +41,10 @@
     /// <summary>The presenter action a gate waits for ("kill fleet-dispatch"); that agent's switch is red and pulses.</summary>
     [Parameter]
     public string? ExpectedAction { get; set; }
+
+    /// <summary>The simulated time now: a rejection warning fades after <see cref="AgentActivity.WarningFreshMs"/> (increment 19).</summary>
+    [Parameter]
+    public long? Now { get; set; }
 
     /// <summary>A command is being sent; the switches are disabled meanwhile.</summary>
     [Parameter]

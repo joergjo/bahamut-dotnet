@@ -8,6 +8,9 @@ namespace Bahamut.Presentation;
 /// <para>A maintenance window that starts more than <see cref="LaterThresholdMs"/> after the simulator's time is not
 /// listed there but under <see cref="Later"/> (increment 18e): nothing needs deciding now. It is still a proposal for a
 /// person; only its place on screen changes.</para>
+/// <para>With <c>revealed</c> (increment 19) an item shows only once the reveal has shown the event behind it, so a
+/// card does not give away a step the presenter has not reached yet (act 3's hand-over of truck-a during act 2). The item
+/// a gate awaits always shows: gates are never held back.</para>
 /// </summary>
 public static class NeedsAPerson
 {
@@ -28,10 +31,10 @@ public static class NeedsAPerson
     }
 
     /// <summary>Open items that can wait (see <see cref="IsLater"/>), soonest first.</summary>
-    public static IReadOnlyList<InboxItem> Later(InboxSnapshot inbox)
+    public static IReadOnlyList<InboxItem> Later(InboxSnapshot inbox, IReadOnlySet<string>? revealed = null)
     {
         ArgumentNullException.ThrowIfNull(inbox);
-        return [.. inbox.Open.Where(i => IsLater(inbox, i)).OrderBy(i => i.StartsAtSimTimeMs)];
+        return [.. inbox.Open.Where(i => IsLater(inbox, i) && Shown(inbox, i, revealed)).OrderBy(i => i.StartsAtSimTimeMs)];
     }
 
     /// <summary>The open item the simulator waits for at a gate, or null (no gate, or the gate names no open item).</summary>
@@ -42,10 +45,14 @@ public static class NeedsAPerson
     }
 
     /// <summary>The open items in the order the control room lists them.</summary>
-    public static IReadOnlyList<InboxItem> Items(InboxSnapshot inbox)
+    /// <param name="revealed">Event ids the reveal has shown; null shows every item.</param>
+    public static IReadOnlyList<InboxItem> Items(InboxSnapshot inbox, IReadOnlySet<string>? revealed = null)
     {
         ArgumentNullException.ThrowIfNull(inbox);
         var awaited = AwaitedItem(inbox);
-        return [.. inbox.Open.Where(i => !IsLater(inbox, i)).OrderByDescending(i => i.Id == awaited).ThenByDescending(i => i.SimTimeMs)];
+        return [.. inbox.Open.Where(i => !IsLater(inbox, i) && Shown(inbox, i, revealed)).OrderByDescending(i => i.Id == awaited).ThenByDescending(i => i.SimTimeMs)];
     }
+
+    private static bool Shown(InboxSnapshot inbox, InboxItem item, IReadOnlySet<string>? revealed) =>
+        revealed is null || revealed.Contains(item.EventId) || item.Id == AwaitedItem(inbox);
 }

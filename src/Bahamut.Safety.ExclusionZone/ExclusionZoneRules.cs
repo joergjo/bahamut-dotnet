@@ -19,16 +19,25 @@ public sealed record ExclusionZoneState(
         ImmutableSortedSet.Create<string>(StringComparer.Ordinal),
         ImmutableSortedDictionary.Create<string, HaltCauses>(StringComparer.Ordinal));
 
+    /// <summary>Where every crew with people is (crew id to zone), for rule X6.</summary>
+    public ImmutableSortedDictionary<string, string> People { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Where every autonomous truck is (truck id to node), for rule X6.</summary>
+    public ImmutableSortedDictionary<string, string> Autonomous { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+
     public bool IsLocked(string zone) => LockedUntil.ContainsKey(zone) || GasLocked.Contains(zone);
+
+    public bool HasPeople(string zone) => People.Values.Contains(zone);
 }
 
 /// <summary>
 /// What holds a zone's halt: a seismic event (until <paramref name="SeismicUntil"/>, the end of its quiet
-/// window) and/or flammable gas (until the gas lock is released). The halt is lifted when neither holds.
+/// window), flammable gas (until the gas lock is released) and/or people next to an autonomous truck (until the zone
+/// has no people any more, <paramref name="People"/>, rule X6). The halt is lifted when none holds.
 /// </summary>
-public sealed record HaltCauses(long? SeismicUntil, bool Gas)
+public sealed record HaltCauses(long? SeismicUntil, bool Gas, bool People = false)
 {
-    public bool Holds => SeismicUntil is not null || Gas;
+    public bool Holds => SeismicUntil is not null || Gas || People;
 }
 
 /// <summary>Something the controller publishes: a subject and its payload.</summary>
@@ -51,8 +60,11 @@ public sealed record SafetyOutput(string Subject, object Payload);
 /// <item>X5: a halt is lifted (<c>fleet.halt.lifted</c>) once all its causes have cleared: a seismic halt
 /// after <see cref="SeismicQuietWindow"/> without another seismic event of <see cref="HaltMagnitude"/> or more
 /// in the zone (published with the first world event at or after the end of the window, like X1), a gas
-/// halt when the zone's gas lock is released. Lifting only allows a person or dispatch to move the
-/// vehicles again; it moves nothing itself.</item>
+/// halt when the zone's gas lock is released, a people halt when the zone has no people any more. Lifting only
+/// allows a person or dispatch to move the vehicles again; it moves nothing itself.</item>
+/// <item>X6 (increment 19): when people (<c>crew.position</c>, headcount above zero) and an autonomous truck
+/// (<c>fleet.state</c>) are in the same zone, halt autonomous vehicles there, once; it holds until the zone has no
+/// people any more (X5). A runtime backstop: the envelope's E7 keeps autonomous routes out of zones with people.</item>
 /// </list>
 /// A zone held by both a blast lock and a gas lock is released only when both have ended.
 /// </summary>
@@ -77,6 +89,12 @@ public static class ExclusionZoneRules
     public const string ReentryWindowElapsed = "re-entry window elapsed";
 
     public const string FlammableGas = "flammable gas";
+
+    /// <summary>Start of an X6 halt's reason ("people and an autonomous truck in section-1").</summary>
+    public const string PeopleAndTruck = "people and an autonomous truck";
+
+    /// <summary>Start of an X6 halt's lift reason ("no people in section-1 any more").</summary>
+    public const string NoPeople = "no people in";
 
     /// <summary>The only subjects the controller reads (X3).</summary>
     public static IReadOnlyList<string> WorldSubjects { get; } =
@@ -107,6 +125,16 @@ public static class ExclusionZoneRules
         var haltingZone = seismic is { Magnitude: >= HaltMagnitude } ? seismic.NearZone : null;
         var next = state;
         var outputs = new List<SafetyOutput>();
+
+        // X6: keep track of where people and autonomous trucks are.
+        if (evt.Subject == Subjects.CrewPosition && evt.Read<CrewPosition>() is var crew)
+        {
+            next = next with { People = crew.Headcount > 0 ? next.People.SetItem(crew.CrewId, crew.Zone) : next.People.Remove(crew.CrewId) };
+        }
+        else if (evt.Subject == Subjects.FleetState && evt.Read<FleetState>() is { Type: TruckType.Autonomous } truck)
+        {
+            next = next with { Autonomous = next.Autonomous.SetItem(truck.TruckId, truck.Node) };
+        }
 
         void Release(string zone, string reason)
         {
@@ -170,6 +198,22 @@ public static class ExclusionZoneRules
                 methane.Zone,
                 Inv($"methane {methane.Percent:0.0#}%, threshold {GasLockPercent:0.0}%"))));
             Hold(methane.Zone, c => c with { Gas = true });
+        }
+
+        // X6: people and an autonomous truck in one zone halt autonomous vehicles there; the halt holds until the people
+        // have left (X5).
+        foreach (var zone in MineLayout.Zones)
+        {
+            var held = next.Halts.GetValueOrDefault(zone) is { People: true };
+            if (!held && next.HasPeople(zone) && next.Autonomous.Values.Contains(zone))
+            {
+                outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(zone, $"{PeopleAndTruck} in {zone}")));
+                Hold(zone, c => c with { People = true });
+            }
+            else if (held && !next.HasPeople(zone))
+            {
+                Clear(zone, c => c with { People = false }, $"{NoPeople} {zone} any more");
+            }
         }
 
         return (next, outputs);

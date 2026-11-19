@@ -197,14 +197,18 @@ public class FleetTests
     }
 
     [Fact]
-    public async Task In_the_kernel_the_replanned_truck_reports_its_new_loading_point()
+    public async Task In_the_kernel_a_stopped_truck_keeps_its_loading_point()
     {
         var log = await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
 
         var truckA = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-a").ToList();
-        Assert.All(truckA.Where(s => s.CommandId is null), s => Assert.Equal("section-4", s.LoadingPoint));
-        Assert.All(truckA.Where(s => s.CommandId is not null), s => Assert.Equal("section-2", s.LoadingPoint));
-        Assert.Contains(truckA, s => s.CommandId is not null);
+        // Act 3 ends in a stop at the decline (increment 19): a stop command keeps the loading point.
+        Assert.All(truckA, s => Assert.Equal("section-4", s.LoadingPoint));
+        Assert.Contains(truckA, s => s.CommandId == "fleet-dispatch-cmd-0004" && s.Route.Count == 0);
+
+        // truck-c's stop at the crusher keeps its loading point too.
+        Assert.All(log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-c"),
+            s => Assert.Equal("section-3", s.LoadingPoint));
     }
 
     [Theory]

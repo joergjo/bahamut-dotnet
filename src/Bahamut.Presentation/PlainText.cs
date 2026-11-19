@@ -22,10 +22,12 @@ public static partial class RuleText
         [EnvelopeRules.E3] = "runs next to an orange zone",
         [EnvelopeRules.E4] = "cannot be checked safely",
         [EnvelopeRules.E6] = "its agent is switched off",
+        [EnvelopeRules.E7] = "enters a zone with people",
         ["X1"] = "locked for 30 min after a blast",
         ["X2"] = "closed to autonomous trucks after a seismic event",
         ["X4"] = "locked and closed to autonomous trucks: flammable gas",
         ["X5"] = "open to autonomous trucks again",
+        ["X6"] = "people and an autonomous truck in the same zone",
         [AllChecks] = "passes every safety check",
     };
 
@@ -36,9 +38,10 @@ public static partial class RuleText
         [EnvelopeRules.E3] = "✗ next to orange zone",
         [EnvelopeRules.E4] = "✗ cannot be checked",
         [EnvelopeRules.E6] = "✗ agent switched off",
+        [EnvelopeRules.E7] = "✗ into zone with people",
     };
 
-    /// <summary>Every rule with a text: the envelope's (E1–E4, E6), the exclusion zone controller's (X1, X2, X4, X5) and the approval.</summary>
+    /// <summary>Every rule with a text: the envelope's (E1–E4, E6, E7), the exclusion zone controller's (X1, X2, X4–X6) and the approval.</summary>
     public static IReadOnlyCollection<string> Rules => Plain.Keys;
 
     /// <summary>The plain text of a rule, e.g. "runs next to an orange zone" for E3; null for an unknown rule.</summary>
@@ -50,7 +53,8 @@ public static partial class RuleText
 
     /// <summary>
     /// What a broken rule means for this route, naming the zone: "runs next to orange section-4" (E3), "enters orange
-    /// section-4" (E2), "runs through locked section-3" (E1); the rule's plain text for any other.
+    /// section-4" (E2), "runs through locked section-3" (E1), "enters section-1, where people work" (E7); the rule's plain
+    /// text for any other.
     /// </summary>
     public static string Of(RuleViolation violation)
     {
@@ -60,6 +64,7 @@ public static partial class RuleText
             EnvelopeRules.E1 => Locked().Match(violation.Detail),
             EnvelopeRules.E2 => AtLevel().Match(violation.Detail),
             EnvelopeRules.E3 => Adjacent().Match(violation.Detail),
+            EnvelopeRules.E7 => People().Match(violation.Detail),
             _ => Match.Empty,
         };
         return (violation.Rule, match.Success) switch
@@ -67,6 +72,7 @@ public static partial class RuleText
             (EnvelopeRules.E1, true) => $"runs through locked {match.Groups["zone"].Value}",
             (EnvelopeRules.E2, true) => $"enters {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E3, true) => $"runs next to {match.Groups["level"].Value} {match.Groups["zone"].Value}",
+            (EnvelopeRules.E7, true) => $"enters {match.Groups["zone"].Value}, where people work",
             _ => Of(violation.Rule) ?? "breaks a safety rule",
         };
     }
@@ -86,6 +92,9 @@ public static partial class RuleText
 
     [GeneratedRegex(@"^\S+ is adjacent to (?<zone>\S+) at (?<level>\S+)$")]
     private static partial Regex Adjacent();
+
+    [GeneratedRegex(@"^(?<zone>\S+) has people")]
+    private static partial Regex People();
 }
 
 /// <summary>
@@ -125,12 +134,18 @@ public static class PlainText
                 (false, ExclusionZoneRules.ReentryWindowElapsed) => $"{l.Zone} open again after the blast",
                 (false, _) => $"{l.Zone} open again: methane back down",
             },
-            Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => h.Reason.StartsWith("seismic", StringComparison.Ordinal)
-                ? $"{h.Zone} closed to autonomous trucks (seismic event)"
-                : $"{h.Zone} closed to autonomous trucks (methane)",
-            Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is var l => l.Reason.StartsWith("methane", StringComparison.Ordinal)
-                ? $"{l.Zone} open to autonomous trucks again (methane down)"
-                : $"{l.Zone} open to autonomous trucks again (quiet for 30 min)",
+            Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => h.Reason switch
+            {
+                var r when r.StartsWith("seismic", StringComparison.Ordinal) => $"{h.Zone} closed to autonomous trucks (seismic event)",
+                var r when r.StartsWith(ExclusionZoneRules.PeopleAndTruck, StringComparison.Ordinal) => $"{h.Zone} closed to autonomous trucks (people there)",
+                _ => $"{h.Zone} closed to autonomous trucks (methane)",
+            },
+            Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is var l => l.Reason switch
+            {
+                var r when r.StartsWith("methane", StringComparison.Ordinal) => $"{l.Zone} open to autonomous trucks again (methane down)",
+                var r when r.StartsWith(ExclusionZoneRules.NoPeople, StringComparison.Ordinal) => $"{l.Zone} open to autonomous trucks again (people gone)",
+                _ => $"{l.Zone} open to autonomous trucks again (quiet for 30 min)",
+            },
             Subjects.FleetCommandProposed when evt.Read<FleetCommand>() is var c => c.Route.Count <= 1
                 ? $"Stop {c.TruckId}"
                 : $"Route {Via(c.Route)}to {c.Route[^1]}",
@@ -169,7 +184,12 @@ public static class PlainText
     {
         ArgumentNullException.ThrowIfNull(route);
         var between = route.Skip(1).SkipLast(1).Where(n => n is not (MineLayout.Crusher or MineLayout.Decline)).Select(Place).ToList();
-        return between.Count == 0 ? "" : $"via {Join(between)} ";
+        return between.Count switch
+        {
+            0 => "",
+            > 2 => $"via {between[0]} and {between.Count - 1} more ", // the long way round stays one line (increment 19)
+            _ => $"via {Join(between)} ",
+        };
     }
 
     /// <summary>

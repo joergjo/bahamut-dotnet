@@ -59,13 +59,13 @@ public class LivingMapTests
     [InlineData(Seismic, "T+05:00", null, "truck-a crusher>decline 0.67", "truck-b crusher>decline 0.67")]
     [InlineData(Seismic, "T+10:00", null, "truck-a decline>section-5-ramp 0.00", "truck-b decline>section-1 0.00")]
     [InlineData(Seismic, "T+11:00", null, "truck-a decline>section-5-ramp 0.22", "truck-b decline>section-1 0.20")]
-    // Act 3: re-routed at the decline; the simulator starts the new route there (it keeps no position between nodes).
-    [InlineData(Seismic, "T+12:00", null, "truck-a decline>section-1 0.00", "truck-b decline>section-1 0.40")]
-    [InlineData(Seismic, "T+15:00", null, "truck-a decline>section-1 0.60", "truck-b at section-1")]
-    [InlineData(Seismic, "T+17:00", null, "truck-a section-1>section-2 0.00", "truck-b at section-1")]
-    [InlineData(Seismic, "T+20:30", "sim-0010", "truck-a section-1>section-2 0.78", "truck-b at section-1")]
-    // Act 5: manual dispatch stops it at its last node passed (decision 0003).
-    [InlineData(Seismic, "T+20:30", null, "truck-a at section-1", "truck-b at section-1")]
+    // Act 3: every route is rejected, so dispatch stops truck-a at the decline, its last node passed (increment 19).
+    [InlineData(Seismic, "T+12:00", null, "truck-a at decline", "truck-b decline>section-1 0.40")]
+    [InlineData(Seismic, "T+15:00", null, "truck-a at decline", "truck-b at section-1")]
+    // Act 5: manual dispatch keeps it there.
+    [InlineData(Seismic, "T+20:30", null, "truck-a at decline", "truck-b at section-1")]
+    // The methane scenario re-routes truck-a at T+06:00 back at the crusher (decision 0003) and drives it to section-4.
+    [InlineData(Methane, "T+21:00", null, "truck-a decline>section-5-ramp 0.00", "truck-b at section-1")]
     [InlineData(Methane, "T+05:00", null, "truck-a crusher>decline 0.67", "truck-b crusher>decline 0.67")]
     [InlineData(Methane, "T+06:00", null, "truck-a crusher>decline 0.00", "truck-b crusher>decline 0.73")]
     [InlineData(Methane, "T+28:00", null, "truck-a section-5-ramp>section-4 0.83", "truck-b at section-1")]
@@ -100,7 +100,8 @@ public class LivingMapTests
     public void A_route_starts_with_its_first_report_and_keeps_its_start_while_the_truck_passes_nodes()
     {
         Assert.Equal(SimClock.Parse("T-05:00"), MapAt(Seismic, "T+11:00").Truck("truck-a").DepartedSimTimeMs); // reported at the decline at T+10:00
-        Assert.Equal(SimClock.Parse("T+12:00"), MapAt(Seismic, "T+18:00").Truck("truck-a").DepartedSimTimeMs); // reported at section-1 at T+17:00
+        Assert.Equal(SimClock.Parse("T+06:00"), MapAt(Methane, "T+22:00").Truck("truck-a").DepartedSimTimeMs); // re-routed at T+06:00, at the decline at T+21:00
+        Assert.Null(MapAt(Seismic, "T+13:00").Truck("truck-a").DepartedSimTimeMs); // stopped at the decline (increment 19)
         Assert.Null(MapAt(Seismic, "T+15:00").Truck("truck-b").DepartedSimTimeMs); // idle
     }
 
@@ -113,7 +114,7 @@ public class LivingMapTests
         Assert.Equal(MapLayout.LaneSpacing, Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2)), 6);
 
         var end = MapLayout.TruckPoints(MapAt(Seismic, "T+20:30"));
-        Assert.Equal([MapLayout.TruckSlot("section-1", 0, 2), MapLayout.TruckSlot("section-1", 1, 2)], [end["truck-a"], end["truck-b"]]);
+        Assert.Equal([MapLayout.TruckSlot(MineLayout.Decline, 0, 1), MapLayout.TruckSlot("section-1", 0, 1)], [end["truck-a"], end["truck-b"]]);
     }
 
     [Fact]

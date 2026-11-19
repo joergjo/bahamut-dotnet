@@ -33,7 +33,7 @@ const failures = [];
 // What each scenario looks like on stage: a crew that appears on the map right after the start (to catch a
 // mismatch with the scenario demo.sh started), the rationales the feed must hold at the end, and the show itself.
 const scenarios = {
-    'seismic-after-blast': { crew: 'crew-a', rationales: 11, prompts: 4, show: showSeismicAfterBlast },
+    'seismic-after-blast': { crew: 'crew-a', rationales: 14, prompts: 4, show: showSeismicAfterBlast },
     'methane-section-2': { crew: 'crew-c', rationales: 5, prompts: 4, show: showMethaneSection2 },
 };
 const plan = scenarios[scenario];
@@ -148,14 +148,18 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor('the recommendation, the last step of act 2', activity('Withdraw everyone from section-4'), 30);
     await sleep(2000);
     if (await evaluate("!!document.querySelector('.proposal')")) throw new Error('act 3 showed before the presenter continued');
+    const handOver = "[...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('Hand truck-a over to a person'))";
+    if (await evaluate(handOver)) throw new Error("act 3's hand-over card showed before the presenter continued");
     await scene('act2');
 
     // Act 3: the first Continue reveals it with its caption (dispatch's routes and the envelope's verdicts, step by step);
-    // the simulator stays paused at T+12:00 (increment 18g).
+    // the simulator stays paused at T+12:00 (increment 18g). Every route is rejected, the last one through a zone with
+    // people, and Fleet Dispatch hands truck-a over to a person (increment 19).
     await click('Continue');
     await waitFor('the act 3 caption on the map', `${caption}.startsWith('Act 3')`, 10);
     await waitFor('the rejected ramp route on the map', "!!document.querySelector('.proposal.verdict-rejected.fresh')", 30);
-    await waitFor('the approved route, the last step of act 3', "!!document.querySelector('.proposal.verdict-approved.fresh')", 30);
+    await waitFor('the route through crew-b rejected', activity('Route via section-1: rejected, enters section-1, where people work'), 30);
+    await waitFor("truck-a's hand-over under Needs a person, the last step of act 3", handOver, 30);
     if (await evaluate(`${state} !== 'paused'`)) throw new Error('the first Continue resumed the simulator instead of revealing act 3');
     await scene('act3');
     await click('Continue');

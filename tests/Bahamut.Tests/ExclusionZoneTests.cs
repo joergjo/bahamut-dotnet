@@ -157,6 +157,53 @@ public class ExclusionZoneTests
         Assert.Equal(ExclusionZoneController.ComponentName, halt.Source);
     }
 
+    // ---- X6: people and an autonomous truck in one zone (increment 19) --------------------------------
+
+    private BusEvent People(string time, string zone, int headcount = 4, string crew = "crew-b") =>
+        World(Subjects.CrewPosition, time, new CrewPosition(crew, zone, headcount));
+
+    private BusEvent Truck(string time, string node, TruckType type = TruckType.Autonomous, string id = "truck-a") =>
+        World(Subjects.FleetState, time, new FleetState(id, type, node, TruckStatus.EnRoute, "section-2", []));
+
+    private static FleetHalt Halt(SafetyOutput output)
+    {
+        Assert.Equal(Subjects.FleetHalt, output.Subject);
+        return Assert.IsType<FleetHalt>(output.Payload);
+    }
+
+    [Fact]
+    public void X6_people_and_an_autonomous_truck_in_one_zone_halt_autonomous_vehicles_there_once()
+    {
+        var outputs = Run(People("T+00:00", "section-1"), Truck("T+01:00", "decline"), Truck("T+02:00", "section-1"), Truck("T+03:00", "section-1"));
+
+        var halt = Halt(Assert.Single(outputs));
+        Assert.Equal(("section-1", "people and an autonomous truck in section-1"), (halt.Zone, halt.Reason));
+
+        // Either order: people walking into a zone where an autonomous truck stands halt it too.
+        Assert.Equal("section-2", Halt(Assert.Single(Run(Truck("T+00:00", "section-2"), People("T+01:00", "section-2")))).Zone);
+    }
+
+    [Fact]
+    public void X6_manned_trucks_and_empty_crews_do_not_halt()
+    {
+        Assert.Empty(Run(People("T+00:00", "section-1"), Truck("T+01:00", "section-1", TruckType.Manned)));
+        Assert.Empty(Run(People("T+00:00", "section-1", headcount: 0), Truck("T+01:00", "section-1")));
+    }
+
+    [Fact]
+    public void X6_the_halt_is_lifted_when_the_people_have_left_unless_another_cause_holds_it()
+    {
+        var outputs = Run(People("T+00:00", "section-1"), Truck("T+01:00", "section-1"), People("T+05:00", "section-2"));
+
+        Assert.Equal([Subjects.FleetHalt, Subjects.FleetHaltLifted], outputs.Select(o => o.Subject));
+        var lifted = Assert.IsType<FleetHaltLifted>(outputs[1].Payload);
+        Assert.Equal(("section-1", "no people in section-1 any more"), (lifted.Zone, lifted.Reason));
+
+        // A seismic halt in the same zone still holds after the people left (X5 lifts only when every cause has cleared).
+        var both = Run(Seismic("T+00:00", 1.8, "section-1"), People("T+00:00", "section-1"), Truck("T+01:00", "section-1"), People("T+05:00", "section-2"));
+        Assert.DoesNotContain(both, o => o.Subject == Subjects.FleetHaltLifted);
+    }
+
     // ---- A survey report is no release (increment 18g) ----------------------------------------------
 
     [Fact]

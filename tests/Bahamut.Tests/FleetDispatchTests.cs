@@ -37,39 +37,69 @@ public class FleetDispatchTests
     // ---- Act 3 in the main scenario ----------------------------------------------------------------
 
     [Fact]
-    public async Task Act_3_ramp_route_is_rejected_by_E3_then_the_next_route_is_approved_and_driven()
+    public async Task Act_3_every_route_is_rejected_and_truck_a_waits_at_the_decline_for_a_person()
     {
         var log = await RunKernel(BuiltInScenarios.SeismicAfterBlast());
+        var at = SimClock.Parse("T+12:00");
 
-        var act3 = log.Where(e => e.Subject is Subjects.FleetCommandProposed or Subjects.EnvelopeVerdict or Subjects.FleetCommandApproved && e.SimTimeMs == SimClock.Parse("T+12:00")).ToList();
+        // Three routes to section-2, shortest first, each rejected: the ramp next to orange section-4 (E3), section-1 where
+        // crew-b works (E7, increment 19), and the long way through locked section-3 and orange section-4, where crew-a
+        // still works (E1, E2, E3, E7).
+        var proposals = log.Where(e => e.Subject == Subjects.FleetCommandProposed && e.SimTimeMs == at).Select(e => e.Read<FleetCommand>()).ToList();
         Assert.Equal(
             [
-                (Subjects.FleetCommandProposed, "fleet-dispatch-cmd-0001"),
-                (Subjects.EnvelopeVerdict, "fleet-dispatch-cmd-0001"),
-                (Subjects.FleetCommandProposed, "fleet-dispatch-cmd-0002"),
-                (Subjects.EnvelopeVerdict, "fleet-dispatch-cmd-0002"),
-                (Subjects.FleetCommandApproved, "fleet-dispatch-cmd-0002"),
+                [MineLayout.Decline, Ramp, "section-2"],
+                [MineLayout.Decline, "section-1", "section-2"],
+                [MineLayout.Decline, Ramp, "section-4", "section-3", "section-2"],
+                [MineLayout.Decline], // then: stop at the decline
             ],
-            act3.Select(e => (e.Subject, e.Subject == Subjects.EnvelopeVerdict ? e.Read<EnvelopeVerdict>().CommandId : e.Read<FleetCommand>().Id)));
+            proposals.Select(c => c.Route));
+        var verdicts = log.Where(e => e.Subject == Subjects.EnvelopeVerdict && e.SimTimeMs == at).Select(e => e.Read<EnvelopeVerdict>()).ToList();
+        Assert.Equal(
+            ["E3", "E7", "E1 E2 E3 E7", ""],
+            verdicts.Select(v => string.Join(' ', v.Violations.Select(x => x.Rule).Distinct())));
+        Assert.Equal("section-1 has people (crew-b)", verdicts[1].Violations.Single().Detail);
 
-        var first = act3[0].Read<FleetCommand>();
-        Assert.Equal([MineLayout.Decline, Ramp, "section-2"], first.Route);
-        var rejection = act3[1].Read<EnvelopeVerdict>();
-        Assert.False(rejection.Approved);
-        Assert.Equal("E3", Assert.Single(rejection.Violations).Rule);
-        Assert.Equal([MineLayout.Decline, "section-1", "section-2"], act3[2].Read<FleetCommand>().Route);
-        Assert.True(act3[3].Read<EnvelopeVerdict>().Approved);
-        Assert.All(act3, e => Assert.Equal(SimClock.Parse("T+12:00"), e.SimTimeMs));
+        // Rationales: template text, versioned prompt, the later ones mention the rejections.
+        Assert.Equal(("template", "fleet-dispatch/v1"), (proposals[0].Rationale?.Model, proposals[0].Rationale?.PromptVersion));
+        Assert.Contains("E7", proposals[2].Rationale!.Text, StringComparison.Ordinal);
 
-        // Rationales: template text, versioned prompt, the second one mentions the rejection.
-        Assert.Equal(("template", "fleet-dispatch/v1"), (first.Rationale?.Model, first.Rationale?.PromptVersion));
-        Assert.Contains("E3", act3[2].Read<FleetCommand>().Rationale!.Text, StringComparison.Ordinal);
-
-        // truck-a takes the approved route and never enters section-4.
+        // Dispatch hands truck-a to a person; it waits at the decline and never enters section-4 or a zone with people.
+        var recommendation = log.Single(e => e.Subject == Subjects.FleetRecommendation && e.SimTimeMs == at).Read<FleetRecommendation>();
+        Assert.Equal(("truck-a", DecisionType.HumanDecision), (recommendation.TruckId, recommendation.DecisionType));
         var truckA = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-a").ToList();
-        Assert.DoesNotContain(truckA, s => s.Node == "section-4");
-        Assert.Equal("fleet-dispatch-cmd-0002", truckA[^1].CommandId);
-        Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetRecommendation && e.Read<FleetRecommendation>().TruckId == "truck-a");
+        Assert.DoesNotContain(truckA, s => s.Node is "section-4" or "section-1");
+        Assert.Equal((MineLayout.Decline, TruckStatus.ManualDispatch), (truckA[^1].Node, truckA[^1].Status));
+    }
+
+    [Fact]
+    public void A_crew_moving_onto_a_trucks_route_makes_dispatch_replan_it_but_the_start_plan_stays()
+    {
+        var agent = new FleetDispatchAgent();
+        var state = agent.InitialState;
+
+        // The start: crew-a in section-4 and a truck already heading there (the scenario's plan): no re-plan.
+        foreach (var evt in new[]
+        {
+            Crew("crew-a", "section-4"),
+            Crew("crew-b", "section-1"),
+            Truck("truck-a", TruckType.Autonomous, MineLayout.Decline, MineLayout.Decline, Ramp, "section-2"),
+        })
+        {
+            var step = agent.Decide(state, evt);
+            Assert.Empty(step.Outputs);
+            state = step.State;
+        }
+
+        // crew-a moves into section-2, the truck's destination: re-planned to the nearest loading zone without people.
+        var moved = agent.Decide(state, Crew("crew-a", "section-2"));
+        var proposal = Assert.Single(Proposals(moved.Outputs));
+        Assert.Equal("truck-a", proposal.TruckId);
+        Assert.Equal("section-4", proposal.Route[^1]); // section-4 has no people any more and is the nearest
+        Assert.StartsWith("crew-a moved into section-2", proposal.Reason, StringComparison.Ordinal);
+
+        // A crew moving somewhere off every route changes nothing.
+        Assert.Empty(agent.Decide(state, Crew("crew-b", "section-4")).Outputs);
     }
 
     [Fact]
@@ -97,7 +127,7 @@ public class FleetDispatchTests
         Assert.All(verdicts.Take(3), v => Assert.Equal(("E1", "section-3 is locked"), (v.Violations[0].Rule, v.Violations[0].Detail)));
 
         // After the third rejection dispatch hands truck-c to a person, and truck-c never leaves the crusher.
-        var recommendation = log.Single(e => e.Subject == Subjects.FleetRecommendation).Read<FleetRecommendation>();
+        var recommendation = log.Single(e => e.Subject == Subjects.FleetRecommendation && e.SimTimeMs == at).Read<FleetRecommendation>();
         Assert.Equal(("truck-c", DecisionType.HumanDecision), (recommendation.TruckId, recommendation.DecisionType));
         Assert.StartsWith(FleetDispatchAgent.ManualDispatch, recommendation.Recommendation, StringComparison.Ordinal);
         var truckC = log.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.TruckId == "truck-c").ToList();
