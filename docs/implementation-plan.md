@@ -69,16 +69,31 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–18d | Finished | See "Finished increments" | – | – |
-| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18c (done) | 3, 5 |
+| 18e | Storyline | The main scenario follows `docs/storyboard.md`: one guiding question, a key sentence per act, the T+12:00 chain revealed step by step, maintenance and fatigue as a conflict a person resolves | 18d (done) | 1–5 |
+| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18e | 3, 5 |
 | 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
 | 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
 
 ## Open increments
 
-Sources: `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d, all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
+Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d, all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
 
 UI for 19–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: E7/X6 and the heartbeat failures (19, 20) need their rules in `Origins.SafetyRuleOf`, people's commands (21) are `Provenance.Person` with their role. In 19 the three rejected routes of act 3 each get a verdict badge on the map; check that the badges of decline > ramp > section-2 and decline > ramp > section-4 > section-3 > section-2 (same longest leg) do not overlap, and offset them if they do. A badge on the decline > ramp leg also covers the callouts below section-1 and section-2 (seen in the methane scenario from T+08:00 to T+11:00, where the approved ramp route's badge is still fresh); place badges so they avoid callout slots too, and extend the 18c layout test to callouts. In 19 trucks move on the map (18d): a truck halted by X6 stops at its last node passed, like any stop.
+
+### 18e · Storyline
+
+Goal: the main scenario tells the story in `docs/storyboard.md` (decided with the user, 2026-11-19: maintenance becomes a conflict the safety officer resolves; truck-b stays as background; act 5's "all agents off" waits for increment 21).
+
+- **Captions:** one per act from the storyboard's key sentences, plus the prologue; replace today's captions in `seismic-after-blast.yaml`.
+- **T+12:00 step by step:** the control room reveals the events of one simulated moment in order (sensor, safety layer, Safety Risk, recommendation, each dispatch proposal and verdict), about 1.5 s apart, with their map callouts. Presentation only, in `Bahamut.Presentation` (a reveal queue over the feed snapshot, real-time pacing in the Blazor layer); the golden log and the kernel are unchanged. Applies to every simulated moment with more than a set number of agent or safety outputs, so the methane scenario benefits too. Inbox items and gates are never held back by the reveal.
+- **Act 2, maintenance quiet:** a window that starts later than a set time ahead (e.g. more than an hour) is not a "Needs a person" item but a quiet line ("later") and a callout at the fan. It still is a `human-decision` proposal; only its place on screen changes.
+- **Act 4, maintenance meets fatigue:** the maintenance window names the qualification it needs (new field in `MaintenanceWindow`, e.g. `requiredQualification: fitter`; deterministic: fan work needs a fitter). The inbox item shows Shift Planning's latest flags on people with that qualification in the window's crew (a join in `Inbox`, no new agent logic). Prompt text and version for maintenance change (pinned hash, rationale cache).
+- **Act 4, second gate:** a scripted step at T+16:00 rejects the brought-forward window (`role: safety-officer`, comment "Section-4 is orange and the fitter is over his hours"); live it is an inbox gate like T+15:00. After the rejection the fan callout reads "repair rejected by the safety officer". The shift roster stays an open item (no gate).
+- **truck-b quiet:** subdued on the map, no callouts, not in the activity column (still in `/log`).
+- **End card:** after the last scripted step, an overlay with the five key sentences; the clock runs on behind it (decision 0013).
+- **Ripple:** golden log of the main scenario (new decision event at T+16:00, maintenance payload; renumbered `sim-` ids), rationale cache, `scripts/stage-run.mjs` (reject at the T+16:00 gate; waits for the step-by-step reveal), fallback video, `docs/rehearsal-checklist.md` (act 4 has two gates), README (expected flow, maintenance, scenario captions, safety officer inbox; link to the storyboard), decision 0004 or 0006 (implementation notes).
+- **Tests:** reveal order and pacing model; quiet maintenance window; inbox join of maintenance and fatigue flags; golden log; the stage run twice in a row.
 
 ### 19 · People geofence (E7, X6)
 
@@ -87,7 +102,7 @@ Goal: the capstone's Exclusion Zone Agent "geofences autonomous equipment around
 - **E7 (envelope):** reject an autonomous route that enters a zone with people (`crew.position`, latest per crew; headcount above zero). Manned trucks are not affected. Stop commands still pass (they enter no zone).
 - **X6 (exclusion zone controller, runtime):** when people and an autonomous truck are in the same zone, halt autonomous vehicles there; lift the halt when the zone has no people any more (as X5). `crew.position` is already one of its world subjects.
 - **Dispatch:** treat a zone with people like a closed zone when re-planning (it already avoids them as a destination), and re-plan when a crew enters a zone on a truck's remaining route.
-- **Act 3, decided (user, 2026-11-18): all three routes are rejected.** decline → ramp → section-2 (E3), decline → section-1 → section-2 (E7, crew-b), decline → ramp → section-4 → section-3 → section-2 (E1, E2, E3). After the third rejection dispatch stops `truck-a` at the decline and publishes "Manual dispatch" at T+12:00. Act 5's kill then finds `truck-a` already stopped; check what manual dispatch looks like there and in the inbox (a dispatch item, decision 0012), and adjust the act 5 narrative.
+- **Act 3, decided (user, 2026-11-18): all three routes are rejected.** decline → ramp → section-2 (E3), decline → section-1 → section-2 (E7, crew-b), decline → ramp → section-4 → section-3 → section-2 (E1, E2, E3). After the third rejection dispatch stops `truck-a` at the decline and publishes "Manual dispatch" at T+12:00. Follow `docs/storyboard.md` (acts 3 and 5): the three verdicts are revealed one by one (18e), the dispatch item stays open through act 4, and in act 5 a person dispatches `truck-a` by hand: the ramp route to section-2 is rejected (E3), the route back to the crusher is approved. Confirm with a kernel test that exactly that holds at T+20:30, and update the storyboard if not.
 - **Open point, check before coding (workflow step 2a):** scenario start routes bypass the envelope. In `methane-section-2` `truck-a` starts heading for section-2, where crew-c works. X6 would halt it on arrival; decide with the user whether start routes are judged by the same rules, or the scenario changes.
 - **Ripple:** both golden logs, the rationale cache (new fleet recommendation, renumbered ids), `scripts/stage-run.mjs` (act 3 now has a "Needs a person" item in the control room; act 5 gates may change), the README's envelope, fleet dispatch and expected-flow tables, `docs/rehearsal-checklist.md`, decision 0003 (new record or implementation notes).
 - **Tests:** E7 and X6 unit tests with mutation checks; a property test over every route in `MineLayout` and every crew placement; a golden-log check that no autonomous truck shares a zone with people at any tick.
@@ -107,6 +122,7 @@ Goal: "humans control all evacuation and stop-work decisions" includes starting 
 
 - New `human.command` (payload with person, role, kind, zone): **stop-work** (zone lock and halt by a person, lifted only by a person), **evacuate** (crews withdrawn as after an approved withdrawal), **autonomy off / on** (all autonomous trucks to manual dispatch), **all agents off / on** (E6 for every agent).
 - The safety layer and the simulated world execute them deterministically; a person's order only restricts. Nothing an agent publishes can lift a person's lock.
+- Act 5 becomes "AI off, safety stays on" (`docs/storyboard.md`): the presenter switches all agents off in the header instead of killing Fleet Dispatch only; the scenario step and the act 5 gate change with it.
 - Control room actions (18b): stop-work and evacuate on a zone on the map, autonomy off and all agents off in the header, each with a confirmation step; stamped with the simulator's time as other inbox decisions are.
 - Tests: each command replayed in the kernel at a gate, pinned logs; mutation check that an agent cannot lift a person's lock.
 
@@ -186,6 +202,7 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 18b Control room view
 - [x] 18c Agent provenance and map callouts
 - [x] 18d Living map
+- [ ] 18e Storyline
 - [ ] 19 People geofence
 - [ ] 20 Fail-safe on stale or missing safety inputs
 - [ ] 21 People start stop-work, evacuation and kill switches
