@@ -94,14 +94,37 @@ public sealed record FeedEntry(
 /// <summary>What an agent did last. <paramref name="Killed"/> follows its kill switch.</summary>
 /// <param name="Outputs">Outputs revealed so far in this run; the control room's chip lights up when it grows (increment 18g).</param>
 /// <param name="Last">The last output in plain words (<see cref="PlainText.Short"/>), or null before the first.</param>
-/// <param name="RejectedInARow">The agent's route proposals the envelope rejected since its last approved one (stops do not count).</param>
-public sealed record AgentActivity(string Name, bool Killed, int Outputs, string? LastEventId, long? LastSimTimeMs, string? Last = null, int RejectedInARow = 0)
+/// <param name="RejectedInARow">
+/// The agent's route proposals for one truck the envelope rejected since its last approved one (stops do not count; a
+/// rejection for another truck starts over, increment 19).
+/// </param>
+/// <param name="RejectedTruck">The truck of the last rejected proposal.</param>
+/// <param name="LastRejectedSimTimeMs">When the last proposal was rejected.</param>
+public sealed record AgentActivity(
+    string Name,
+    bool Killed,
+    int Outputs,
+    string? LastEventId,
+    long? LastSimTimeMs,
+    string? Last = null,
+    int RejectedInARow = 0,
+    string? RejectedTruck = null,
+    long? LastRejectedSimTimeMs = null)
 {
     /// <summary>Rejections in a row from which the chip warns that the agent is going wrong (increment 18g).</summary>
     public const int WarnAfterRejections = 3;
 
-    /// <summary>"3 proposals rejected in a row", or null while the agent's proposals are not being rejected repeatedly.</summary>
-    public string? Warning => RejectedInARow >= WarnAfterRejections ? $"{RejectedInARow} proposals rejected in a row" : null;
+    /// <summary>How long after the last rejection the warning shows (simulated time, as fresh as a map callout; increment 19).</summary>
+    public static readonly long WarningFreshMs = SimClock.Minutes(5);
+
+    /// <summary>
+    /// "3 proposals rejected in a row" at <paramref name="nowSimTimeMs"/>, or null while the agent's proposals are not being
+    /// rejected repeatedly, or the last rejection is older than <see cref="WarningFreshMs"/>.
+    /// </summary>
+    public string? WarningAt(long? nowSimTimeMs) =>
+        RejectedInARow >= WarnAfterRejections && LastRejectedSimTimeMs is { } at && (nowSimTimeMs ?? at) - at <= WarningFreshMs
+            ? $"{RejectedInARow} proposals rejected in a row"
+            : null;
 }
 
 /// <summary>A consistent view of the feed at one moment.</summary>
@@ -363,7 +386,14 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             AgentSources.Contains(proposal.ProposedBy))
         {
             var proposer = agents.Single(a => a.Name == proposal.ProposedBy);
-            agents = agents.Replace(proposer, proposer with { RejectedInARow = verdict.Approved ? 0 : proposer.RejectedInARow + 1 });
+            agents = agents.Replace(proposer, verdict.Approved
+                ? proposer with { RejectedInARow = 0, RejectedTruck = null }
+                : proposer with
+                {
+                    RejectedInARow = proposer.RejectedTruck == proposal.TruckId ? proposer.RejectedInARow + 1 : 1,
+                    RejectedTruck = proposal.TruckId,
+                    LastRejectedSimTimeMs = evt.SimTimeMs,
+                });
             return;
         }
 

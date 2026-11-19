@@ -221,8 +221,9 @@ public class InboxTests
         // truck-a and truck-c wait in manual dispatch after the act 5 kill switch, so a person may dispatch them (increment 16);
         // truck-c's item supersedes Fleet Dispatch's hand-over recommendation (increment 18g). The repair brought forward
         // was rejected at T+16:00 (increment 18e); the roster stays open.
-        Assert.Equal(["roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0007", "dispatch-truck-c-fleet-sim-0008"], inbox.Open.Select(i => i.Id));
-        Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "rec-truck-c-manual-safety-envelope-0006").State);
+        Assert.Equal(["roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0006", "dispatch-truck-c-fleet-sim-0007"], inbox.Open.Select(i => i.Id));
+        Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "rec-truck-c-manual-safety-envelope-0008").State);
+        Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "rec-truck-a-manual-safety-envelope-0003").State); // act 3 (increment 19)
         var roster = inbox.Open[0];
         Assert.Equal((InboxItemKind.ShiftRoster, 1, false), (roster.Kind, roster.Flags.Count, roster.Effect.ApproveHasEffect));
 

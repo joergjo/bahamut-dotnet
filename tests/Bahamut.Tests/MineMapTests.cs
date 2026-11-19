@@ -34,7 +34,7 @@ public class MineMapTests
     public void After_the_main_run_the_map_shows_locks_levels_crews_and_the_stopped_truck()
     {
         // At the end of the script (the act 5 kill switch); the clock's later effects are checked below.
-        var map = Replay(Until("fleet-sim-0008")).Snapshot;
+        var map = Replay(Until("fleet-sim-0007")).Snapshot;
 
         Assert.Equal(1, map.Run);
         Assert.Equal(SimClock.Parse("T+20:30"), map.LatestSimTimeMs);
@@ -53,10 +53,10 @@ public class MineMapTests
         Assert.Empty(map.CrewsIn("section-4"));
 
         var truckA = map.Truck("truck-a");
-        Assert.Equal(("section-1", TruckStatus.ManualDispatch, "section-2", true, (string?)null), (truckA.Node, truckA.Status, truckA.LoadingPoint, truckA.IsStopped, truckA.NextNode));
+        Assert.Equal((MineLayout.Decline, TruckStatus.ManualDispatch, "section-4", true, (string?)null), (truckA.Node, truckA.Status, truckA.LoadingPoint, truckA.IsStopped, truckA.NextNode));
         var truckB = map.Truck("truck-b");
         Assert.Equal(("section-1", TruckStatus.Idle, TruckType.Manned, false), (truckB.Node, truckB.Status, truckB.Type, truckB.IsStopped));
-        Assert.Equal(["truck-a", "truck-b"], map.TrucksAt("section-1").Select(t => t.TruckId));
+        Assert.Equal(["truck-b"], map.TrucksAt("section-1").Select(t => t.TruckId)); // no autonomous truck where people are (increment 19)
 
         // Act 5: truck-c never left the crusher; the kill switch handed it to people there (increment 18g).
         var truckC = map.Truck("truck-c");
@@ -70,7 +70,7 @@ public class MineMapTests
     }
 
     [Fact]
-    public void The_rejected_ramp_route_is_shown_until_another_route_is_approved()
+    public void The_rejected_routes_are_shown_until_another_command_for_the_truck_is_approved()
     {
         var rejected = Replay(Until("safety-envelope-0001")).Snapshot;
         var rejection = Assert.Single(rejected.Rejections);
@@ -79,8 +79,12 @@ public class MineMapTests
         Assert.Equal(["E3"], rejection.Rules);
         Assert.Equal(SimClock.Parse("T+12:00"), rejection.SimTimeMs);
 
-        var approved = Replay(Until("safety-envelope-0002")).Snapshot;
-        Assert.True(Assert.Single(approved.Rejections).Superseded);
+        // Act 3 (increment 19): all three routes rejected, then the stop at the decline is approved.
+        var rejectedAll = Replay(Until("safety-envelope-0003")).Snapshot;
+        Assert.Equal([["E3"], ["E7"], ["E1", "E2", "E3", "E7"]], rejectedAll.Rejections.Select(r => r.Rules));
+        Assert.All(rejectedAll.Rejections, r => Assert.False(r.Superseded));
+        var approved = Replay(Until("safety-envelope-0004")).Snapshot;
+        Assert.All(approved.Rejections, r => Assert.True(r.Superseded));
 
         // Red while act 3 happens; old news (faded) once simulated time has moved on, also for a page opened later.
         Assert.True(approved.IsRecent(approved.Rejections[0]));
@@ -89,13 +93,14 @@ public class MineMapTests
     }
 
     [Fact]
-    public void After_the_replan_truck_a_drives_via_section_1_to_its_new_loading_point()
+    public void After_act_3_truck_a_waits_at_the_decline()
     {
         var map = Replay(Until("fleet-sim-0003")).Snapshot;
 
+        // Every route was rejected (increment 19): dispatch stopped truck-a where it was.
         var truckA = map.Truck("truck-a");
-        Assert.Equal((MineLayout.Decline, TruckStatus.EnRoute, "section-1", "section-2"), (truckA.Node, truckA.Status, truckA.NextNode, truckA.LoadingPoint));
-        Assert.Equal([MineLayout.Decline, "section-1", "section-2"], truckA.Route);
+        Assert.Equal((MineLayout.Decline, TruckStatus.Idle, (string?)null, "section-4"), (truckA.Node, truckA.Status, truckA.NextNode, truckA.LoadingPoint));
+        Assert.Empty(truckA.Route);
         Assert.Equal((TarpLevel.Orange, true), (map.Zone("section-4").Level, map.Zone("section-4").Halted));
         Assert.Equal(["crew-a"], map.CrewsIn("section-4").Select(c => c.CrewId));
     }

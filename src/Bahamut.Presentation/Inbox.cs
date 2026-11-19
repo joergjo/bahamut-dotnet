@@ -416,7 +416,9 @@ public sealed class Inbox
                 return false;
             }
 
-            var routes = MineLayout.LoadingZones
+            // The loading zones, and back to the crusher (increment 19: with people and orange zones around, the crusher may
+            // be the only safe place left).
+            var routes = MineLayout.LoadingZones.Append(MineLayout.Crusher)
                 .Where(z => z != truck.Node)
                 .SelectMany(z => MineLayout.Routes(truck.Node, z).Take(2).Select(r => new DispatchRoute(z, r, MineLayout.RouteLength(r)!.Value)))
                 .OrderBy(r => r.Metres)

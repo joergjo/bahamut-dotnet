@@ -245,6 +245,89 @@ public static class MapLayout
             Math.Abs(middle.X - c.X) < (ZoneWidth / 2) + BadgeHalfWidth && Math.Abs(middle.Y - c.Y) < (ZoneHeight / 2) + BadgeHalfHeight);
         return covered == default ? middle : middle with { Y = covered.Y - (ZoneHeight / 2) - CalloutGap - BadgeHalfHeight };
     }
+
+    /// <summary>
+    /// Top-left corner and height of every callout box (increment 19, from the view's stacking in 18c): per zone, in the
+    /// snapshot's order, risk callouts stacked upwards above the zone, the others downwards below it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (MapPoint At, double Height)> CalloutBoxes(MapSnapshot map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var boxes = new Dictionary<string, (MapPoint, double)>(StringComparer.Ordinal);
+        foreach (var group in map.Callouts.GroupBy(c => c.Zone))
+        {
+            var above = 0.0;
+            var below = 0.0;
+            foreach (var callout in group)
+            {
+                var height = CalloutHeight(callout.Lines.Count);
+                boxes[callout.Id] = (CalloutAt(group.Key, callout.Above, height, callout.Above ? above : below), height);
+                if (callout.Above)
+                {
+                    above += height + CalloutGap;
+                }
+                else
+                {
+                    below += height + CalloutGap;
+                }
+            }
+        }
+
+        return boxes;
+    }
+
+    /// <summary>
+    /// Centre of every proposed route's verdict badge (routes with more than one node), in the snapshot's order (increment
+    /// 19). Each badge takes the first free place on its route: the middle of its longest leg (<see cref="LabelPoint"/>),
+    /// then further along that leg and along the next longest legs; free means it covers no zone box, no road node, no callout, no
+    /// badge placed before it, and stays on the map. With no free place it stacks below the first one.
+    /// </summary>
+    public static IReadOnlyDictionary<string, MapPoint> BadgePoints(MapSnapshot map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var obstacles = new List<(double X1, double Y1, double X2, double Y2)>();
+        obstacles.AddRange(MineLayout.Zones.Select(PositionOf).Select(c => (c.X - (ZoneWidth / 2), c.Y - (ZoneHeight / 2), c.X + (ZoneWidth / 2), c.Y + (ZoneHeight / 2))));
+        obstacles.AddRange(CalloutBoxes(map).Values.Select(b => (b.At.X, b.At.Y, b.At.X + CalloutWidth, b.At.Y + b.Height)));
+        obstacles.AddRange(Nodes.Where(n => !IsZone(n)).Select(PositionOf).Select(c => (c.X - NodeRadius, c.Y - NodeRadius, c.X + NodeRadius, c.Y + NodeRadius)));
+
+        bool Free(MapPoint p) =>
+            p.X - BadgeHalfWidth >= 0 && p.X + BadgeHalfWidth <= Width && p.Y - BadgeHalfHeight >= 0 && p.Y + BadgeHalfHeight <= Height &&
+            !obstacles.Any(o => p.X - BadgeHalfWidth < o.X2 + BadgeMargin && p.X + BadgeHalfWidth > o.X1 - BadgeMargin &&
+                                p.Y - BadgeHalfHeight < o.Y2 + BadgeMargin && p.Y + BadgeHalfHeight > o.Y1 - BadgeMargin);
+
+        var points = new Dictionary<string, MapPoint>(StringComparer.Ordinal);
+        foreach (var proposal in map.Proposals.Where(p => p.Route.Count > 1))
+        {
+            var first = LabelPoint(proposal.Route);
+            var point = Candidates(proposal.Route).Prepend(first).FirstOrDefault(Free);
+            if (point == default)
+            {
+                point = Enumerable.Range(1, 6).Select(i => first with { Y = first.Y + (i * ((2 * BadgeHalfHeight) + BadgeMargin)) }).FirstOrDefault(Free);
+                point = point == default ? first : point;
+            }
+
+            points[proposal.EventId] = point;
+            obstacles.Add((point.X - BadgeHalfWidth, point.Y - BadgeHalfHeight, point.X + BadgeHalfWidth, point.Y + BadgeHalfHeight));
+        }
+
+        return points;
+    }
+
+    /// <summary>Half the size of the box a badge keeps clear around the crusher and the decline.</summary>
+    public const double NodeRadius = 22;
+
+    /// <summary>Space kept between a badge and anything else.</summary>
+    public const double BadgeMargin = 4;
+
+    // Places along a route's legs, longest leg first, from its middle outwards.
+    private static IEnumerable<MapPoint> Candidates(IReadOnlyList<string> route)
+    {
+        double[] along = [0.5, 0.3, 0.7, 0.15, 0.85];
+        return route.Zip(route.Skip(1))
+            .Select(leg => (A: PositionOf(leg.First), B: PositionOf(leg.Second)))
+            .OrderByDescending(leg => Math.Pow(leg.B.X - leg.A.X, 2) + Math.Pow(leg.B.Y - leg.A.Y, 2))
+            .SelectMany(leg => along.Select(t => new MapPoint(leg.A.X + (t * (leg.B.X - leg.A.X)), leg.A.Y + (t * (leg.B.Y - leg.A.Y)))));
+    }
 }
 
 /// <summary>One zone as the map shows it.</summary>

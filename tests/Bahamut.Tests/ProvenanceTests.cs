@@ -98,14 +98,16 @@ public class ProvenanceTests
             [
                 "exclusion-zone-0001 X1", // blast lock on section-3
                 "exclusion-zone-0002 X2", // seismic halt in section-4
-                "safety-envelope-0001 E3", // the ramp route
-                "safety-envelope-0002 E1–E6",
-                "safety-envelope-0003 E1–E6",
-                "safety-envelope-0004 E1 E2 E3", // act 5: truck-c's routes into locked section-3
-                "safety-envelope-0005 E1 E3",
-                "safety-envelope-0006 E1 E3",
-                "safety-envelope-0007 E1–E6", // the stop at the crusher
-                "safety-envelope-0008 E1–E6",
+                "safety-envelope-0001 E3", // act 3: the ramp route
+                "safety-envelope-0002 E7", // via section-1, where crew-b works (increment 19)
+                "safety-envelope-0003 E1 E2 E3 E7", // the long way through section-4 and section-3
+                "safety-envelope-0004 E1–E6", // the stop at the decline
+                "safety-envelope-0005 E1–E6",
+                "safety-envelope-0006 E1 E2 E3", // act 5: truck-c's routes into locked section-3
+                "safety-envelope-0007 E1 E3",
+                "safety-envelope-0008 E1 E3 E7",
+                "safety-envelope-0009 E1–E6", // the stop at the crusher
+                "safety-envelope-0010 E1–E6",
                 "exclusion-zone-0003 X1", // re-entry window elapsed
                 "exclusion-zone-0004 X5", // seismic halt lifted
             ],
@@ -199,13 +201,16 @@ public class ProvenanceTests
             ["safety-risk-0001 Risk section-4 old: Safety Risk · yellow / from: blast section-3, / crew-a (6)"],
             Describe(MapAt(Seismic, "T+05:00")));
 
-        // Act 3: Safety Risk fuses four pieces of evidence; Fleet Dispatch proposes twice, the envelope rejects the ramp (E3).
+        // Act 3: Safety Risk fuses four pieces of evidence; Fleet Dispatch proposes three routes, the envelope rejects each
+        // (E3, E7, E1), and dispatch stops truck-a at the decline (increment 19).
         Assert.Equal(
             [
                 "maintenance-0001 Maintenance section-4 fresh: Maintenance · fan-4b / later: at the next shift change / T+08:00:00 to T+10:00:00",
                 "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange / from: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
                 "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
-                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✓ approved",
+                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✗ into zone with people",
+                "fleet-dispatch-0003 Fleet Dispatch decline>section-5-ramp>section-4>section-3>section-2 fresh: ✗ through locked zone",
+                "fleet-dispatch-0004 Fleet Dispatch decline fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+12:00")));
 
@@ -216,7 +221,9 @@ public class ProvenanceTests
                 "maintenance-0002 Maintenance section-4 fresh: Maintenance · fan-4b / repair now, needs a fitter / T+00:15:00 to T+02:15:00",
                 "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-a / section-4 → section-1 / flag: fitter would work 10.6 h",
                 "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
-                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✓ approved",
+                "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✗ into zone with people",
+                "fleet-dispatch-0003 Fleet Dispatch decline>section-5-ramp>section-4>section-3>section-2 fresh: ✗ through locked zone",
+                "fleet-dispatch-0004 Fleet Dispatch decline fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+15:00")));
 
@@ -229,10 +236,10 @@ public class ProvenanceTests
         // then it stops truck-c at the crusher. Everything from before is old by then.
         Assert.Equal(
             [
-                "fleet-dispatch-0003 Fleet Dispatch crusher>decline>section-5-ramp>section-4>section-3 fresh: ✗ through locked zone",
-                "fleet-dispatch-0004 Fleet Dispatch crusher>decline>section-5-ramp>section-2>section-3 fresh: ✗ through locked zone",
-                "fleet-dispatch-0005 Fleet Dispatch crusher>decline>section-1>section-2>section-3 fresh: ✗ through locked zone",
-                "fleet-dispatch-0006 Fleet Dispatch crusher fresh: ✓ approved",
+                "fleet-dispatch-0006 Fleet Dispatch crusher>decline>section-5-ramp>section-4>section-3 fresh: ✗ through locked zone",
+                "fleet-dispatch-0007 Fleet Dispatch crusher>decline>section-5-ramp>section-2>section-3 fresh: ✗ through locked zone",
+                "fleet-dispatch-0008 Fleet Dispatch crusher>decline>section-1>section-2>section-3 fresh: ✗ through locked zone",
+                "fleet-dispatch-0009 Fleet Dispatch crusher fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+21:00")).Where(line => !line.Contains(" old: ", StringComparison.Ordinal)));
 

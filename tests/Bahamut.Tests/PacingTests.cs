@@ -90,8 +90,13 @@ public class PacingTests
                 ("safety-envelope-0001", 61_500L),
                 ("fleet-dispatch-0002", 63_000L),
                 ("safety-envelope-0002", 64_500L),
-                ("safety-envelope-0003", 64_500L),
-                ("fleet-sim-0003", 64_500L),
+                ("fleet-dispatch-0003", 66_000L),
+                ("safety-envelope-0003", 67_500L),
+                ("fleet-dispatch-0004", 69_000L),
+                ("fleet-dispatch-0005", 70_500L),
+                ("safety-envelope-0004", 72_000L),
+                ("safety-envelope-0005", 72_000L),
+                ("fleet-sim-0003", 72_000L),
             ],
             revealedAt);
         Assert.Equal(0, queue.Pending);

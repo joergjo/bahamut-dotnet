@@ -181,38 +181,54 @@ public class DispatchAndHaltTests
     {
         var item = Assert.Single(Fill(await RunMain()).Snapshot.Open, i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
 
-        Assert.Equal(("truck-a", "fleet-sim-0007", "T+00:20:30"), (item.TruckId, item.EventId, item.SimTime));
-        Assert.Equal(["section-1", "section-2"], item.DispatchRoutes[0].Nodes);
-        Assert.Equal("to section-2 via section-1 > section-2 (900 m)", item.DispatchRoutes[0].Text);
-        Assert.All(item.DispatchRoutes, r => Assert.Equal("section-1", r.Nodes[0]));
+        // truck-a waits at the decline, where act 3 stopped it (increment 19). The routes go to the loading zones and back
+        // to the crusher, shortest first.
+        Assert.Equal(("truck-a", "fleet-sim-0006", "T+00:20:30"), (item.TruckId, item.EventId, item.SimTime));
+        Assert.Equal([MineLayout.Decline, "section-1"], item.DispatchRoutes[0].Nodes);
+        Assert.All(item.DispatchRoutes, r => Assert.Equal(MineLayout.Decline, r.Nodes[0]));
+        Assert.Contains(item.DispatchRoutes, r => r.Text == "to crusher via decline > crusher (3,000 m)");
         Assert.True(item.DispatchRoutes.Select(r => r.Metres).SequenceEqual(item.DispatchRoutes.Select(r => r.Metres).Order()));
     }
 
     [Fact]
-    public async Task A_dispatch_from_the_inbox_is_judged_by_the_envelope_and_driven_by_the_fleet_in_the_kernel()
+    public async Task Act_5_by_hand_the_ramp_route_is_rejected_like_the_agents_and_the_way_back_to_the_crusher_approved()
     {
+        // The storyboard's optional act 5 step (increment 19): the controller picks the short route over the ramp; the
+        // envelope rejects it as it rejected Fleet Dispatch (E3). Then the route back to the crusher, which is approved.
         var inbox = Fill(await RunMain());
         var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
+        string[] viaRamp = [MineLayout.Decline, "section-5-ramp", "section-2"];
+        string[] back = [MineLayout.Decline, MineLayout.Crusher];
+        Assert.Contains(item.DispatchRoutes, r => r.Nodes.SequenceEqual(viaRamp));
 
-        var command = inbox.Dispatch(item.Id, ["section-1", "section-2"])!;
-        Assert.Null(inbox.Dispatch(item.Id, ["section-1", "section-2"]));   // a second click sends nothing
-        Assert.Equal((Subjects.FleetCommandProposed, SimClock.Parse("T+20:30")), (command.Subject, command.SimTimeMs));
-        var proposal = command.Read<FleetCommand>();
+        var first = inbox.Dispatch(item.Id, viaRamp)!;
+        Assert.Null(inbox.Dispatch(item.Id, viaRamp));   // a second click sends nothing
+        Assert.Equal((Subjects.FleetCommandProposed, SimClock.Parse("T+20:30")), (first.Subject, first.SimTimeMs));
+        var proposal = first.Read<FleetCommand>();
         Assert.Equal(("controller-cmd-0001", FleetCommand.Controller, item.EventId), (proposal.Id, proposal.ProposedBy, proposal.Evidence!.Single()));
 
-        var log = await RunMain(command);
-        var verdict = log.Single(e => e.Subject == Subjects.EnvelopeVerdict && e.Read<EnvelopeVerdict>().CommandId == proposal.Id).Read<EnvelopeVerdict>();
-        Assert.True(verdict.Approved);
-        var truck = log.Last(e => e.Subject == Subjects.FleetState && e.Read<FleetState>().TruckId == "truck-a").Read<FleetState>();
-        Assert.Equal((TruckStatus.EnRoute, proposal.Id, "section-2"), (truck.Status, truck.CommandId, truck.LoadingPoint));
+        var log = await RunMain(first);
+        var rejected = log.Single(e => e.Subject == Subjects.EnvelopeVerdict && e.Read<EnvelopeVerdict>().CommandId == proposal.Id).Read<EnvelopeVerdict>();
+        Assert.Equal((false, "E3"), (rejected.Approved, rejected.Violations.Single().Rule));
+        foreach (var evt in log.SkipWhile(e => e.Id != first.Id))
+        {
+            inbox.Add(evt);
+        }
 
-        foreach (var evt in log.SkipWhile(e => e.Id != command.Id))
+        var second = inbox.Dispatch(item.Id, back)!;
+        log = await RunMain(first, second);
+        var approved = log.Single(e => e.Subject == Subjects.EnvelopeVerdict && e.Read<EnvelopeVerdict>().CommandId == "controller-cmd-0002").Read<EnvelopeVerdict>();
+        Assert.True(approved.Approved);
+        var truck = log.Last(e => e.Subject == Subjects.FleetState && e.Read<FleetState>().TruckId == "truck-a").Read<FleetState>();
+        Assert.Equal((TruckStatus.EnRoute, "controller-cmd-0002", "section-4"), (truck.Status, truck.CommandId, truck.LoadingPoint)); // the crusher is no loading zone
+
+        foreach (var evt in log.SkipWhile(e => e.Id != second.Id))
         {
             inbox.Add(evt);
         }
 
         var done = Assert.Single(inbox.Snapshot.Decided, i => i.Id == item.Id);
-        Assert.Equal((InboxItemState.Approved, "controller (inbox)", "via section-1 > section-2"), (done.State, done.DecidedBy, done.Comment));
+        Assert.Equal((InboxItemState.Approved, "controller (inbox)", "via decline > crusher"), (done.State, done.DecidedBy, done.Comment));
         Assert.DoesNotContain(inbox.Snapshot.Open, i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
     }
 

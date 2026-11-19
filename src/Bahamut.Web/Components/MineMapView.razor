@@ -158,22 +158,11 @@
     @foreach (var group in map.Callouts.GroupBy(c => c.Zone))
     {
         var centre = MapLayout.PositionOf(group.Key);
-        var above = 0.0;
-        var below = 0.0;
         <g @key="@($"callouts-{group.Key}")" class="callout-anchor">
             <rect class="callout-hit" x="@F(centre.X - (MapLayout.ZoneWidth / 2))" y="@F(centre.Y - (MapLayout.ZoneHeight / 2))" width="@F(MapLayout.ZoneWidth)" height="@F(MapLayout.ZoneHeight)" />
             @foreach (var callout in group)
             {
-                var height = MapLayout.CalloutHeight(callout.Lines.Count);
-                var at = MapLayout.CalloutAt(group.Key, callout.Above, height, callout.Above ? above : below);
-                if (callout.Above)
-                {
-                    above += height + MapLayout.CalloutGap;
-                }
-                else
-                {
-                    below += height + MapLayout.CalloutGap;
-                }
+                var (at, height) = CalloutBoxes[callout.Id];
 
                 var anchorX = at.X + (MapLayout.CalloutWidth / 2);
                 var anchorY = callout.Above ? at.Y + height : at.Y;
@@ -202,7 +191,7 @@
     @* The envelope's verdict on each proposed route, at the middle of its longest leg; hover the route to see an old one *@
     @foreach (var proposal in Proposals)
     {
-        var label = MapLayout.LabelPoint(proposal.Route);
+        var label = BadgePoints[proposal.EventId];
         <g @key="@($"verdict-{proposal.EventId}")" class="proposal-anchor">
             <polyline class="proposal-hit" points="@MapLayout.Polyline(proposal.Route)" />
             <g class="verdict-badge prov-@Kebab(proposal.Provenance) verdict-@Kebab(proposal.Verdict) @Freshness(proposal.SimTimeMs) @(IsFocused(proposal) ? "focused" : "")" transform="translate(@F(label.X) @F(label.Y))">
@@ -257,6 +246,16 @@
     private MapSnapshot map => Map;
 
     private IEnumerable<RouteProposal> Proposals => map.Proposals.Where(p => p.Route.Count > 1);
+
+    // Callout boxes and badge places, computed once per render (increment 19: badges avoid each other and the callouts).
+    private IReadOnlyDictionary<string, (MapPoint At, double Height)> CalloutBoxes = new Dictionary<string, (MapPoint, double)>();
+    private IReadOnlyDictionary<string, MapPoint> BadgePoints = new Dictionary<string, MapPoint>();
+
+    protected override void OnParametersSet()
+    {
+        CalloutBoxes = MapLayout.CalloutBoxes(map);
+        BadgePoints = MapLayout.BadgePoints(map);
+    }
 
     private bool IsFocused(string id) => Focus?.Contains(id) == true;
 

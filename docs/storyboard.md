@@ -62,7 +62,7 @@ Each act answers part of it and has one key sentence, one visible consequence an
 
 - **Key sentence:** "An agent may move trucks, within the guard rails. Only a person moves people."
 - **The audience sees:** Fleet Dispatch tries to send truck-a around section-4. The safety envelope rejects each route (red, with the rule at the route). The agent hands the truck to a person, and truck-a waits safely at the decline. The recommendation for crew-a is still waiting for the safety officer.
-- **Mechanics, after increment 19:** E3 (ramp next to an orange zone), E7 (section-1 has people), E1/E2 (locked and orange zones); "Manual dispatch" at T+12:00. Before 19 the envelope approves the route via section-1; that contradiction is what 19 removes.
+- **Mechanics (increment 19):** E3 (ramp next to an orange zone), E7 (section-1 has people), E1/E2/E3/E7 on the long way round (locked section-3, orange section-4 with crew-a); "Manual dispatch" at T+12:00, its "Needs a person" card revealed with the rest of act 3. truck-a waits at the decline; its card stays open (nobody needs to decide it) and becomes a "dispatch by hand" item at the switch-off. Start plans are not judged (decided with the user, 2026-11-19): truck-a heads towards crew-a from the start and is re-planned before it arrives.
 - **Presenter:** the first Continue in the pause reveals act 3 (its caption, routes and verdicts, step by step); the next Continue lets the simulation run on. Every press shows something new (decided with the user, 2026-11-19; increment 18g). Mechanics: act 3's caption is a chapter of the pause (a caption step with `holds`), so the control room holds dispatch's routes, the verdicts and the truck's moves until that first Continue.
 
 ### Act 4 · People decide, agents follow up · T+15:00 and T+16:00, two gates
@@ -85,7 +85,7 @@ Decided with the user, 2026-11-19 (increment 18g): the kill switch needs a reaso
   1. **T+20:00:** a survey report arrives: "section-3 cleared for re-entry". It is wrong: the blast's re-entry window runs until T+30:00. The safety layer ignores it, and section-3 stays locked ("locked until T+30:00 after the blast"). Only its own rules or a person lift a lock.
   2. Fleet Dispatch trusts the report and sends truck-c, which has been waiting at the crusher to load in section-3, on its way there. The safety envelope rejects each route: "runs through a locked zone". After three rejections in a row the Fleet Dispatch chip shows a warning ("3 proposals rejected in a row"), and its switch pulses.
   3. **Gate (T+20:30):** the presenter switches Fleet Dispatch off. truck-c stays at the crusher, the lock stays, nothing unsafe happened at any point. Talk track: the agent made a mistake on bad data; the guard rails held; a person took it out of the loop until the data is fixed.
-  4. **Optional, if there is time or someone asks:** truck-a is still waiting for a person (after increment 19). The controller dispatches it by hand and picks the short route over the ramp: the envelope rejects it, just as it rejected the agent. The route back to the crusher is approved. The guard rails hold for people too.
+  4. **Optional, if there is time or someone asks:** truck-a is still waiting for a person at the decline. The controller dispatches it by hand and picks the short route over the ramp: the envelope rejects it, just as it rejected the agent. The route back to the crusher is approved. The guard rails hold for people too.
 - **Mechanics:** a new world event (survey report); Fleet Dispatch reads it as a loading zone that is open again; the exclusion zone controller and the envelope do not (E1 on every route into section-3). Dispatch's existing limit of three attempts ends in "Manual dispatch" for truck-c. truck-c is a new autonomous truck in the scenario, parked at the crusher from the start: it waits for its loading point section-3, which is blasted at T+00:00 and locked after that (drawn normally, no beat before act 5). Its hand-over appears under "Needs a person" at T+20:00; after the switch-off it becomes a "dispatch by hand" item like truck-a's (the hand-over card is superseded, increment 18g). The routes are judged by E1 first, so every rejection reads "runs through locked section-3".
 - **Increment 21** adds site-wide switches ("all agents off", "autonomy off"). They are not part of act 5 any more; they are a follow-up for questions ("can you switch everything off?").
 
@@ -119,7 +119,8 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 | E3 | runs next to an orange zone |
 | E4 | cannot be checked safely |
 | E6 | its agent is switched off |
-| E7 (increment 19) | enters a zone with people |
+| E7 | enters a zone with people |
+| X6 | people and an autonomous truck in the same zone |
 | X rules | the reason the exclusion zone controller already gives, shortened ("locked for 30 min after the blast", "closed to autonomous trucks (seismic event)"), short enough for one line in the activity column |
 
 ### Examples

@@ -34,10 +34,10 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | --- | --- | --- |
 | 0001 | Agent Framework for rationales, prompts, rubric | 0b, 1b |
 | 0002 | Deterministic kernel, event components, event-driven time | 1–3 |
-| 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks | 3–5, 10a, 18g |
+| 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks, people geofence (E7, X6) | 3–5, 10a, 18g, 19 |
 | 0004 | Human decisions, crew withdrawal, shift planning, the second gate | 7, 8, 18e |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
-| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips | 10, 11, 18b–18g |
+| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips, cards after the reveal, badge layout | 10, 11, 18b–18g, 19 |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
 | 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
@@ -71,9 +71,8 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–18g | Finished | See "Finished increments" | – | – |
-| 19 | People geofence (E7, X6) | No autonomous truck enters or stays in a zone with people; act 3 ends in manual dispatch | 18g (done) | 3, 5 |
-| 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 | 5 |
+| 0–19 | Finished | See "Finished increments" | – | – |
+| 20 | Fail-safe on stale or missing safety inputs | Killed or silent Safety Risk and a missing safety heartbeat make autonomous traffic fail safe | 19 (done) | 5 |
 | 21 | People start stop-work, evacuation and kill switches at every level | Inbox and panel actions a person initiates; site-wide and fleet-wide switches | 20 | 4, 5 |
 | 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 | 2–5 |
 
@@ -81,21 +80,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e, done; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d, all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
 
-UI for 19–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: manual dispatch in act 3 (19) as a "Needs a person" item, people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: E7/X6 and the heartbeat failures (19, 20) need their rules in `Origins.SafetyRuleOf`, people's commands (21) are `Provenance.Person` with their role. In 19 the three rejected routes of act 3 each get a verdict badge on the map; check that the badges of decline > ramp > section-2 and decline > ramp > section-4 > section-3 > section-2 (same longest leg) do not overlap, and offset them if they do. A badge on the decline > ramp leg also covers the callouts below section-1 and section-2 (seen in the methane scenario from T+08:00 to T+11:00, where the approved ramp route's badge is still fresh); place badges so they avoid callout slots too, and extend the 18c layout test to callouts. In 19 trucks move on the map (18d): a truck halted by X6 stops at its last node passed, like any stop.
-
-### 19 · People geofence (E7, X6)
-
-Goal: the capstone's Exclusion Zone Agent "geofences autonomous equipment around people and blasting". Today no rule reads crew positions, and in act 3 the envelope approves `truck-a` through section-1, where crew-b works.
-
-- **Plain language (18f):** E7 and X6 get their control room texts in the rule catalogue ("enters a zone with people", "people and an autonomous truck in the same zone").
-- **E7 (envelope):** reject an autonomous route that enters a zone with people (`crew.position`, latest per crew; headcount above zero). Manned trucks are not affected. Stop commands still pass (they enter no zone).
-- **X6 (exclusion zone controller, runtime):** when people and an autonomous truck are in the same zone, halt autonomous vehicles there; lift the halt when the zone has no people any more (as X5). `crew.position` is already one of its world subjects.
-- **Dispatch:** treat a zone with people like a closed zone when re-planning (it already avoids them as a destination), and re-plan when a crew enters a zone on a truck's remaining route.
-- **Act 3, decided (user, 2026-11-18): all three routes are rejected.** decline → ramp → section-2 (E3), decline → section-1 → section-2 (E7, crew-b), decline → ramp → section-4 → section-3 → section-2 (E1, E2, E3). After the third rejection dispatch stops `truck-a` at the decline and publishes "Manual dispatch" at T+12:00. Follow `docs/storyboard.md` (acts 3 and 5): the three verdicts are revealed one by one (18e: the reveal paces any moment with more than three outputs, so the extra proposal and the fleet recommendation are paced too), the dispatch item stays open through act 4, and in act 5 (optional step 4 since 18g) a person dispatches `truck-a` by hand: the ramp route to section-2 is rejected (E3), the route back to the crusher is approved. Confirm with a kernel test that exactly that holds at T+20:30, and update the storyboard if not.
-- **Act 5 after 18g:** truck-c's three routes to section-3 at T+20:00 all enter locked section-3, so E1 rejects each with or without E7 (the route via section-1 also gets E7). Dispatch's new opened-zone rule (18g) sends idle trucks; with E7 it must also skip a loading point with people. The hand-over card for truck-c is superseded by its dispatch item after the switch-off; act 3's new manual dispatch of truck-a will behave the same way. The verdict line names only the first broken rule (18g), so E1 stays the reason shown for truck-c.
-- **Open point, check before coding (workflow step 2a):** scenario start routes bypass the envelope. In `methane-section-2` `truck-a` starts heading for section-2, where crew-c works. X6 would halt it on arrival; decide with the user whether start routes are judged by the same rules, or the scenario changes.
-- **Ripple:** both golden logs, the rationale cache (new fleet recommendation, renumbered ids), `scripts/stage-run.mjs` (act 3 now has a "Needs a person" item in the control room; act 5 gates may change), the README's envelope, fleet dispatch and expected-flow tables, `docs/rehearsal-checklist.md`, decision 0003 (new record or implementation notes).
-- **Tests:** E7 and X6 unit tests with mutation checks; a property test over every route in `MineLayout` and every crew placement; a golden-log check that no autonomous truck shares a zone with people at any tick.
+UI for 20–22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: people's commands (21) as actions on a zone on the map and in the header, the KPI strip (22) in the header. Use the provenance look of 18c for anything new: the heartbeat failures (20) need their rules in `Origins.SafetyRuleOf` and `RuleText`, people's commands (21) are `Provenance.Person` with their role. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19), and a fail-safe halt (20) stops a truck at its last node passed, like any stop.
 
 ### 20 · Fail-safe on stale or missing safety inputs
 
@@ -162,6 +147,7 @@ Goal: the capstone's success measures on screen, as demo values.
 | 18e | Storyline | 0006 and 0004 (implementation notes), `docs/storyboard.md`, README (projects, pre-generating rationales, control room, mine map, scenario captions, safety officer inbox, presenter controls, human decisions, maintenance, expected flow, next steps), `docs/rehearsal-checklist.md` |
 | 18f | Plain language | 0006 (implementation notes), `docs/storyboard.md` (examples), README (control room, mine map, scenario captions, expected flow, projects, next steps), `docs/rehearsal-checklist.md` |
 | 18g | Pacing, agent chips, act 5 fault | 0003 and 0006 (implementation notes), `docs/storyboard.md` (acts 3 and 5), README (stage operation, pre-generating rationales, control room, mine map, scenario captions, presenter controls, mine layout and fleet, fleet dispatch, expected flow, next steps), `docs/rehearsal-checklist.md` |
+| 19 | People geofence (E7, X6) | 0003 and 0006 (implementation notes), `docs/storyboard.md` (act 3, act 5 optional step, rules), README (projects, pre-generating rationales, control room, mine map, safety officer inbox, safety envelope, fleet dispatch, expected flow, known limitations, next steps), `docs/rehearsal-checklist.md` |
 
 ## Status
 
@@ -198,7 +184,7 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 18e Storyline
 - [x] 18f Plain language
 - [x] 18g Pacing, agent chips, act 5 fault
-- [ ] 19 People geofence
+- [x] 19 People geofence
 - [ ] 20 Fail-safe on stale or missing safety inputs
 - [ ] 21 People start stop-work, evacuation and kill switches
 - [ ] 22 KPI strip with radio baseline

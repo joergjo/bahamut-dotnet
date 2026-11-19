@@ -49,7 +49,7 @@ public partial class PlainLanguageTests
                 .Where(f => f.IsLiteral && f.FieldType == typeof(string))
                 .Select(f => (string)f.GetRawConstantValue()!),
         ];
-        Assert.Equal(["E1", "E2", "E3", "E4", "E6"], envelope.Order(StringComparer.Ordinal));
+        Assert.Equal(["E1", "E2", "E3", "E4", "E6", "E7"], envelope.Order(StringComparer.Ordinal));
 
         // Every rule the control room could name: the envelope's, and every rule a safety event in the golden logs carries.
         string[] fromLogs =
@@ -67,6 +67,7 @@ public partial class PlainLanguageTests
     [InlineData("E1", "section-3 is locked", "runs through locked section-3")]
     [InlineData("E4", "no risk assessment received yet", "cannot be checked safely")]
     [InlineData("E6", "fleet-dispatch is switched off", "its agent is switched off")]
+    [InlineData("E7", "section-1 has people (crew-b)", "enters section-1, where people work")]
     public void A_broken_rule_names_the_zone_in_words(string rule, string detail, string expected) =>
         Assert.Equal(expected, RuleText.Of(new RuleViolation(rule, detail)));
 
@@ -116,7 +117,10 @@ public partial class PlainLanguageTests
                 "Safety Risk: section-4 is orange: blast, fan and seismic event together",
                 "Safety Risk: Withdraw everyone from section-4",
                 "Fleet Dispatch: Route via the ramp: rejected, runs next to orange section-4",
-                "Fleet Dispatch: Route via section-1 to section-2: approved",
+                "Fleet Dispatch: Route via section-1: rejected, enters section-1, where people work",
+                "Fleet Dispatch: Route via the ramp and 2 more: rejected, runs through locked section-3",
+                "Fleet Dispatch: Stop truck-a: approved",
+                "Fleet Dispatch: No safe route for truck-a: a person takes over",
                 "safety officer: Approved the withdrawal",
                 "Maintenance: Repair fan-4b now, needs a fitter",
                 "Shift Planning: crew-a to section-1 for the rest of the shift; flags the fitter",
@@ -176,10 +180,10 @@ public partial class PlainLanguageTests
         Assert.Equal(
             ("Move crew-a to section-1 for the rest of the shift", "Fitter would work 10.6 h (limit 10 h)"),
             (items["roster-crew-a-crew-sim-0001"].Title, items["roster-crew-a-crew-sim-0001"].Flag));
-        Assert.Equal("truck-a waits at section-1; no agent drives it", items["dispatch-truck-a-fleet-sim-0007"].Why);
+        Assert.Equal("truck-a waits at the decline; no agent drives it", items["dispatch-truck-a-fleet-sim-0006"].Why);
         Assert.Equal(
             ("Hand truck-c over to a person", "Fleet Dispatch found no safe route for truck-c"),
-            (items["rec-truck-c-manual-safety-envelope-0006"].Title, items["rec-truck-c-manual-safety-envelope-0006"].Why));
+            (items["rec-truck-c-manual-safety-envelope-0008"].Title, items["rec-truck-c-manual-safety-envelope-0008"].Why));
     }
 
     // ---- End card on confirmation ------------------------------------------------------------------------

@@ -106,7 +106,12 @@ public static class Origins
         {
             Subjects.ZoneLock when evt.Read<ZoneLock>() is var l =>
                 l.Reason is ExclusionZoneRules.BlastReentry or ExclusionZoneRules.ReentryWindowElapsed ? "X1" : "X4",
-            Subjects.FleetHalt => evt.Read<FleetHalt>().Reason.StartsWith("seismic", StringComparison.Ordinal) ? "X2" : "X4",
+            Subjects.FleetHalt => evt.Read<FleetHalt>().Reason switch
+            {
+                var r when r.StartsWith("seismic", StringComparison.Ordinal) => "X2",
+                var r when r.StartsWith(ExclusionZoneRules.PeopleAndTruck, StringComparison.Ordinal) => "X6",
+                _ => "X4",
+            },
             Subjects.FleetHaltLifted => "X5",
             Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved
                 ? "E1–E6"

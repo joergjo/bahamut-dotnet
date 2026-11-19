@@ -27,7 +27,7 @@
 </SectionContent>
 
 <div class="control-room">
-    <AgentStrip Agents="feed.Agents" OnToggle="ToggleAsync" ExpectedAction="@panel.ExpectedPresenterAction" Busy="busy" />
+    <AgentStrip Agents="feed.Agents" Now="feed.LatestSimTimeMs" OnToggle="ToggleAsync" ExpectedAction="@panel.ExpectedPresenterAction" Busy="busy" />
 
     @if (error is not null)
     {
@@ -132,9 +132,12 @@
     // The inbox item the simulator waits for at a gate, if any; it comes first in "Needs a person", then newest first.
     private string? AwaitedItem => NeedsAPerson.AwaitedItem(inbox);
 
-    private IReadOnlyList<InboxItem> OpenItems => NeedsAPerson.Items(inbox);
+    // Only items whose event the reveal has shown (increment 19); the awaited one always.
+    private IReadOnlyList<InboxItem> OpenItems => NeedsAPerson.Items(inbox, revealed);
 
-    private IReadOnlyList<InboxItem> LaterItems => NeedsAPerson.Later(inbox);
+    private IReadOnlyList<InboxItem> LaterItems => NeedsAPerson.Later(inbox, revealed);
+
+    private IReadOnlySet<string> revealed = new HashSet<string>();
 
     // The hover text of an activity line: the whole line (a long one is cut on screen, 18g) and the safety rule behind it
     // (the rule id stays out of the line itself, 18f).
@@ -190,6 +193,7 @@
         inbox = Inbox.Snapshot;
         panel = Control.Snapshot;
         chapterHeld = Reveal.ChapterHeld;
+        revealed = feed.Entries.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         activity = ActivityStream.Lines(feed.Entries);
         if (selected is not null && !feed.Entries.Any(e => e.Id == selected))
         {

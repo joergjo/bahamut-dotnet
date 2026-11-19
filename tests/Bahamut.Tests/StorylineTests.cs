@@ -72,7 +72,7 @@ public class StorylineTests
         Assert.Equal(Logs[Seismic].Select(e => e.Id), revealed.Select(r => r.Id));
 
         // T+12:00 arrives at 34 s (17 simulated minutes at 30x after T-05:00). The sensor shows after the settle time, then one
-        // step every 1.5 s; the approved command and the truck's new route ride along with the verdict that approved them.
+        // step every 1.5 s; the approved stop and the truck's new state ride along with the verdict that approved them.
         var at = revealed.ToDictionary(r => r.Id, r => r.At);
         Assert.Equal(
             [
@@ -83,9 +83,14 @@ public class StorylineTests
                 ("fleet-dispatch-0001", 40_300L),  // ramp route
                 ("safety-envelope-0001", 41_800L), // rejected (E3)
                 ("fleet-dispatch-0002", 43_300L),  // route via section-1
-                ("safety-envelope-0002", 44_800L), // approved
-                ("safety-envelope-0003", 44_800L),
-                ("fleet-sim-0003", 44_800L),
+                ("safety-envelope-0002", 44_800L), // rejected (E7, crew-b; increment 19)
+                ("fleet-dispatch-0003", 46_300L),  // the long way round
+                ("safety-envelope-0003", 47_800L), // rejected (E1, E2, E3, E7)
+                ("fleet-dispatch-0004", 49_300L),  // stop at the decline
+                ("fleet-dispatch-0005", 50_800L),  // manual dispatch: a person takes over
+                ("safety-envelope-0004", 52_300L), // the stop approved
+                ("safety-envelope-0005", 52_300L),
+                ("fleet-sim-0003", 52_300L),
             ],
             Logs[Seismic].Where(e => e.SimTimeMs == SimClock.Parse("T+12:00")).Select(e => (e.Id, at[e.Id])));
     }
@@ -134,7 +139,7 @@ public class StorylineTests
         var tick = BusEvent.Create("tick-T+00:13:00", Subjects.SimTick, SimClock.Parse("T+13:00"), ScenarioRun.Source, new SimTick());
         var caption = BusEvent.Create("caption-0001", Subjects.SimCaption, 0, ScenarioRun.Source, new SimCaption("x"));
         Assert.All([tick, caption], e => Assert.False(RevealQueue.IsStep(e)));
-        Assert.False(RevealQueue.Counts(Logs[Seismic].Single(e => e.Id == "safety-envelope-0003"))); // the approved command
+        Assert.False(RevealQueue.Counts(Logs[Seismic].Single(e => e.Id == "safety-envelope-0005"))); // the approved command (the stop)
         Assert.True(RevealQueue.IsStep(Logs[Seismic].Single(e => e.Id == "sim-0009")));                  // a person's decision
         Assert.False(RevealQueue.Counts(Logs[Seismic].Single(e => e.Id == "sim-0009")));
 

@@ -18,8 +18,14 @@ public sealed record EnvelopeState(
         ImmutableSortedDictionary.Create<string, FleetState>(StringComparer.Ordinal),
         ImmutableSortedSet.Create<string>(StringComparer.Ordinal));
 
+    /// <summary>The latest position of every crew (increment 19, rule E7).</summary>
+    public ImmutableSortedDictionary<string, CrewPosition> Crews { get; init; } = ImmutableSortedDictionary.Create<string, CrewPosition>(StringComparer.Ordinal);
+
     /// <summary>Reported level; zones never reported are green (risk.zone is published on change only).</summary>
     public TarpLevel LevelOf(string zone) => RiskLevels.TryGetValue(zone, out var level) ? level : TarpLevel.Green;
+
+    /// <summary>The crews with people in <paramref name="zone"/>, in id order.</summary>
+    public IReadOnlyList<string> CrewsIn(string zone) => [.. Crews.Values.Where(c => c.Zone == zone && c.Headcount > 0).Select(c => c.CrewId)];
 }
 
 /// <summary>Something the envelope publishes: a subject and its payload.</summary>
@@ -33,6 +39,8 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// <item>E1: no route through a locked zone (every truck).</item>
 /// <item>E2: no autonomous truck into a zone at orange or above.</item>
 /// <item>E3: no autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits section-5-ramp).</item>
+/// <item>E7: no autonomous route into a zone with people (the latest <c>crew.position</c> per crew, headcount above zero;
+/// increment 19). Manned trucks are not affected.</item>
 /// <item>A single-node route is a stop command: it enters no zone, so only E4 can reject it.</item>
 /// <item>E4: fail-safe: reject when the data to judge the command is missing or inconsistent: unknown truck,
 /// route not starting at the truck's current node, unknown node or missing road, or no risk assessment received yet.</item>
@@ -50,6 +58,7 @@ public static class EnvelopeRules
     public const string E3 = "E3";
     public const string E4 = "E4";
     public const string E6 = "E6";
+    public const string E7 = "E7";
 
     public static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Apply(EnvelopeState state, BusEvent evt)
     {
@@ -65,6 +74,10 @@ public static class EnvelopeRules
             case Subjects.RiskZone:
                 var risk = evt.Read<RiskZone>();
                 return (state with { RiskLevels = state.RiskLevels.SetItem(risk.Zone, risk.Level), RiskFeedSeen = true }, []);
+
+            case Subjects.CrewPosition:
+                var crew = evt.Read<CrewPosition>();
+                return (state with { Crews = state.Crews.SetItem(crew.CrewId, crew) }, []);
 
             case Subjects.FleetState:
                 var truck = evt.Read<FleetState>();
@@ -143,6 +156,14 @@ public static class EnvelopeRules
                 foreach (var hot in MineLayout.Neighbours(zone).Where(n => state.LevelOf(n) >= TarpLevel.Orange))
                 {
                     violations.Add(new(E3, $"{zone} is adjacent to {hot} at {Level(state.LevelOf(hot))}"));
+                }
+            }
+
+            foreach (var zone in entered)
+            {
+                if (state.CrewsIn(zone) is { Count: > 0 } crews)
+                {
+                    violations.Add(new(E7, $"{zone} has people ({string.Join(", ", crews)})"));
                 }
             }
         }

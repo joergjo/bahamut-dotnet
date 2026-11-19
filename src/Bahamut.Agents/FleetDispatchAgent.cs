@@ -27,6 +27,9 @@ public sealed record FleetDispatchState(
     public TarpLevel LevelOf(string zone) => Levels.TryGetValue(zone, out var l) ? l.Level : TarpLevel.Green;
 
     public bool IsClosed(string zone) => Locks.ContainsKey(zone) || LevelOf(zone) >= TarpLevel.Orange;
+
+    /// <summary>A crew with people works in <paramref name="zone"/>: no autonomous truck goes there (increment 19).</summary>
+    public bool HasPeople(string zone) => Crews.Values.Any(c => c.Zone == zone && c.Headcount > 0);
 }
 
 /// <summary>
@@ -44,6 +47,10 @@ public sealed record FleetDispatchState(
 /// loading point it is gets sent there the same way: fixed routes, shortest first, judged by the envelope (increment 18g).
 /// Dispatch trusts a survey report: the zone counts as open for its planning until a newer lock event says otherwise.
 /// The safety layer does not read survey reports, so a wrong report cannot open a locked zone.
+/// People (increment 19): a zone with people is never a destination, and when a crew moves into a zone on a truck's
+/// remaining route, that truck is re-planned the same way. The scenario's start plan is not re-planned for the crews
+/// already there at the start (decided with the user, 2026-11-19); the envelope (E7) and the exclusion zone controller
+/// (X6) keep trucks out of zones with people.
 /// Deterministic: fixed rules, simulated time, ids from a counter in the state.
 /// </summary>
 public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
@@ -89,7 +96,11 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
 
             case Subjects.CrewPosition:
                 var crew = evt.Read<CrewPosition>();
-                return AgentStep<FleetDispatchState>.Unchanged(state with { Crews = state.Crews.SetItem(crew.CrewId, crew) });
+                var moved = state.Crews.TryGetValue(crew.CrewId, out var before) && before.Zone != crew.Zone && crew.Headcount > 0;
+                state = state with { Crews = state.Crews.SetItem(crew.CrewId, crew) };
+                return moved
+                    ? Replan(state, $"{crew.CrewId} moved into {crew.Zone}", evt.Id, zone => zone == crew.Zone)
+                    : AgentStep<FleetDispatchState>.Unchanged(state);
 
             case Subjects.RiskZone:
                 var risk = evt.Read<RiskZone>();
@@ -125,22 +136,26 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
 
     // ---- Re-planning -----------------------------------------------------------------------------
 
-    /// <summary>Starts a re-plan for every autonomous truck whose remaining route enters a closed zone.</summary>
-    private AgentStep<FleetDispatchState> Replan(FleetDispatchState state, string trigger, string triggerId)
+    /// <summary>
+    /// Starts a re-plan for every autonomous truck whose remaining route enters a closed zone (or, with
+    /// <paramref name="blocked"/>, a zone it names: one a crew just moved into).
+    /// </summary>
+    private AgentStep<FleetDispatchState> Replan(FleetDispatchState state, string trigger, string triggerId, Func<string, bool>? blocked = null)
     {
+        blocked ??= state.IsClosed;
         var outputs = new List<AgentOutput>();
         foreach (var truck in state.Trucks.Values)
         {
             if (truck is not { Type: TruckType.Autonomous, Status: TruckStatus.EnRoute } ||
                 state.Pending.ContainsKey(truck.TruckId) ||
                 state.Manual.Contains(truck.TruckId) ||
-                !Remaining(truck).Any(state.IsClosed))
+                !Remaining(truck).Any(blocked))
             {
                 continue;
             }
 
             var evidence = ImmutableList.Create(triggerId);
-            var destination = state.IsClosed(truck.Route[^1]) ? NewDestination(state, truck.Node) : truck.Route[^1];
+            var destination = state.IsClosed(truck.Route[^1]) || state.HasPeople(truck.Route[^1]) ? NewDestination(state, truck.Node) : truck.Route[^1];
             var routes = destination is null ? [] : MineLayout.Routes(truck.Node, destination).ToImmutableList();
             var plan = new DispatchPlan(truck.TruckId, destination ?? "none", trigger, evidence, 0, "", routes, []);
             (state, var output) = Next(state, plan);
@@ -156,9 +171,9 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
     /// </summary>
     private AgentStep<FleetDispatchState> SendToOpened(FleetDispatchState state, string zone, string trigger, string triggerId)
     {
-        if (state.IsClosed(zone))
+        if (state.IsClosed(zone) || state.HasPeople(zone))
         {
-            return AgentStep<FleetDispatchState>.Unchanged(state); // still orange or above
+            return AgentStep<FleetDispatchState>.Unchanged(state); // still orange or above, or people work there
         }
 
         var outputs = new List<AgentOutput>();
@@ -287,7 +302,7 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
     /// <summary>The nearest open loading zone without crews, or null if there is none.</summary>
     private static string? NewDestination(FleetDispatchState state, string from) =>
         MineLayout.LoadingZones
-            .Where(z => z != from && !state.IsClosed(z) && !state.Crews.Values.Any(c => c.Zone == z && c.Headcount > 0))
+            .Where(z => z != from && !state.IsClosed(z) && !state.HasPeople(z))
             .Select(z => (Zone: z, Length: MineLayout.Routes(from, z).Select(r => MineLayout.RouteLength(r)).FirstOrDefault()))
             .Where(x => x.Length is not null)
             .OrderBy(x => x.Length)

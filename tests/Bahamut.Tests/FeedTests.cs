@@ -76,13 +76,13 @@ public class FeedTests
         Assert.Equal(FeedTone.Alert, Entry(snapshot, "safety-risk-0002").Tone);          // orange
         Assert.Equal(FeedTone.Alert, Entry(snapshot, "safety-risk-0003").Tone);          // recommendation
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "safety-envelope-0001").Tone);    // E3 rejection
-        Assert.Equal(FeedTone.Normal, Entry(snapshot, "safety-envelope-0002").Tone);     // approval
+        Assert.Equal(FeedTone.Normal, Entry(snapshot, "safety-envelope-0004").Tone);     // approval (the stop at the decline)
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0008").Tone);                 // approved withdrawal
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "shift-planning-0001").Tone);     // fatigue flagged
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0010").Tone);                 // survey report
-        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-dispatch-0007").Tone);     // manual dispatch recommended for truck-c
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-dispatch-0010").Tone);     // manual dispatch recommended for truck-c
         Assert.Equal(FeedTone.Alert, Entry(snapshot, "sim-0011").Tone);                  // kill switch
-        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0007").Tone);          // manual dispatch
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0006").Tone);          // manual dispatch
         Assert.Equal(FeedTone.Normal, Entry(snapshot, "fleet-sim-0001").Tone);
     }
 
@@ -93,7 +93,7 @@ public class FeedTests
         var snapshot = feed.Snapshot;
 
         Assert.Equal(
-            ["maintenance-0001", "safety-risk-0003", "maintenance-0002", "shift-planning-0001", "fleet-dispatch-0007"],
+            ["maintenance-0001", "safety-risk-0003", "fleet-dispatch-0005", "maintenance-0002", "shift-planning-0001", "fleet-dispatch-0010"],
             snapshot.Entries.Where(e => e.NeedsDecision).Select(e => e.Id));
 
         var recommendation = Entry(snapshot, "safety-risk-0003");
@@ -103,7 +103,7 @@ public class FeedTests
 
         // The approved command is a copy of the proposal: its rationale shows once, with the proposal.
         Assert.NotNull(Entry(snapshot, "fleet-dispatch-0002").Rationale);
-        Assert.Null(Entry(snapshot, "safety-envelope-0003").Rationale);
+        Assert.Null(Entry(snapshot, "safety-envelope-0005").Rationale);
         Assert.False(Entry(snapshot, "sim-0001").HasDetails);
     }
 
@@ -127,7 +127,7 @@ public class FeedTests
         var snapshot = feed.Snapshot;
         Assert.Equal("fleet-dispatch", snapshot.ActiveAgent);
         Assert.Equal(Feed.AgentNames, snapshot.Agents.Select(a => a.Name));
-        Assert.Equal([3, 7, 2, 1], snapshot.Agents.Select(a => a.Outputs));
+        Assert.Equal([3, 10, 2, 1], snapshot.Agents.Select(a => a.Outputs));
         Assert.Equal([false, true, false, false], snapshot.Agents.Select(a => a.Killed));
         Assert.Equal("shift-planning-0001", snapshot.Agents[3].LastEventId);
         Assert.Equal(SimClock.Parse("T+15:00"), snapshot.Agents[3].LastSimTimeMs);
@@ -147,34 +147,39 @@ public class FeedTests
     }
 
     [Fact]
-    public async Task An_agent_warns_after_three_route_proposals_rejected_in_a_row_until_one_is_approved()
+    public async Task An_agent_warns_after_three_route_proposals_for_one_truck_rejected_in_a_row_while_fresh()
     {
         var log = await MainRun();
         var feed = new Feed();
-        int Rejected() => feed.Snapshot.Agents.Single(a => a.Name == "fleet-dispatch").RejectedInARow;
-
-        // Act 3: one rejection, then an approval starts over.
-        foreach (var evt in log.TakeWhile(e => e.Id != "safety-envelope-0002"))
+        AgentActivity Dispatch() => feed.Snapshot.Agents.Single(a => a.Name == "fleet-dispatch");
+        void Until(string id)
         {
-            feed.Add(evt);
+            foreach (var evt in log.SkipWhile(e => feed.Snapshot.Entries.Any(x => x.Id == e.Id)).TakeWhile(e => e.Id != id))
+            {
+                feed.Add(evt);
+            }
         }
 
-        Assert.Equal(1, Rejected());
-        feed.Add(log.Single(e => e.Id == "safety-envelope-0002"));
-        Assert.Equal(0, Rejected());
+        // Act 3: two rejections are no warning yet; the third for truck-a is (increment 19).
+        Until("safety-envelope-0003");
+        Assert.Equal(2, Dispatch().RejectedInARow);
+        Assert.Null(Dispatch().WarningAt(SimClock.Parse("T+12:00")));
+        feed.Add(log.Single(e => e.Id == "safety-envelope-0003"));
+        Assert.Equal("3 proposals rejected in a row", Dispatch().WarningAt(SimClock.Parse("T+12:00")));
 
-        // Act 5: three routes into locked section-3, all rejected. The approved stop at the crusher is no route: it does not count.
-        foreach (var evt in log.SkipWhile(e => e.Id != "safety-envelope-0002").Skip(1))
-        {
-            feed.Add(evt);
-        }
+        // The approved stop is no route: it does not count. Five simulated minutes later the warning has faded.
+        Until("sim-0010");
+        Assert.Equal(3, Dispatch().RejectedInARow);
+        Assert.Null(Dispatch().WarningAt(SimClock.Parse("T+17:01")));
 
-        var dispatch = feed.Snapshot.Agents.Single(a => a.Name == "fleet-dispatch");
-        Assert.Equal((3, "3 proposals rejected in a row"), (dispatch.RejectedInARow, dispatch.Warning));
-        Assert.All(feed.Snapshot.Agents.Where(a => a.Name != "fleet-dispatch"), a => Assert.Null(a.Warning));
+        // Act 5: rejections for truck-c start over, so the chip warns about the three routes into locked section-3.
+        Until("sim-0011");
+        Assert.Equal((3, "truck-c"), (Dispatch().RejectedInARow, Dispatch().RejectedTruck));
+        Assert.Equal("3 proposals rejected in a row", Dispatch().WarningAt(SimClock.Parse("T+20:30")));
+        Assert.All(feed.Snapshot.Agents.Where(a => a.Name != "fleet-dispatch"), a => Assert.Null(a.WarningAt(SimClock.Parse("T+20:30"))));
 
-        // Two rejections are no warning yet.
-        Assert.Null((dispatch with { RejectedInARow = 2 }).Warning);
+        // An approval starts over.
+        Assert.Null((Dispatch() with { RejectedInARow = 0 }).WarningAt(SimClock.Parse("T+20:30")));
     }
 
     [Fact]
@@ -197,7 +202,7 @@ public class FeedTests
         var quiet = new FeedFilter(HideSensorNoise: true).Apply(entries);
 
         var noisy = log.Where(e => e.Subject is Subjects.FleetState or Subjects.SensorSeismic or Subjects.SensorVentVibration).Select(e => e.Id).ToHashSet();
-        Assert.Equal(13, noisy.Count); // 2 sensor readings, 3 initial and 8 simulated fleet states
+        Assert.Equal(12, noisy.Count); // 2 sensor readings, 3 initial and 7 simulated fleet states
         Assert.Equal(entries.Count - noisy.Count, quiet.Count);
         Assert.DoesNotContain(quiet, e => noisy.Contains(e.Id));
     }
@@ -211,7 +216,7 @@ public class FeedTests
         Assert.Equal(entries.Reverse().Select(e => e.Id), all.Select(e => e.Id));
 
         var envelope = new FeedFilter(Source: "safety-envelope").Apply(entries);
-        Assert.Equal(Enumerable.Range(1, 8).Reverse().Select(n => $"safety-envelope-{n:D4}"), envelope.Select(e => e.Id));
+        Assert.Equal(Enumerable.Range(1, 10).Reverse().Select(n => $"safety-envelope-{n:D4}"), envelope.Select(e => e.Id));
     }
 
     // ---- Runs, duplicates, capacity, notifications -----------------------------------------------------
