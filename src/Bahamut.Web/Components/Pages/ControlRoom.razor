@@ -5,6 +5,7 @@
 @inject Inbox Inbox
 @inject LiveControl Control
 @inject BusPublisher Publisher
+@inject RevealPump Reveal
 
 <PageTitle>Bahamut · Control room</PageTitle>
 
@@ -20,12 +21,13 @@
         }
         <span class="caption @(panel.Gate is not null ? "at-gate" : "")">@Caption</span>
     </div>
-    <PresenterControls Panel="panel" Busy="busy" OnSend="SendAsync" SummaryReady="SummaryReady" SummaryShown="SummaryShown" OnToggleSummary="ToggleSummary" />
+    <PresenterControls Panel="panel" Busy="busy" OnSend="SendAsync" ChapterHeld="chapterHeld" OnReveal="RevealChapter"
+                       SummaryReady="SummaryReady" SummaryShown="SummaryShown" OnToggleSummary="ToggleSummary" />
     <span class="bus-dot @(feed.BusConnected ? "up" : "down")" title="@(feed.BusConnected ? "Bus connected" : "Bus not connected")"></span>
 </SectionContent>
 
 <div class="control-room">
-    <AgentStrip Agents="feed.Agents" ActiveAgent="@feed.ActiveAgent" OnToggle="ToggleAsync" ExpectedAction="@panel.ExpectedPresenterAction" Busy="busy" />
+    <AgentStrip Agents="feed.Agents" OnToggle="ToggleAsync" ExpectedAction="@panel.ExpectedPresenterAction" Busy="busy" />
 
     @if (error is not null)
     {
@@ -116,6 +118,7 @@
     private PanelSnapshot panel = null!;
     private IReadOnlyList<ActivityLine> activity = [];
     private bool busy;
+    private bool chapterHeld;
     private string? error;
 
     // The selected activity or inbox item (an event id) and the evidence chain behind it (increment 18c).
@@ -133,9 +136,12 @@
 
     private IReadOnlyList<InboxItem> LaterItems => NeedsAPerson.Later(inbox);
 
-    // The hover text of an activity line: the safety rule behind it (the rule id stays out of the line itself, 18f).
+    // The hover text of an activity line: the whole line (a long one is cut on screen, 18g) and the safety rule behind it
+    // (the rule id stays out of the line itself, 18f).
     private static string ActivityTooltip(ActivityLine line) =>
-        line.Rule is { } rule ? $"Rule {rule}: {RuleText.Of(rule.Split(' ')[0]) ?? rule}. Click for the evidence chain." : "Click for the evidence chain";
+        line.Rule is { } rule
+            ? $"{line.Text}\nRule {rule}: {RuleText.Of(rule.Split(' ')[0]) ?? rule}. Click for the evidence chain."
+            : $"{line.Text}\nClick for the evidence chain";
 
     // The end card (increment 18f): the script provides it, the presenter shows it; local to this page.
     private readonly SummaryToggle summary = new();
@@ -162,6 +168,8 @@
         { Gate: { WaitingForRole: LiveControl.PresenterRole } gate } => $"Waiting for the presenter: {gate.WaitingFor}",
         { Gate: { } gate } => $"Waiting for the {gate.WaitingForRole?.Replace('-', ' ')}: decide under Needs a person",
         { State: SimState.Ready } => "Ready. Press Start.",
+        // At a pause the map's caption: the pause's note, or the chapter Continue just revealed (increment 18g).
+        { State: SimState.Paused } when map.Caption is { } caption => caption.Text,
         { State: SimState.Paused or SimState.Finished, Note: { Length: > 0 } note } => note,
         _ => "",
     };
@@ -181,6 +189,7 @@
         map = MineMap.Snapshot;
         inbox = Inbox.Snapshot;
         panel = Control.Snapshot;
+        chapterHeld = Reveal.ChapterHeld;
         activity = ActivityStream.Lines(feed.Entries);
         if (selected is not null && !feed.Entries.Any(e => e.Id == selected))
         {
@@ -213,6 +222,13 @@
         {
             await DispatchExceptionAsync(ex);
         }
+    }
+
+    // The first Continue at a pause with a held chapter reveals it; the simulator stays paused (increment 18g).
+    private void RevealChapter()
+    {
+        Reveal.ReleaseChapter();
+        Read();
     }
 
     private Task ToggleAsync(AgentActivity agent) => SendAsync(Control.KillSwitch(agent.Name, off: !agent.Killed));

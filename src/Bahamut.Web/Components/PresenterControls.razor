@@ -1,7 +1,8 @@
 @* The presenter's controls in the control room header (increment 18b): Start, Continue (Skip at a gate), Reset with a
    confirmation, speed, and Show summary once the script's end card has arrived (increment 18f). Keyboard: Space continues
    at a pause (it never skips a gate), R asks to reset and R again resets, Escape cancels, F shows or hides the summary.
-   The parent sends the commands (OnSend) and shows the summary (OnToggleSummary). *@
+   While a chapter is held (increment 18g), Continue reveals it (OnReveal) and the simulator stays paused; the next
+   Continue resumes it. The parent sends the commands (OnSend) and shows the summary (OnToggleSummary). *@
 @implements IAsyncDisposable
 @inject LiveControl Control
 @inject IJSRuntime JS
@@ -17,7 +18,7 @@
     else
     {
         <button class="primary" disabled="@(!Panel.CanStart || Busy)" @onclick="() => OnSend.InvokeAsync(Control.Command(SimControl.Start))">Start</button>
-        <button class="primary" disabled="@(!Panel.CanContinue || Busy)" title="@(Panel.State == SimState.Waiting ? "Skip the gate: nothing is decided for the person" : "Space")" @onclick="() => OnSend.InvokeAsync(Control.Command(SimControl.Continue))">@(Panel.State == SimState.Waiting ? "Skip" : "Continue")</button>
+        <button class="primary" disabled="@(!Panel.CanContinue || Busy)" title="@ContinueTitle" @onclick="ContinueAsync">@(Panel.State == SimState.Waiting ? "Skip" : "Continue")</button>
         @if (SummaryReady)
         {
             <button class="primary summary @(SummaryShown ? "" : "expected")" title="F" @onclick="() => OnToggleSummary.InvokeAsync()">@(SummaryShown ? "Hide summary" : "Show summary")</button>
@@ -57,6 +58,14 @@
     [Parameter]
     public EventCallback OnToggleSummary { get; set; }
 
+    /// <summary>A chapter is held (increment 18g): Continue at a pause reveals it instead of resuming the simulator.</summary>
+    [Parameter]
+    public bool ChapterHeld { get; set; }
+
+    /// <summary>Raised when Continue reveals the held chapter.</summary>
+    [Parameter]
+    public EventCallback OnReveal { get; set; }
+
     /// <summary>Raised with the command to publish.</summary>
     [Parameter]
     public EventCallback<BusEvent> OnSend { get; set; }
@@ -86,7 +95,7 @@
         switch (key)
         {
             case "Space" when !confirmingReset && Panel.State == SimState.Paused && !Busy:
-                await OnSend.InvokeAsync(Control.Command(SimControl.Continue));
+                await ContinueAsync();
                 break;
             case "r" when confirmingReset:
                 await ResetAsync();
@@ -104,6 +113,17 @@
 
         StateHasChanged();
     }
+
+    private string ContinueTitle => Panel.State switch
+    {
+        SimState.Waiting => "Skip the gate: nothing is decided for the person",
+        SimState.Paused when ChapterHeld => "Space: show the next act (the simulator stays paused)",
+        _ => "Space",
+    };
+
+    // At a pause with a held chapter, Continue reveals it; otherwise it continues the simulator (or skips a gate).
+    private Task ContinueAsync() =>
+        Panel.State == SimState.Paused && ChapterHeld ? OnReveal.InvokeAsync() : OnSend.InvokeAsync(Control.Command(SimControl.Continue));
 
     private void AskReset() => confirmingReset = Panel.CanReset;
 

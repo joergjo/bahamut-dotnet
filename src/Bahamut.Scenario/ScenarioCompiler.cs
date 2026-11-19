@@ -36,6 +36,9 @@ public static class ScenarioCompiler
     /// <summary>Prefix of caption ids (<c>caption-0001</c>); captions have their own sequence, so the <c>sim-</c> ids do not shift.</summary>
     public const string CaptionIdPrefix = "caption-";
 
+    /// <summary>Prefix of parked trucks' initial state ids (<c>parked-0001</c>, increment 18g); their own sequence, so the <c>sim-</c> ids do not shift.</summary>
+    public const string ParkedIdPrefix = "parked-";
+
     /// <summary>The caption line that goes with an end card (increment 18e).</summary>
     public const string EndCardText = "End of the show";
 
@@ -47,6 +50,8 @@ public static class ScenarioCompiler
     /// <param name="captions">
     /// Include the act captions (increment 18d): one before each pause, with its note, and one for each <c>caption:</c>
     /// step, in script order. They carry ids of their own, so the scripted events are the same with or without them.
+    /// A caption step with <c>holds</c> right after a pause at the same time is a chapter (increment 18g): it moves before
+    /// that pause, so the simulator publishes it with the pause and the control room can hold it for the next Continue.
     /// </param>
     public static IReadOnlyList<ScheduledItem> Compile(ScenarioDefinition scenario, bool captions = false)
     {
@@ -61,17 +66,30 @@ public static class ScenarioCompiler
             lines.Add((start, order++, id => Event(id, Subjects.CrewPosition, start, payload)));
         }
 
-        foreach (var truck in scenario.Trucks)
+        foreach (var truck in scenario.Trucks.Where(t => !t.Parked))
         {
             var payload = InitialState(truck, scenario.Trucks);
             lines.Add((start, order++, id => Event(id, Subjects.FleetState, start, payload)));
         }
+
+        // Parked trucks come after the other start events, with ids of their own (see ParkedIdPrefix).
+        var parkedSeq = 0;
+        foreach (var truck in scenario.Trucks.Where(t => t.Parked))
+        {
+            var payload = InitialState(truck, scenario.Trucks);
+            var id = $"{ParkedIdPrefix}{++parkedSeq:D4}";
+            lines.Add((start, order++, _ => Event(id, Subjects.FleetState, start, payload)));
+        }
+
+        var lastPause = -1; // index in lines of the pause the previous step added, for a chapter caption
 
         for (var i = 0; i < scenario.Steps.Count; i++)
         {
             var step = scenario.Steps[i];
             var at = SimClock.Parse(step.At);
             var where = $"step {i + 1} ({step.At})";
+            var pauseBefore = lastPause;
+            lastPause = -1;
 
             if (step.EndCard is { } endCard)
             {
@@ -96,6 +114,24 @@ public static class ScenarioCompiler
                     throw new InvalidOperationException($"{where}: a caption step has only 'at' and a non-empty 'caption'.");
                 }
 
+                if (step.Holds is { } holds)
+                {
+                    if (holds.Count == 0 || holds.Any(string.IsNullOrWhiteSpace) || pauseBefore < 0 || lines[pauseBefore].At != at)
+                    {
+                        throw new InvalidOperationException($"{where}: a caption with 'holds' (a chapter) follows a pause at the same time and names at least one source.");
+                    }
+
+                    if (captions)
+                    {
+                        // The chapter takes the pause's place in the order; the pause moves behind it.
+                        var pause = lines[pauseBefore];
+                        lines[pauseBefore] = (pause.At, order++, pause.Build);
+                        lines.Add((at, pause.Order, _ => Caption(at, caption, holds: [.. holds])));
+                    }
+
+                    continue;
+                }
+
                 if (captions)
                 {
                     lines.Add((at, order++, _ => Caption(at, caption)));
@@ -111,6 +147,7 @@ public static class ScenarioCompiler
                     lines.Add((at, order++, _ => Caption(at, note)));
                 }
 
+                lastPause = lines.Count;
                 lines.Add((at, order++, _ => new ScheduledItem(at, null, step.Note ?? "Presenter pause", StepActor.Presenter)));
                 continue;
             }
@@ -149,7 +186,11 @@ public static class ScenarioCompiler
         foreach (var line in lines.OrderBy(l => l.At).ThenBy(l => l.Order))
         {
             var item = line.Build($"sim-{seq + 1:D4}");
-            if (item.IsCaption)
+            if (item.Event?.Id.StartsWith(ParkedIdPrefix, StringComparison.Ordinal) == true)
+            {
+                // A parked truck's own id; the sim- sequence goes on without it.
+            }
+            else if (item.IsCaption)
             {
                 item = item with { Event = item.Event! with { Id = $"{CaptionIdPrefix}{++captionSeq:D4}" } };
             }
@@ -164,8 +205,8 @@ public static class ScenarioCompiler
         return items;
     }
 
-    private static ScheduledItem Caption(long at, string text, IReadOnlyList<string>? endCard = null) =>
-        new(at, BusEvent.Create(CaptionIdPrefix, Subjects.SimCaption, at, Source, new SimCaption(text, endCard)), null);
+    private static ScheduledItem Caption(long at, string text, IReadOnlyList<string>? endCard = null, IReadOnlyList<string>? holds = null) =>
+        new(at, BusEvent.Create(CaptionIdPrefix, Subjects.SimCaption, at, Source, new SimCaption(text, endCard, holds)), null);
 
     private static IReadOnlyList<CrewMember>? Members(CrewDefinition crew)
     {
@@ -189,7 +230,7 @@ public static class ScenarioCompiler
         return [.. crew.Members.Select(m => new CrewMember(m.Id, m.Qualification, m.HoursWorked))];
     }
 
-    /// <summary>A truck at its start node, on the shortest fixed route to its loading point (idle if already there).</summary>
+    /// <summary>A truck at its start node, on the shortest fixed route to its loading point (idle if already there or parked).</summary>
     private static FleetState InitialState(TruckDefinition truck, IReadOnlyList<TruckDefinition> all)
     {
         var where = $"truck '{truck.Id}'";
@@ -211,7 +252,7 @@ public static class ScenarioCompiler
         }
 
         RequireZone(truck.LoadingPoint, $"{where} loading point");
-        if (truck.Start == truck.LoadingPoint)
+        if (truck.Start == truck.LoadingPoint || truck.Parked)
         {
             return new FleetState(truck.Id, type, truck.Start, TruckStatus.Idle, truck.LoadingPoint, []);
         }
@@ -247,6 +288,7 @@ public static class ScenarioCompiler
                 RequireZone(step.Zone, where),
                 step.Gas ?? GasReading.Methane,
                 step.Percent is { } percent and >= 0 ? percent : throw Missing("percent (0 or more)", where))),
+            "survey.report" => (Subjects.SurveyReport, new SurveyReport(RequireZone(step.Zone, where), step.Status ?? SurveyReport.Cleared)),
             "crew.position" => (Subjects.CrewPosition,
                 new CrewPosition(step.Crew ?? throw Missing("crew", where), RequireZone(step.Zone, where), step.Headcount ?? throw Missing("headcount", where))),
             null => throw new InvalidOperationException($"{where}: needs 'event', 'action', 'decision' or 'pause'."),

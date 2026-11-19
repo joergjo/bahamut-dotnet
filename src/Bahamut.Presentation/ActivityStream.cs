@@ -7,7 +7,8 @@ namespace Bahamut.Presentation;
 /// decided and what people did, newest first. A view over the feed's entries; the full feed stays on <c>/log</c>.
 /// <list type="bullet">
 /// <item>In: agent outputs, safety-layer events (locks, halts and their lifting, envelope verdicts), people's
-/// decisions (inbox approvals and rejections, dispatch by hand) and kill switches.</item>
+/// decisions (inbox approvals and rejections, dispatch by hand), kill switches, and survey reports (increment 18g: the
+/// report an agent acts on in act 5, so the audience sees where the bad data came from).</item>
 /// <item>Out: sensor readings, fleet telemetry, world events (blast, crew positions; the map shows them), the
 /// simulator's status and commands, and the approved command the envelope publishes next to its verdict (the
 /// verdict already says "approved").</item>
@@ -20,6 +21,7 @@ public static class ActivityStream
 
     private static readonly string ApprovedCommand = EventText.ShortSubject(Subjects.FleetCommandApproved);
     private static readonly string KillSwitchPrefix = EventText.ShortSubject(Subjects.KillSwitchPrefix);
+    private static readonly string SurveyReport = EventText.ShortSubject(Subjects.SurveyReport);
 
     /// <summary>Whether the activity column shows <paramref name="entry"/>.</summary>
     public static bool Shows(FeedEntry entry)
@@ -30,6 +32,7 @@ public static class ActivityStream
             FeedCategory.Agent or FeedCategory.Decision => true,
             FeedCategory.Safety => entry.Subject != ApprovedCommand,
             FeedCategory.Control => entry.Subject.StartsWith(KillSwitchPrefix, StringComparison.Ordinal),
+            FeedCategory.World => entry.Subject == SurveyReport,
             _ => false,
         };
     }

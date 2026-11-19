@@ -87,7 +87,7 @@ public class FleetTests
             .Select(i => (i.Event!.Id, i.SimTimeMs, State: i.Event.Read<FleetState>()))
             .ToList();
 
-        Assert.Equal(["sim-0003", "sim-0004"], states.Select(s => s.Id));
+        Assert.Equal(["sim-0003", "sim-0004", "parked-0001"], states.Select(s => s.Id));
         Assert.All(states, s => Assert.Equal(SimClock.Parse("T-05:00"), s.SimTimeMs));
 
         var a = states[0].State;
@@ -98,6 +98,11 @@ public class FleetTests
         var b = states[1].State;
         Assert.Equal(("truck-b", TruckType.Manned), (b.TruckId, b.Type));
         Assert.Equal([MineLayout.Crusher, MineLayout.Decline, "section-1"], b.Route);
+
+        // truck-c is parked (increment 18g): idle at the crusher until its loading point opens.
+        var c = states[2].State;
+        Assert.Equal(("truck-c", TruckType.Autonomous, MineLayout.Crusher, TruckStatus.Idle, "section-3"), (c.TruckId, c.Type, c.Node, c.Status, c.LoadingPoint));
+        Assert.Empty(c.Route);
     }
 
     [Fact]

@@ -21,6 +21,7 @@ public static class EventText
             Subjects.SensorSeismic when evt.Read<SeismicEvent>() is var s => Inv($"M{s.Magnitude:0.0} near {s.NearZone}"),
             Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => $"{v.Fan} vibration {v.Trend} ({v.Zone})",
             Subjects.SensorGas when evt.Read<GasReading>() is var g => Inv($"{g.Gas} {g.Percent:0.0#}% at {g.Sensor} ({g.Zone})"),
+            Subjects.SurveyReport when evt.Read<SurveyReport>() is var r => $"survey report: {r.Zone} {r.Status}",
             Subjects.FleetState when evt.Read<FleetState>() is var f => f.Status switch
             {
                 TruckStatus.EnRoute => $"{f.TruckId} ({Kebab(f.Type)}) at {f.Node}, en route {string.Join(" > ", f.Route)}",

@@ -34,7 +34,7 @@ public class MineMapTests
     public void After_the_main_run_the_map_shows_locks_levels_crews_and_the_stopped_truck()
     {
         // At the end of the script (the act 5 kill switch); the clock's later effects are checked below.
-        var map = Replay(Until("fleet-sim-0006")).Snapshot;
+        var map = Replay(Until("fleet-sim-0008")).Snapshot;
 
         Assert.Equal(1, map.Run);
         Assert.Equal(SimClock.Parse("T+20:30"), map.LatestSimTimeMs);
@@ -57,6 +57,10 @@ public class MineMapTests
         var truckB = map.Truck("truck-b");
         Assert.Equal(("section-1", TruckStatus.Idle, TruckType.Manned, false), (truckB.Node, truckB.Status, truckB.Type, truckB.IsStopped));
         Assert.Equal(["truck-a", "truck-b"], map.TrucksAt("section-1").Select(t => t.TruckId));
+
+        // Act 5: truck-c never left the crusher; the kill switch handed it to people there (increment 18g).
+        var truckC = map.Truck("truck-c");
+        Assert.Equal((MineLayout.Crusher, TruckStatus.ManualDispatch, "section-3", true), (truckC.Node, truckC.Status, truckC.LoadingPoint, truckC.IsStopped));
 
         // The clock runs on after the script (decision 0013): section-3 is released at T+30:00, the halt on section-4 lifted at T+42:00.
         var later = Replay(Golden.Value).Snapshot;
@@ -112,7 +116,7 @@ public class MineMapTests
         Assert.False(map.Add(Golden.Value.Single(e => e.Id == "crew-sim-0001")));
         Assert.Equal(before, changes);
 
-        foreach (var evt in Golden.Value.Take(4))
+        foreach (var evt in Golden.Value.Take(5))
         {
             map.Add(evt);
         }

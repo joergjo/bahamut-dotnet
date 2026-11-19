@@ -40,6 +40,10 @@ public sealed record FleetDispatchState(
 /// <item>After <see cref="MaxAttempts"/> rejections (or with no route or destination left) it proposes a
 /// stop where the truck is and recommends manual dispatch; a person decides.</item>
 /// </list>
+/// When a loading zone opens (its lock is released, or a survey report clears it), every idle autonomous truck whose
+/// loading point it is gets sent there the same way: fixed routes, shortest first, judged by the envelope (increment 18g).
+/// Dispatch trusts a survey report: the zone counts as open for its planning until a newer lock event says otherwise.
+/// The safety layer does not read survey reports, so a wrong report cannot open a locked zone.
 /// Deterministic: fixed rules, simulated time, ids from a counter in the state.
 /// </summary>
 public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
@@ -63,6 +67,7 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         Subjects.FleetState,
         Subjects.CrewPosition,
         Subjects.EnvelopeVerdict,
+        Subjects.SurveyReport,
     ];
 
     public FleetDispatchState InitialState { get; } = new(
@@ -98,7 +103,17 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
                 state = state with { Locks = zoneLock.Locked ? state.Locks.SetItem(zoneLock.Zone, evt.Id) : state.Locks.Remove(zoneLock.Zone) };
                 return zoneLock.Locked
                     ? Replan(state, $"{zoneLock.Zone} is locked ({zoneLock.Reason})", evt.Id)
-                    : AgentStep<FleetDispatchState>.Unchanged(state);
+                    : SendToOpened(state, zoneLock.Zone, $"{zoneLock.Zone} is open again ({zoneLock.Reason})", evt.Id);
+
+            case Subjects.SurveyReport:
+                var report = evt.Read<SurveyReport>();
+                if (report.Status != SurveyReport.Cleared)
+                {
+                    return AgentStep<FleetDispatchState>.Unchanged(state);
+                }
+
+                state = state with { Locks = state.Locks.Remove(report.Zone) };
+                return SendToOpened(state, report.Zone, $"a survey report cleared {report.Zone} for re-entry", evt.Id);
 
             case Subjects.EnvelopeVerdict:
                 return OnVerdict(state, evt.Read<EnvelopeVerdict>(), evt.Id);
@@ -128,6 +143,38 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
             var destination = state.IsClosed(truck.Route[^1]) ? NewDestination(state, truck.Node) : truck.Route[^1];
             var routes = destination is null ? [] : MineLayout.Routes(truck.Node, destination).ToImmutableList();
             var plan = new DispatchPlan(truck.TruckId, destination ?? "none", trigger, evidence, 0, "", routes, []);
+            (state, var output) = Next(state, plan);
+            outputs.AddRange(output);
+        }
+
+        return new AgentStep<FleetDispatchState>(state, outputs);
+    }
+
+    /// <summary>
+    /// <paramref name="zone"/> has opened: every idle autonomous truck that loads there and is not there yet is sent to it
+    /// (fixed routes, shortest first, the envelope decides).
+    /// </summary>
+    private AgentStep<FleetDispatchState> SendToOpened(FleetDispatchState state, string zone, string trigger, string triggerId)
+    {
+        if (state.IsClosed(zone))
+        {
+            return AgentStep<FleetDispatchState>.Unchanged(state); // still orange or above
+        }
+
+        var outputs = new List<AgentOutput>();
+        foreach (var truck in state.Trucks.Values)
+        {
+            if (truck is not { Type: TruckType.Autonomous, Status: TruckStatus.Idle } ||
+                truck.LoadingPoint != zone ||
+                truck.Node == zone ||
+                state.Pending.ContainsKey(truck.TruckId) ||
+                state.Manual.Contains(truck.TruckId))
+            {
+                continue;
+            }
+
+            var routes = MineLayout.Routes(truck.Node, zone).ToImmutableList();
+            var plan = new DispatchPlan(truck.TruckId, zone, trigger, ImmutableList.Create(triggerId), 0, "", routes, []);
             (state, var output) = Next(state, plan);
             outputs.AddRange(output);
         }
@@ -178,7 +225,11 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         }
 
         // Give up: stop on the spot (a single-node route) and hand the truck to a person.
-        var stopStep = $"stop {truck.TruckId} at {truck.Node} and recommend manual dispatch";
+        // The step names why it gives up, so the rationale does not read as if the trigger caused the stop (increment 18g).
+        var why = plan.Rejections.IsEmpty
+            ? "there is no route to an open loading zone"
+            : $"the safety envelope rejected {(plan.Rejections.Count == 1 ? "the only route" : $"all {plan.Rejections.Count} routes")} proposed";
+        var stopStep = $"stop {truck.TruckId} at {truck.Node} and recommend manual dispatch, because {why}";
         var stop = Proposal(commandId, truck, [truck.Node], $"{plan.Trigger}; no approved route, stop and hand over to manual dispatch", plan, stopStep);
         var recommendation = Recommend(truck, plan, stopStep);
         state = state with { Pending = state.Pending.Remove(plan.TruckId), Manual = state.Manual.Add(plan.TruckId) };

@@ -171,22 +171,23 @@ public class LivingMapTests
     {
         string[] expected =
         [
-            "sim-0001", "sim-0002", "sim-0003", "sim-0004",
+            "sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001",
             "caption-0001 Shift start: crew-a works in section-4, crew-b in section-1",
             "caption-0002 Act 1: safety reflexes need no AI",
             "sim-0005",
             "caption-0003 Act 2: no single sensor raises an alarm; the agent sees the pattern",
             "sim-0006", "sim-0007",
             "caption-0004 Act 2: no single sensor raises an alarm; the agent sees the pattern",
-            "pause",
-            "caption-0005 Act 3: agents may move trucks within guard rails; people move people", // a second pause at T+12:00 (increment 18e)
+            "caption-0005 Act 3: agents may move trucks within guard rails; people move people", // a chapter, with the pause (increment 18g)
             "pause",
             "caption-0006 Act 4: agents bring information, a person makes the better decision",
             "sim-0008", "sim-0009",
-            "caption-0007 Act 5: without agents, the safety layer still protects",
+            "caption-0007 Act 5: an agent goes wrong; guard rails hold, a person switches it off",
+            "sim-0010",                                                                             // the survey report at T+20:00
+            "caption-0008 Act 5: an agent goes wrong; guard rails hold, a person switches it off",
             "pause",
-            "sim-0010",
-            "caption-0008 End of the show",                                                        // the end card at T+23:00
+            "sim-0011",
+            "caption-0009 End of the show",                                                        // the end card at T+23:00
         ];
 
         Assert.Equal(expected, Script(ScenarioCompiler.Schedule(Yaml(Seismic), afterEnd: 0, captions: true)));

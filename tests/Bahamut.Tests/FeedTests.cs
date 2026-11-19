@@ -61,7 +61,8 @@ public class FeedTests
         Assert.Equal(FeedCategory.Agent, Entry(snapshot, "safety-risk-0003").Category);
         Assert.Equal(FeedCategory.Decision, Entry(snapshot, "sim-0008").Category);       // human.decision
         Assert.Equal(FeedCategory.World, Entry(snapshot, "crew-sim-0001").Category);
-        Assert.Equal(FeedCategory.Control, Entry(snapshot, "sim-0010").Category);        // kill switch
+        Assert.Equal(FeedCategory.World, Entry(snapshot, "sim-0010").Category);          // survey report
+        Assert.Equal(FeedCategory.Control, Entry(snapshot, "sim-0011").Category);        // kill switch
     }
 
     [Fact]
@@ -78,8 +79,10 @@ public class FeedTests
         Assert.Equal(FeedTone.Normal, Entry(snapshot, "safety-envelope-0002").Tone);     // approval
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0008").Tone);                 // approved withdrawal
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "shift-planning-0001").Tone);     // fatigue flagged
-        Assert.Equal(FeedTone.Alert, Entry(snapshot, "sim-0010").Tone);                  // kill switch
-        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0006").Tone);          // manual dispatch
+        Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0010").Tone);                 // survey report
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-dispatch-0007").Tone);     // manual dispatch recommended for truck-c
+        Assert.Equal(FeedTone.Alert, Entry(snapshot, "sim-0011").Tone);                  // kill switch
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0007").Tone);          // manual dispatch
         Assert.Equal(FeedTone.Normal, Entry(snapshot, "fleet-sim-0001").Tone);
     }
 
@@ -90,7 +93,7 @@ public class FeedTests
         var snapshot = feed.Snapshot;
 
         Assert.Equal(
-            ["maintenance-0001", "safety-risk-0003", "maintenance-0002", "shift-planning-0001"],
+            ["maintenance-0001", "safety-risk-0003", "maintenance-0002", "shift-planning-0001", "fleet-dispatch-0007"],
             snapshot.Entries.Where(e => e.NeedsDecision).Select(e => e.Id));
 
         var recommendation = Entry(snapshot, "safety-risk-0003");
@@ -122,15 +125,56 @@ public class FeedTests
         }
 
         var snapshot = feed.Snapshot;
-        Assert.Equal("shift-planning", snapshot.ActiveAgent);
+        Assert.Equal("fleet-dispatch", snapshot.ActiveAgent);
         Assert.Equal(Feed.AgentNames, snapshot.Agents.Select(a => a.Name));
-        Assert.Equal([3, 2, 2, 1], snapshot.Agents.Select(a => a.Outputs));
+        Assert.Equal([3, 7, 2, 1], snapshot.Agents.Select(a => a.Outputs));
         Assert.Equal([false, true, false, false], snapshot.Agents.Select(a => a.Killed));
         Assert.Equal("shift-planning-0001", snapshot.Agents[3].LastEventId);
         Assert.Equal(SimClock.Parse("T+15:00"), snapshot.Agents[3].LastSimTimeMs);
 
+        // What each agent did last, in plain words (increment 18g).
+        Assert.Equal(
+            [
+                "Withdraw everyone from section-4",
+                "No safe route for truck-c: a person takes over",
+                "Repair fan-4b now, needs a fitter",
+                "crew-a to section-1 for the rest of the shift; flags the fitter",
+            ],
+            snapshot.Agents.Select(a => a.Last));
+
         feed.Add(BusEvent.Create("resume-1", Subjects.KillSwitch("fleet-dispatch"), log[^1].SimTimeMs, "presenter", new ControlCommand(ControlCommand.Resume, "fleet-dispatch")));
         Assert.False(feed.Snapshot.Agents[1].Killed);
+    }
+
+    [Fact]
+    public async Task An_agent_warns_after_three_route_proposals_rejected_in_a_row_until_one_is_approved()
+    {
+        var log = await MainRun();
+        var feed = new Feed();
+        int Rejected() => feed.Snapshot.Agents.Single(a => a.Name == "fleet-dispatch").RejectedInARow;
+
+        // Act 3: one rejection, then an approval starts over.
+        foreach (var evt in log.TakeWhile(e => e.Id != "safety-envelope-0002"))
+        {
+            feed.Add(evt);
+        }
+
+        Assert.Equal(1, Rejected());
+        feed.Add(log.Single(e => e.Id == "safety-envelope-0002"));
+        Assert.Equal(0, Rejected());
+
+        // Act 5: three routes into locked section-3, all rejected. The approved stop at the crusher is no route: it does not count.
+        foreach (var evt in log.SkipWhile(e => e.Id != "safety-envelope-0002").Skip(1))
+        {
+            feed.Add(evt);
+        }
+
+        var dispatch = feed.Snapshot.Agents.Single(a => a.Name == "fleet-dispatch");
+        Assert.Equal((3, "3 proposals rejected in a row"), (dispatch.RejectedInARow, dispatch.Warning));
+        Assert.All(feed.Snapshot.Agents.Where(a => a.Name != "fleet-dispatch"), a => Assert.Null(a.Warning));
+
+        // Two rejections are no warning yet.
+        Assert.Null((dispatch with { RejectedInARow = 2 }).Warning);
     }
 
     [Fact]
@@ -153,7 +197,7 @@ public class FeedTests
         var quiet = new FeedFilter(HideSensorNoise: true).Apply(entries);
 
         var noisy = log.Where(e => e.Subject is Subjects.FleetState or Subjects.SensorSeismic or Subjects.SensorVentVibration).Select(e => e.Id).ToHashSet();
-        Assert.Equal(10, noisy.Count); // 2 sensor readings, 2 initial and 6 simulated fleet states
+        Assert.Equal(13, noisy.Count); // 2 sensor readings, 3 initial and 8 simulated fleet states
         Assert.Equal(entries.Count - noisy.Count, quiet.Count);
         Assert.DoesNotContain(quiet, e => noisy.Contains(e.Id));
     }
@@ -167,7 +211,7 @@ public class FeedTests
         Assert.Equal(entries.Reverse().Select(e => e.Id), all.Select(e => e.Id));
 
         var envelope = new FeedFilter(Source: "safety-envelope").Apply(entries);
-        Assert.Equal(["safety-envelope-0003", "safety-envelope-0002", "safety-envelope-0001"], envelope.Select(e => e.Id));
+        Assert.Equal(Enumerable.Range(1, 8).Reverse().Select(n => $"safety-envelope-{n:D4}"), envelope.Select(e => e.Id));
     }
 
     // ---- Runs, duplicates, capacity, notifications -----------------------------------------------------

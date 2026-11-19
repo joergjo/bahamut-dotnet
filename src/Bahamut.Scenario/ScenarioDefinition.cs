@@ -34,6 +34,13 @@ public sealed class TruckDefinition
 
     /// <summary>Zone where the truck loads; its first destination.</summary>
     public string LoadingPoint { get; set; } = "";
+
+    /// <summary>
+    /// The truck waits idle at its start until its loading point opens (increment 18g), instead of driving there at once.
+    /// Its initial state is published after the other start events with an id of its own sequence, so adding a parked
+    /// truck shifts no <c>sim-</c> id.
+    /// </summary>
+    public bool Parked { get; set; }
 }
 
 public sealed class CrewDefinition
@@ -96,6 +103,15 @@ public sealed class ScenarioStep
     /// <summary>For a <c>sensor.gas</c> step: the reading in percent by volume.</summary>
     public double? Percent { get; set; }
     public string? Crew { get; set; }
+
+    /// <summary>For a <c>survey.report</c> step: what the survey says about the zone (default "cleared").</summary>
+    public string? Status { get; set; }
+
+    /// <summary>
+    /// For a <c>caption:</c> step right after a pause at the same time (increment 18g): the sources whose outputs at that
+    /// time the control room holds back with the caption until the presenter's next Continue (a chapter).
+    /// </summary>
+    public List<string>? Holds { get; set; }
     public int? Headcount { get; set; }
     public string? Target { get; set; }
 

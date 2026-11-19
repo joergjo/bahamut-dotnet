@@ -30,12 +30,12 @@ public class RationaleTimingTests
                 .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), ct);
             var golden = await File.ReadAllTextAsync(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl"), ct);
             Assert.Equal(golden, EventLog.ToJsonLines(first));
-            Assert.Equal(6, rationale.Pending);
+            Assert.Equal(11, rationale.Pending);
             Assert.False(Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any());
 
             client.Release();
             Assert.Empty(await rationale.DrainAsync(TimeSpan.FromSeconds(10)));
-            Assert.Equal(6, Directory.EnumerateFiles(dir).Count());
+            Assert.Equal(11, Directory.EnumerateFiles(dir).Count());
             Assert.True((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Complete);
 
             // The next run (the show) plays the model's text from the cache; decisions are unchanged.
@@ -48,7 +48,7 @@ public class RationaleTimingTests
             var texts = second.Where(e => e.Payload.TryGetProperty("rationale", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.Object)
                 .Select(e => e.Payload.GetProperty("rationale").GetProperty("text").GetString())
                 .ToList();
-            Assert.Equal(7, texts.Count); // six rationales; the envelope copies one onto fleet.cmd.approved
+            Assert.Equal(13, texts.Count); // eleven rationales; the envelope copies two onto fleet.cmd.approved (act 3's route, act 5's stop)
             Assert.All(texts, t => Assert.Equal("From the model.", t));
         });
     }
@@ -152,9 +152,9 @@ public class RationaleTimingTests
             var report = await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, TestContext.Current.CancellationToken);
 
             Assert.False(report.Complete);
-            Assert.Equal(6, report.Missing.Count);
+            Assert.Equal(11, report.Missing.Count);
             Assert.Equal(
-                [("fleet-dispatch", 2), ("maintenance", 2), ("safety-risk", 1), ("shift-planning", 1)],
+                [("fleet-dispatch", 7), ("maintenance", 2), ("safety-risk", 1), ("shift-planning", 1)],
                 report.Entries.GroupBy(e => e.PromptVersion.Split('/', '_', '@')[0]).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
             Assert.All(report.Entries, e => Assert.StartsWith(Path.Combine(dir, "gemma4_26b-"), e.File, StringComparison.Ordinal));
         });

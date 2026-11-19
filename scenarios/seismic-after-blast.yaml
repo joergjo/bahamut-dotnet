@@ -27,8 +27,10 @@ crews:
       - { id: b-miner-2, qualification: miner, hoursWorked: 0.5 }
       - { id: b-electrician, qualification: electrician, hoursWorked: 0.5 }
 
-# Each truck starts on the shortest fixed route to its loading point (200 m/min).
+# Each truck starts on the shortest fixed route to its loading point (200 m/min), unless it is parked.
 # truck-a reaches the decline at T+10:00 and would enter section-4 at T+17:30.
+# truck-c is parked: it waits at the crusher until section-3 opens after the blast (act 5). Its start state has an id of
+# its own (parked-0001), so the sim- ids of the other events stay put (increment 18g).
 trucks:
   - id: truck-a
     type: autonomous
@@ -38,6 +40,11 @@ trucks:
     type: manned
     start: crusher
     loadingPoint: section-1
+  - id: truck-c
+    type: autonomous
+    start: crusher
+    loadingPoint: section-3
+    parked: true
 
 # Captions (a pause's note, or a caption step) are one line at the bottom of the map for the audience: the storyboard's
 # key sentence per act (docs/storyboard.md). Only the live simulator publishes them, and the end card; the kernel and the
@@ -54,7 +61,8 @@ steps:
     zone: section-3
 
   # Act 2 - signals that would not alarm on their own. The fan's window lies hours ahead, so it is a quiet callout,
-  # not an item for a person yet. The control room reveals the T+12:00 chain step by step during the pause.
+  # not an item for a person yet. The control room reveals the T+12:00 chain step by step during the pause, up to
+  # Safety Risk's recommendation.
   - at: "T+11:30"
     caption: "Act 2: no single sensor raises an alarm; the agent sees the pattern"
   - at: "T+11:30"
@@ -70,11 +78,12 @@ steps:
     pause: true
     note: "Act 2: no single sensor raises an alarm; the agent sees the pattern"
 
-  # Act 3 happens at T+12:00 too: the envelope rejects the ramp route and dispatch re-plans. A second pause at the
-  # same time gives it a caption of its own.
+  # Act 3 happens at T+12:00 too: the envelope rejects the ramp route and dispatch re-plans. A chapter (a caption with
+  # 'holds' right after the pause): the control room holds dispatch's proposals, the verdicts and the truck's moves until
+  # the presenter's first Continue, which reveals them with this caption; the next Continue resumes the simulator.
   - at: "T+12:00"
-    pause: true
-    note: "Act 3: agents may move trucks within guard rails; people move people"
+    caption: "Act 3: agents may move trucks within guard rails; people move people"
+    holds: [fleet-dispatch, safety-envelope, fleet-sim]
 
   # Act 4 - the safety officer approves the withdrawal; the simulator moves crew-a to the muster zone (section-1).
   # Shift Planning flags the fitter; Maintenance brings the fan's window forward, and the work needs that fitter.
@@ -92,12 +101,19 @@ steps:
     role: safety-officer
     comment: Section-4 is orange and the fitter would exceed the 10-hour limit
 
-  # Act 5 - disruption: the dispatch kill-switch: autonomous trucks stop and fall back to manual
-  # dispatch; the safety layer is unchanged. Live, the presenter panel sends the kill switch instead
-  # of this scripted step.
+  # Act 5 - an agent goes wrong: a wrong survey report says section-3 is cleared (the blast's re-entry window runs
+  # until T+30:00). The safety layer ignores it; Fleet Dispatch trusts it and sends truck-c, and the envelope rejects
+  # every route (locked zone). After three rejections dispatch hands truck-c to a person. Then the presenter switches
+  # Fleet Dispatch off (live, the switch in the agent strip instead of this scripted step).
+  - at: "T+20:00"
+    caption: "Act 5: an agent goes wrong; guard rails hold, a person switches it off"
+  - at: "T+20:00"
+    event: survey.report
+    zone: section-3
+    status: cleared
   - at: "T+20:30"
     pause: true
-    note: "Act 5: without agents, the safety layer still protects"
+    note: "Act 5: an agent goes wrong; guard rails hold, a person switches it off"
   - at: "T+20:30"
     action: kill
     target: fleet-dispatch
@@ -109,4 +125,4 @@ steps:
       - "No single sensor raises an alarm. The agent sees the pattern."
       - "An agent may move trucks, within the guard rails. Only a person moves people."
       - "The agents bring the information. The person makes the better decision."
-      - "Without agents, the safety layer protects."
+      - "When an agent goes wrong, the guard rails hold and a person switches it off."

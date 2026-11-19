@@ -168,8 +168,8 @@ public class InboxTests
         var run = new SimulationRunner(bus, log, async token => await presses.Reader.ReadAsync(token), handover: handover)
             .RunAsync(MainScript(), 30, fast: true, ct);
 
-        // Act 2 and act 3 pause (both T+12:00), two gates (T+15:00, T+16:00), the act 5 pause.
-        foreach (var (state, count) in new[] { (SimState.Paused, 1), (SimState.Paused, 2), (SimState.Waiting, 1), (SimState.Waiting, 2), (SimState.Paused, 3) })
+        // The pause at T+12:00 (act 3 is a chapter of it, increment 18g), two gates (T+15:00, T+16:00), the act 5 pause.
+        foreach (var (state, count) in new[] { (SimState.Paused, 1), (SimState.Waiting, 1), (SimState.Waiting, 2), (SimState.Paused, 2) })
         {
             await WaitForAsync(bus, _ => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == state) >= count, ct);
             presses.Writer.TryWrite(true);
@@ -218,9 +218,11 @@ public class InboxTests
     {
         var inbox = Fill(Golden.Value).Snapshot;
 
-        // truck-a waits in manual dispatch after the act 5 kill switch, so a person may dispatch it (increment 16).
-        // The repair brought forward was rejected at T+16:00 (increment 18e); the roster stays open.
-        Assert.Equal(["roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0006"], inbox.Open.Select(i => i.Id));
+        // truck-a and truck-c wait in manual dispatch after the act 5 kill switch, so a person may dispatch them (increment 16);
+        // truck-c's item supersedes Fleet Dispatch's hand-over recommendation (increment 18g). The repair brought forward
+        // was rejected at T+16:00 (increment 18e); the roster stays open.
+        Assert.Equal(["roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0007", "dispatch-truck-c-fleet-sim-0008"], inbox.Open.Select(i => i.Id));
+        Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "rec-truck-c-manual-safety-envelope-0006").State);
         var roster = inbox.Open[0];
         Assert.Equal((InboxItemKind.ShiftRoster, 1, false), (roster.Kind, roster.Flags.Count, roster.Effect.ApproveHasEffect));
 

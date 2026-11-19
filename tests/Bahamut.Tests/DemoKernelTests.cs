@@ -65,7 +65,7 @@ public class DemoKernelTests
         Assert.Equal(scenarioEvents, log.Where(e => e.Source == ScenarioCompiler.Source).Select(e => e.Id));
         Assert.Equal(
             [
-                "sim-0001", "sim-0002", "sim-0003", "sim-0004",
+                "sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001",
                 "sim-0005", "exclusion-zone-0001", "safety-risk-0001",
                 "fleet-sim-0001", "fleet-sim-0002",   // clock tick T+10:00 (not logged): both trucks reach the decline
                 "sim-0006", "maintenance-0001",
@@ -74,7 +74,10 @@ public class DemoKernelTests
                 "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002", "shift-planning-0001",
                 "sim-0009",                           // T+16:00: the safety officer rejects the repair (nothing reacts)
                 "fleet-sim-0005",                     // tick T+17:00: truck-a reaches section-1
-                "sim-0010", "fleet-sim-0006",
+                "sim-0010",                           // T+20:00: the wrong survey report; dispatch sends truck-c into locked section-3
+                "fleet-dispatch-0003", "safety-envelope-0004", "fleet-dispatch-0004", "safety-envelope-0005", "fleet-dispatch-0005", "safety-envelope-0006",
+                "fleet-dispatch-0006", "fleet-dispatch-0007", "safety-envelope-0007", "safety-envelope-0008", "fleet-sim-0006",
+                "sim-0011", "fleet-sim-0007", "fleet-sim-0008", // T+20:30: the kill switch, both autonomous trucks to manual dispatch
                 "exclusion-zone-0003",                // tick T+30:00, after the script: section-3 released (X1)
                 "exclusion-zone-0004",                // tick T+42:00: the seismic halt on section-4 lifted (X5)
             ],

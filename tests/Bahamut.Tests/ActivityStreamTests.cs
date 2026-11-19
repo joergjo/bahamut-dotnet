@@ -27,7 +27,10 @@ public class ActivityStreamTests
             [
                 "exclusion-zone-0004",  // T+42:00 halt on section-4 lifted (X5)
                 "exclusion-zone-0003",  // T+30:00 section-3 released
-                "sim-0010",             // T+20:30 kill switch for fleet-dispatch
+                "sim-0011",             // T+20:30 kill switch for fleet-dispatch
+                "safety-envelope-0007", "fleet-dispatch-0007", "fleet-dispatch-0006", // T+20:00 truck-c stopped, handed to a person
+                "safety-envelope-0006", "fleet-dispatch-0005", "safety-envelope-0005", "fleet-dispatch-0004", "safety-envelope-0004", "fleet-dispatch-0003",
+                "sim-0010",             // T+20:00 the wrong survey report
                 "sim-0009",             // T+16:00 the safety officer rejects the repair
                 "shift-planning-0001", "maintenance-0002",
                 "sim-0008",             // T+15:00 the safety officer's approval
@@ -48,7 +51,7 @@ public class ActivityStreamTests
         var activity = ActivityStream.Of(entries, limit: int.MaxValue);
 
         Assert.NotEmpty(activity);
-        Assert.DoesNotContain(activity, e => e.Category is FeedCategory.Sensor or FeedCategory.Telemetry or FeedCategory.World);
+        Assert.DoesNotContain(activity, e => e.Category is FeedCategory.Sensor or FeedCategory.Telemetry || (e.Category == FeedCategory.World && e.Subject != "survey.report"));
         Assert.DoesNotContain(activity, e => e.Subject is "fleet.cmd.approved" or "sim.status" or "sim.control");
 
         // Everything an agent, the safety layer or a person published is shown, apart from the approved command.
@@ -77,7 +80,7 @@ public class ActivityStreamTests
     {
         var entries = GoldenFeed("seismic-after-blast");
 
-        Assert.Equal(["exclusion-zone-0004", "exclusion-zone-0003", "sim-0010"], ActivityStream.Of(entries, limit: 3).Select(e => e.Id));
+        Assert.Equal(["exclusion-zone-0004", "exclusion-zone-0003", "sim-0011"], ActivityStream.Of(entries, limit: 3).Select(e => e.Id));
         Assert.Throws<ArgumentOutOfRangeException>(() => ActivityStream.Of(entries, limit: 0));
     }
 
@@ -122,10 +125,16 @@ public class ActivityStreamTests
         Assert.Equal("maint-fan-4b-sim-0006", NeedsAPerson.AwaitedItem(waiting));
         Assert.Equal(["maint-fan-4b-sim-0006", "rec-section-4-orange-sim-0007"], NeedsAPerson.Items(waiting).Select(i => i.Id));
 
-        // The end: the dispatch item for truck-a (T+20:30) first, then the roster (T+15:00); the repair was rejected.
+        // Act 5 before the kill: Fleet Dispatch hands truck-c over to a person (T+20:00).
+        var act5 = GoldenInbox(e => e.Id == "sim-0011");
+        Assert.Equal("rec-truck-c-manual-safety-envelope-0006", NeedsAPerson.Items(act5)[0].Id);
+
+        // The end: the dispatch items for truck-a and truck-c (T+20:30) first, then the roster (T+15:00). The hand-over
+        // recommendation for truck-c is superseded by its dispatch item (increment 18g); the repair was rejected.
         var end = GoldenInbox(_ => false);
         Assert.Null(NeedsAPerson.AwaitedItem(end));
-        Assert.Equal([InboxItemKind.DispatchTruck, InboxItemKind.ShiftRoster], NeedsAPerson.Items(end).Select(i => i.Kind));
+        Assert.Equal([InboxItemKind.DispatchTruck, InboxItemKind.DispatchTruck, InboxItemKind.ShiftRoster], NeedsAPerson.Items(end).Select(i => i.Kind));
+        Assert.Equal(["truck-a", "truck-c"], NeedsAPerson.Items(end).Take(2).Select(i => i.TruckId).Order());
         Assert.Empty(NeedsAPerson.Later(end));
     }
 }

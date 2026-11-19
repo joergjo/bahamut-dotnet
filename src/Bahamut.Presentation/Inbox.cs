@@ -133,7 +133,8 @@ public sealed record InboxSnapshot(int Run, IReadOnlyList<InboxItem> Open, IRead
 /// <item>A truck waiting in manual dispatch is a <see cref="InboxItemKind.DispatchTruck"/> item. <see cref="Dispatch"/>
 /// builds one person's command for it (<see cref="FleetCommand.Controller"/>, on <c>fleet.cmd.proposed</c>);
 /// the envelope judges it. A rejection re-opens the item with the broken rules; the item is done when the
-/// truck reports driving that command, or superseded when it leaves manual dispatch otherwise.</item>
+/// truck reports driving that command, or superseded when it leaves manual dispatch otherwise. It supersedes an open
+/// "hand over to a person" recommendation for the same truck: the truck is with people already (increment 18g).</item>
 /// </list>
 /// </summary>
 public sealed class Inbox
@@ -334,7 +335,7 @@ public sealed class Inbox
                     fleet.Id, InboxItemKind.ManualDispatch, evt.Id, fleet.Agent, evt.SimTimeMs,
                     $"Hand {fleet.TruckId} over to a person",
                     $"Fleet dispatch gave up re-planning {fleet.TruckId}.",
-                    null, [], fleet.Evidence, fleet.Rationale,
+                    null, [], fleet.Evidence, fleet.Rationale, TruckId: fleet.TruckId,
                     Why: $"Fleet Dispatch found no safe route for {fleet.TruckId}"), fleet.DecisionType);
 
             case Subjects.MaintenanceWindowProposed:
@@ -427,6 +428,11 @@ public sealed class Inbox
                 $"{truck.TruckId} (autonomous) waits in manual dispatch at {truck.Node}; its loading point is {truck.LoadingPoint}. Fleet dispatch no longer drives it.",
                 null, [], [evt.Id], null, TruckId: truck.TruckId, Routes: routes,
                 Why: $"{truck.TruckId} waits at {PlainText.Place(truck.Node)}; no agent drives it"));
+            foreach (var handOver in items.Where(i => i is { Kind: InboxItemKind.ManualDispatch, IsOpen: true } && i.TruckId == truck.TruckId).ToList())
+            {
+                Supersede(handOver.Id);
+            }
+
             return true;
         }
 

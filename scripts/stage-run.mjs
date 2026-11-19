@@ -1,4 +1,4 @@
-// Browser-driven stage run (increments 14, 17, 18b): plays a scenario in the control room the way the presenter does,
+// Browser-driven stage run (increments 14, 17, 18b, 18g): plays a scenario in the control room the way the presenter does,
 // checks that every rationale in the log and in "Needs a person" is the model's text from the cache, and can record the
 // run as a fallback video. The show never leaves the control room; the rationale check reads /log after it.
 //
@@ -33,7 +33,7 @@ const failures = [];
 // What each scenario looks like on stage: a crew that appears on the map right after the start (to catch a
 // mismatch with the scenario demo.sh started), the rationales the feed must hold at the end, and the show itself.
 const scenarios = {
-    'seismic-after-blast': { crew: 'crew-a', rationales: 6, prompts: 4, show: showSeismicAfterBlast },
+    'seismic-after-blast': { crew: 'crew-a', rationales: 11, prompts: 4, show: showSeismicAfterBlast },
     'methane-section-2': { crew: 'crew-c', rationales: 5, prompts: 4, show: showMethaneSection2 },
 };
 const plan = scenarios[scenario];
@@ -139,18 +139,24 @@ async function startRecording(show) {
 // Acts 2-5 of the main scenario, all in the control room.
 async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption }) {
     // Act 2: the simulator pauses at T+12:00; the control room reveals the chain step by step (increment 18e), from the
-    // seismic event to the approved route via section-1. The fan's window at the shift change is a quiet "later" line.
+    // seismic event to Safety Risk's recommendation, and stops there (increment 18g). The fan's window at the shift change
+    // is a quiet "later" line.
+    const activity = text => `[...document.querySelectorAll('.activity-text')].some(t => t.textContent.startsWith(${JSON.stringify(text)}))`;
     await waitFor('paused', `${state} === 'paused'`, 90);
     await waitFor('the act 2 caption on the map', `${caption}.startsWith('Act 2')`, 10);
     await waitFor('the quiet maintenance window', "!!document.querySelector('.later-item')", 10);
-    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.proposal.verdict-rejected.fresh')", 30);
-    await waitFor('the approved route, the last step of the reveal', "!!document.querySelector('.proposal.verdict-approved.fresh')", 30);
+    await waitFor('the recommendation, the last step of act 2', activity('Withdraw everyone from section-4'), 30);
+    await sleep(2000);
+    if (await evaluate("!!document.querySelector('.proposal')")) throw new Error('act 3 showed before the presenter continued');
     await scene('act2');
-    await click('Continue');
 
-    // Act 3: a second pause at T+12:00, for its own caption.
+    // Act 3: the first Continue reveals it with its caption (dispatch's routes and the envelope's verdicts, step by step);
+    // the simulator stays paused at T+12:00 (increment 18g).
+    await click('Continue');
     await waitFor('the act 3 caption on the map', `${caption}.startsWith('Act 3')`, 10);
-    await waitFor('paused (act 3)', `${state} === 'paused'`, 10);
+    await waitFor('the rejected ramp route on the map', "!!document.querySelector('.proposal.verdict-rejected.fresh')", 30);
+    await waitFor('the approved route, the last step of act 3', "!!document.querySelector('.proposal.verdict-approved.fresh')", 30);
+    if (await evaluate(`${state} !== 'paused'`)) throw new Error('the first Continue resumed the simulator instead of revealing act 3');
     await scene('act3');
     await click('Continue');
 
@@ -163,9 +169,13 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await decideAtGate('act4-repair', 'reject');
     await waitFor('the fan callout after the rejection', "[...document.querySelectorAll('.callout-line')].some(t => t.textContent.trim() === 'repair rejected')", 30);
 
-    // Act 5: the presenter kills fleet dispatch at its gate (its Kill button on the agent strip is highlighted).
-    await waitFor('the kill-switch gate', "!!document.querySelector('.agent-chip .kill-switch.expected')", 120);
+    // Act 5 (increment 18g): a wrong survey report clears section-3; Fleet Dispatch trusts it and sends truck-c, the
+    // envelope rejects every route, and the Fleet Dispatch chip warns. Then the presenter switches it off at its gate (its
+    // switch on the agent strip is red and pulses).
+    await waitFor('the survey report', activity('Survey report: section-3 cleared'), 120);
     await waitFor('the act 5 caption on the map', `${caption}.startsWith('Act 5')`, 10);
+    await waitFor('the rejection warning on the Fleet Dispatch chip', "(document.querySelector('.agent-chip.warning .agent-warning')?.textContent ?? '').includes('3 proposals rejected in a row')", 60);
+    await waitFor('the kill-switch gate', "!!document.querySelector('.agent-chip .kill-switch.expected')", 120);
     await scene('act5');
     await evaluate("document.querySelector('.agent-chip .kill-switch.expected').click(); true");
 

@@ -202,6 +202,17 @@ public class EnvelopeTests
         Assert.Empty(Rules(calm, Command("auto", ViaRamp)));
     }
 
+    [Fact]
+    public void A_survey_report_does_not_open_a_locked_zone()
+    {
+        var (locked, _) = EnvelopeRules.Apply(World(), BusEvent.Create("a", Subjects.ZoneLock, 0, "exclusion-zone", new ZoneLock("section-1", true, "blast re-entry", 1)));
+        var (after, outputs) = EnvelopeRules.Apply(locked, BusEvent.Create("b", Subjects.SurveyReport, 1, "simulator", new SurveyReport("section-1", SurveyReport.Cleared)));
+
+        Assert.Empty(outputs);
+        Assert.Contains("section-1", after.LockedZones);
+        Assert.Equal([EnvelopeRules.E1], Rules(after, Command("auto", ViaSection1)));
+    }
+
     // ---- Property: no approval ever violates E1-E3 ---------------------------------------------------
 
     [Fact]
