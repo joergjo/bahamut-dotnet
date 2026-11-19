@@ -101,7 +101,7 @@ Goal: one view for the whole show (`docs/ux-plan.md`, "Target: one control room 
 - `/` becomes the control room: header (sim time, run, state, act caption, presenter controls, bus dot), agent strip with each agent's kill switch, the map at about 70 % width and full height, a right column with "Needs a person" (inbox items, decided in place, highlighted at a gate) and "Agent activity" (agent outputs, verdicts, people's decisions; no sensor readings or telemetry).
 - The full feed moves to `/log`; `/map`, `/inbox` and `/panel` remain as fallbacks and are not used in the show. Navigation: control room and log only.
 - Keyboard shortcuts for the presenter (Space: Continue; R: Reset with a confirmation).
-- **Ask the user before coding:** presenter controls only in the header, or also a separate presenter window for the laptop screen.
+- Presenter controls only in the header, no separate presenter window (user, 2026-11-19): one browser window, mirrored to the projector.
 - Models stay in `Bahamut.Presentation` (new `ActivityStream` filter or view over `Feed`, reusing `Inbox`, `MineMap`, `LiveControl`); the Blazor page composes existing components (split `Map.razor` into a map component without side lists, an inbox item component used by both the control room and `/inbox`).
 - No scrolling at 1920×1080; check with headless Chrome screenshots.
 - Ripple: `scripts/stage-run.mjs` drives the control room only (start, continue, approve, kill); `--shots` captures the control room per act; re-record the fallback videos; `docs/rehearsal-checklist.md` with one browser tab; README (web UI sections); decision 0006 (implementation notes or a new record for the control room).

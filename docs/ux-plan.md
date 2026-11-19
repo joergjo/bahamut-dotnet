@@ -24,7 +24,7 @@ One page at `/` for the whole show:
 
 - The full agent feed moves to `/log` for audit and technical follow-up questions. It is not part of the show.
 - `/panel` and `/inbox` stay reachable as fallbacks, but no step in the rehearsal checklist uses them.
-- **Presenter controls** stay visible in the compact header and also get keyboard shortcuts (Space: Continue, R: Reset with a confirmation). Open point, ask the user in increment 18b: should a second window with only the presenter controls be offered for the laptop screen (the projector then shows only the control room)?
+- **Presenter controls** live only in the compact header and also get keyboard shortcuts (Space: Continue, R: Reset with a confirmation). Decided (user, 2026-11-19): no separate presenter window. The show runs in one browser window mirrored to the projector, so the audience sees the small controls; the shortcuts mean the presenter rarely needs the mouse.
 - Large type and high contrast for a projector at 1920×1080. The page must not scroll at that size.
 
 ## Agent provenance: one visual language
