@@ -167,6 +167,23 @@ h1:focus { outline: none; }
 .mine-map .crew .crew-count { fill: #1b1b1b; font-size: 14px; font-weight: 700; text-anchor: middle; }
 .mine-map .crew .crew-name { font-size: 14px; text-anchor: end; }
 
+/* People (increment 22c): a figure for a person that matters to the story, at the crew's badge; a flag on them is a warning
+   mark with the hours. The same person's chips on the cards and the figure light up together (the focused person). */
+.mine-map .person-figure { cursor: pointer; }
+.mine-map .person-figure .person-halo { fill: #0b1016; stroke: var(--notice); stroke-width: 2; }
+.mine-map .person-figure .person-head, .mine-map .person-figure .person-body { fill: var(--notice); }
+.mine-map .person-figure.flagged .person-halo { stroke: var(--warning); stroke-width: 3; }
+.mine-map .person-figure.flagged .person-head, .mine-map .person-figure.flagged .person-body { fill: var(--warning); }
+.mine-map .person-figure.focused .person-halo { stroke: var(--accent); stroke-width: 4; }
+.mine-map .person-flag rect { fill: var(--warning); }
+.mine-map .person-flag text { fill: #1b1b1b; font-size: 13px; font-weight: 700; text-anchor: middle; }
+.mine-map .person-flag { animation: hatch-in 0.8s ease-out both; }
+.mine-map .person-line { pointer-events: none; animation: hatch-in 0.8s ease-out both; }
+.mine-map .person-line-label rect { fill: #120f1f; stroke: var(--agent); stroke-width: 1.5; }
+.mine-map .person-line-label text { fill: var(--agent); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.mine-map .person-line.focused .evidence-line { stroke: var(--accent); stroke-width: 2.6; }
+.mine-map .person-line.focused .person-line-label rect { stroke: var(--accent); }
+
 .mine-map .node circle { fill: #2a3542; stroke: #5a6b7d; stroke-width: 2; }
 .mine-map .node-name { font-size: 15px; fill: var(--muted); }
 
@@ -536,6 +553,12 @@ h1:focus { outline: none; }
 .inbox-item.compact header { display: flex; align-items: center; gap: 0.5rem; }
 .inbox-item.compact .why-line { color: var(--text); }
 .inbox-item.compact .flag { color: var(--warning); font-weight: 600; }
+.person-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin: 0.3rem 0; }
+.person-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.6rem 0.15rem 0.4rem; border-radius: 999px; border: 1px solid var(--notice); background: transparent; color: var(--text); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.person-chip.flagged { border-color: var(--warning); color: var(--warning); font-weight: 600; }
+.person-chip.focused { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.person-chip .person-icon { width: 0.8rem; height: 1rem; fill: currentColor; }
+.same-person { font-size: 0.85rem; color: var(--muted); font-style: italic; }
 .why-details { margin: 0.3rem 0; font-size: 0.9rem; }
 .why-details summary { cursor: pointer; color: var(--accent); width: fit-content; }
 .inbox-item.compact .decide { flex-wrap: wrap; }

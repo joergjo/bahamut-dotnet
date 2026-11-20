@@ -147,6 +147,31 @@ public static class MapLayout
         return points;
     }
 
+    /// <summary>How far left of its crew's badge a person's figure stands (increment 22c): left of the crew's name.</summary>
+    public const double FigureOffset = 76;
+
+    /// <summary>Space between two figures of one crew.</summary>
+    public const double FigureSpacing = 18;
+
+    /// <summary>A figure's place relative to its crew's badge (the view draws it inside the crew, so it walks with it).</summary>
+    public static MapPoint FigureOffsetOf(int index) => new(-FigureOffset - (index * FigureSpacing), 0);
+
+    /// <summary>Where every person's figure is drawn (increment 22c): next to their crew's badge (<see cref="CrewPoints"/>).</summary>
+    public static IReadOnlyDictionary<string, MapPoint> FigurePoints(MapSnapshot map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var crews = CrewPoints(map);
+        var points = new Dictionary<string, MapPoint>(StringComparer.Ordinal);
+        foreach (var person in map.People.Where(p => crews.ContainsKey(p.CrewId)))
+        {
+            var badge = crews[person.CrewId];
+            var offset = FigureOffsetOf(person.Index);
+            points[person.PersonId] = new MapPoint(badge.X + offset.X, badge.Y + offset.Y);
+        }
+
+        return points;
+    }
+
     /// <summary>
     /// Where a one-shot animation plays (increment 18d): the blast ring and the seismic ripple at the zone's centre, a
     /// fan's vibration at its evidence mark, and a gas gauge (100 wide) across the top-right row of marks.
@@ -407,6 +432,14 @@ public sealed record MapSnapshot(
     /// <summary>The effects still on the map at the latest simulated time.</summary>
     public IReadOnlyList<MapEffect> RecentEffects => [.. Effects.Where(e => LatestSimTimeMs is not { } now || now - e.SimTimeMs < EffectWindowMs)];
 
+    /// <summary>People drawn as figures at their crew's badge (increment 22c), crews in id order; only crews with people.</summary>
+    public IReadOnlyList<PersonFigure> People { get; init; } = [];
+
+    /// <summary>Lines from an open window's callout to the person it needs (increment 22c); each names a figure in <see cref="People"/>.</summary>
+    public IReadOnlyList<PersonLine> PersonLines { get; init; } = [];
+
+    public PersonFigure? Person(string personId) => People.FirstOrDefault(p => p.PersonId == personId);
+
     /// <summary>How long a callout or verdict stays on the map before it fades (simulated time; it stays while the simulator waits).</summary>
     public static readonly long CalloutFreshMs = SimClock.Minutes(5);
 
@@ -456,6 +489,9 @@ public sealed class MineMap
     private ImmutableDictionary<string, (MaintenanceWindow Window, string Agent)> windows = ImmutableDictionary.Create<string, (MaintenanceWindow, string)>(StringComparer.Ordinal);
     private ImmutableList<RouteProposal> routes = [];
     private ImmutableList<MapEffect> effects = [];
+    private ImmutableSortedDictionary<string, IReadOnlyList<CrewMember>> members = Empty<IReadOnlyList<CrewMember>>();
+    private ImmutableSortedDictionary<string, (ShiftRosterProposal Roster, string EventId)> rosters = Empty<(ShiftRosterProposal, string)>();
+    private ImmutableList<(MaintenanceWindow Window, string EventId)> forward = [];
     private MapCaption? caption;
     private int run;
     private long? latest;
@@ -469,7 +505,12 @@ public sealed class MineMap
         {
             lock (gate)
             {
-                return new MapSnapshot(run, [.. zones.Values], [.. trucks.Values], [.. crews.Values], rejections, latest, callouts, routes, marks, effects, caption);
+                var people = Figures();
+                return new MapSnapshot(run, [.. zones.Values], [.. trucks.Values], [.. crews.Values], rejections, latest, callouts, routes, marks, effects, caption)
+                {
+                    People = people,
+                    PersonLines = [.. Lines(people)],
+                };
             }
         }
     }
@@ -550,6 +591,16 @@ public sealed class MineMap
             case Subjects.CrewPosition:
                 var crew = evt.Read<CrewPosition>();
                 crews = crews.SetItem(crew.CrewId, new CrewView(crew.CrewId, crew.Zone, crew.Headcount));
+                if (crew.Members is { } people)
+                {
+                    members = members.SetItem(crew.CrewId, [.. people]);
+                }
+
+                return true;
+
+            case Subjects.ShiftRosterProposed:
+                var roster = evt.Read<ShiftRosterProposal>();
+                rosters = rosters.SetItem(roster.CrewId, (roster, evt.Id));
                 return true;
 
             case Subjects.FleetCommandProposed:
@@ -618,6 +669,16 @@ public sealed class MineMap
         {
             var window = evt.Read<MaintenanceWindow>();
             windows = windows.SetItem(window.Id, (window, evt.Source));
+            forward = forward.RemoveAll(f => f.Window.Id == window.Supersedes || f.Window.Id == window.Id);
+            if (window.BroughtForward)
+            {
+                forward = forward.Add((window, evt.Id));
+            }
+        }
+        else if (evt.Subject == Subjects.HumanDecision)
+        {
+            var decidedId = evt.Read<HumanDecision>().RecommendationId;
+            forward = forward.RemoveAll(f => f.Window.Id == decidedId); // decided: the line goes, the callout says the outcome
         }
 
         var callout = evt.Subject == Subjects.HumanDecision && windows.TryGetValue(evt.Read<HumanDecision>().RecommendationId, out var decided)
@@ -631,6 +692,35 @@ public sealed class MineMap
         callouts = callouts.RemoveAll(c => c.Key == callout.Key).Add(callout);
         return true;
     }
+
+    // Every crew member with a figure (People.HasFigure), at their crew while it has people, with the latest roster's flag.
+    private IReadOnlyList<PersonFigure> Figures()
+    {
+        var figures = new List<PersonFigure>();
+        foreach (var crew in crews.Values.Where(c => c.Headcount > 0))
+        {
+            var flagged = rosters.TryGetValue(crew.CrewId, out var roster)
+                ? roster.Roster.Members.Where(m => m.FatigueViolation).ToDictionary(m => m.PersonId, StringComparer.Ordinal)
+                : [];
+            var index = 0;
+            foreach (var member in members.GetValueOrDefault(crew.CrewId, []).Where(m => People.HasFigure(m.Qualification)))
+            {
+                var flag = flagged.GetValueOrDefault(member.Id);
+                figures.Add(new PersonFigure(
+                    member.Id, crew.CrewId, member.Qualification, People.Name(crew.CrewId, member.Qualification), index++,
+                    flag is null ? null : SimClock.Hours(flag.ProjectedHours), flag is null ? null : roster.EventId));
+            }
+        }
+
+        return figures;
+    }
+
+    // An open window brought forward draws a line to the person it needs, if that person has a figure on the map.
+    private IEnumerable<PersonLine> Lines(IReadOnlyList<PersonFigure> people) =>
+        from f in forward
+        let needed = People.NeededBy(f.Window, rosters.Values.Select(r => r.Roster))
+        where needed is not null && people.Any(p => p.PersonId == needed.Value.Member.PersonId)
+        select new PersonLine(f.EventId, f.Window.Id, needed.Value.Member.PersonId, People.NeedsLabel(f.Window.RequiredQualification));
 
     private bool Judge(EnvelopeVerdict verdict, long simTimeMs)
     {
@@ -687,6 +777,9 @@ public sealed class MineMap
         windows = windows.Clear();
         routes = [];
         effects = [];
+        members = members.Clear();
+        rosters = rosters.Clear();
+        forward = [];
         caption = null;
         latest = null;
     }

@@ -173,10 +173,22 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     // Act 4, gate 1: the simulator waits at T+15:00 for the safety officer; the item is highlighted under "Needs a person".
     await approveAtGate('act4');
 
-    // Act 4, gate 2 (T+16:00): the repair brought forward shows Shift Planning's flag on the fitter; the safety officer
-    // rejects it with the prepared comment, and the fan's callout says so.
-    await waitFor("Shift Planning's flag on the repair", "(document.querySelector('.inbox-item.awaited .flag')?.textContent ?? '').startsWith('Fitter would work')", 120);
+    // Act 4, gate 2 (T+16:00): two agents point at one fitter (increment 22c). The figure at crew-a's badge has Shift Planning's
+    // warning mark, the fan's callout draws a line to it, and the roster card and the repair card carry the same person chip
+    // (the repair's says it is the same person). Hovering a chip lights up the figure. No person id is on screen. The safety
+    // officer rejects the repair with the prepared comment; the line goes and the fan's callout says so.
+    const chip = "crew-a's fitter ⚠ 10 h 35 min";
+    await waitFor("the fitter's warning mark on the map", "(document.querySelector('.person-figure.flagged .person-flag')?.textContent ?? '').includes('10 h 35 min')", 120);
+    await waitFor('the line from the fan to the fitter', "(document.querySelector('.person-line .person-line-label')?.textContent ?? '').trim() === 'needs this fitter'", 30);
+    await waitFor('the same person chip on both cards', `[...document.querySelectorAll('.needs-items .person-chip')].filter(c => c.textContent.trim() === ${JSON.stringify(chip)}).length === 2`, 30);
+    await waitFor('the repair card names the same person', "(document.querySelector('.inbox-item.awaited .same-person')?.textContent ?? '') === 'Same person, flagged by Shift Planning'", 30);
+    if (await evaluate("document.body.innerText.includes('a-fitter')")) throw new Error('a person id is on screen');
+    await evaluate("document.querySelector('.inbox-item.awaited .person-chip').dispatchEvent(new MouseEvent('mouseenter')); true");
+    await waitFor('hovering the chip lights up the figure', "!!document.querySelector('.person-figure.focused')", 10);
+    await evaluate("document.querySelector('.inbox-item.awaited .person-chip').dispatchEvent(new MouseEvent('mouseleave')); true");
+    await waitFor('the focus goes with the pointer', "!document.querySelector('.person-figure.focused')", 10);
     await decideAtGate('act4-repair', 'reject');
+    await waitFor('the line goes with the decision', "!document.querySelector('.person-line')", 30);
     await waitFor('the fan callout after the rejection', "[...document.querySelectorAll('.callout-line')].some(t => t.textContent.trim() === 'repair rejected')", 30);
 
     // Act 5 (increment 18g): a wrong survey report clears section-3; Fleet Dispatch trusts it and sends truck-c, the
