@@ -11,6 +11,7 @@ public sealed record ZoneFacts(
     Evidence<string>? VentAnomaly = null,
     Evidence<string>? Blast = null,
     Evidence<double>? Methane = null,
+    Evidence<ProximityAlert>? NearMiss = null,
     TarpLevel Level = TarpLevel.Green,
     TarpLevel RecommendedAt = TarpLevel.Green,
     TarpLevel RejectedAt = TarpLevel.Green);
@@ -29,7 +30,7 @@ public sealed record SafetyRiskState(
 
 /// <summary>
 /// Safety Risk Agent (autonomy L2: recommends, a person decides).
-/// Fuses seismic, ventilation, blast, methane and crew data per zone into a score and a TARP level.
+/// Fuses seismic, ventilation, blast, methane, near-miss and crew data per zone into a score and a TARP level.
 /// All scoring is fixed rules on simulated time. The LLM only explains the result.
 /// A recommendation is issued once per zone and level; after a person rejects it, the agent does not
 /// recommend again for that zone at that level or below (even if the level drops and rises again),
@@ -38,7 +39,8 @@ public sealed record SafetyRiskState(
 /// <remarks>
 /// Weights and thresholds are demo values, not taken from any real TARP. A methane reading counts
 /// with the weight of its own level in <see cref="MethaneTarp"/>, so methane alone reaches at least that
-/// level, and other signals can raise it further.
+/// level, and other signals can raise it further. A near miss (a proximity alert, increment 25, manned or autonomous truck)
+/// alone reaches yellow, never a recommendation on its own; with people present or another signal it can reach orange.
 /// </remarks>
 public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 {
@@ -56,15 +58,17 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         new("ventilation", ["ventilation", "vibration", "fan"]),
         new("people", ["people", "crew", "workers", "miners", "personnel", "persons"]),
         new("methane", ["methane", "gas", "firedamp"]),
+        new("near miss", ["near miss", "near-miss", "proximity", "collision"]),
     ];
 
     private static readonly long SeismicWindow = SimClock.Minutes(30);
     private static readonly long VentWindow = SimClock.Minutes(15);
     private static readonly long BlastWindow = SimClock.Minutes(60);
+    private static readonly long NearMissWindow = SimClock.Minutes(15);
 
     public string Name => AgentName;
 
-    public string Version => "0.2.0";
+    public string Version => "0.3.0";
 
     public IReadOnlyList<string> Subscriptions { get; } =
     [
@@ -72,6 +76,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         Subjects.SensorVentVibration,
         Subjects.BlastFired,
         Subjects.SensorGas,
+        Subjects.SensorProximity,
         Subjects.CrewPosition,
         Subjects.HumanDecision,
     ];
@@ -187,6 +192,11 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 
                 break;
 
+            case Subjects.SensorProximity:
+                var alert = evt.Read<ProximityAlert>();
+                Update(alert.Zone, f => f with { NearMiss = new(alert, evt.Id, evt.SimTimeMs) });
+                break;
+
             case Subjects.CrewPosition:
                 var crew = evt.Read<CrewPosition>();
                 if (crews.TryGetValue(crew.CrewId, out var previous))
@@ -244,6 +254,13 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
             score += gasLevel switch { TarpLevel.Red => 0.95, TarpLevel.Orange => 0.60, _ => 0.30 };
             evidence.Add(m.EventId);
             reasons.Add(Inv($"methane at {m.Value:0.0#}% at {SimClock.Format(m.SimTimeMs)} (methane TARP {Lower(gasLevel)} from {MethaneTarp.Threshold(gasLevel):0.0}%)"));
+        }
+
+        if (facts.NearMiss is { } n && now - n.SimTimeMs <= NearMissWindow)
+        {
+            score += 0.30;
+            evidence.Add(n.EventId);
+            reasons.Add(Inv($"near miss: a person within {n.Value.Metres:0.#} m of {n.Value.TruckId} at {SimClock.Format(n.SimTimeMs)}"));
         }
 
         var crewHere = state.Crews.Where(c => c.Value.Zone == zone && c.Value.Headcount > 0).ToList();

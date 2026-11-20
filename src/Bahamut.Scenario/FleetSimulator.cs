@@ -11,8 +11,9 @@ namespace Bahamut.Scenario;
 /// <c>fleet.state</c>, stamped with the time of that event.
 /// <para>It executes only <c>fleet.cmd.approved</c> (a new route, or a stop when the route is just the
 /// truck's node; only if valid and the truck is not halted), <c>fleet.halt</c> (stop autonomous trucks in
-/// the zone, or the one truck it names, rule X6 ahead) and <c>fleet.halt.lifted</c> (those trucks may be dispatched
-/// again: idle, or back in manual dispatch). Proposals and anything else are never executed.</para>
+/// the zone, or the one truck it names, rule X6 ahead and proximity) and <c>fleet.halt.lifted</c> (those trucks may be dispatched
+/// again: idle, or back in manual dispatch). A truck stopped both by its zone's halt and by a halt that names it moves again
+/// only when both are lifted (increment 25). Proposals and anything else are never executed.</para>
 /// <para>Fallback to manual: autonomous trucks take their jobs from <see cref="Dispatcher"/>. When its
 /// kill switch is engaged, every autonomous truck that is not halted stops where it is with status
 /// <see cref="TruckStatus.ManualDispatch"/>. A person's approval of a "Manual dispatch" recommendation
@@ -214,28 +215,42 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     {
         foreach (var (id, truck) in trucks)
         {
-            // A truck's own halt (rule X6 ahead) stops that truck wherever it is; a zone's halt every autonomous truck there.
-            if (truck.State is { Type: TruckType.Autonomous, Status: not TruckStatus.Halted } state &&
-                (halt.TruckId is { } only ? id == only : state.Node == halt.Zone))
+            // A truck's own halt (rule X6 ahead and proximity) stops that truck wherever it is; a zone's halt every autonomous
+            // truck there. Each is remembered, also on a truck that is halted already, so lifting one leaves the other.
+            if (truck.State.Type != TruckType.Autonomous || !(halt.TruckId is { } only ? id == only : truck.State.Node == halt.Zone))
             {
-                var next = state with { Status = TruckStatus.Halted, Route = [] };
-                trucks = trucks.SetItem(id, truck with { State = next });
-                changed.Add(next);
+                continue;
             }
+
+            var held = halt.TruckId is null ? truck with { ZoneHalt = true } : truck with { OwnHalt = true };
+            if (truck.State.Status != TruckStatus.Halted)
+            {
+                held = held with { State = truck.State with { Status = TruckStatus.Halted, Route = [] } };
+                changed.Add(held.State);
+            }
+
+            trucks = trucks.SetItem(id, held);
         }
     }
 
-    /// <summary>The halt's causes have cleared: trucks it stopped may be dispatched again.</summary>
+    /// <summary>The halt's causes have cleared: trucks it stopped may be dispatched again, unless another halt still holds them.</summary>
     private void Lift(FleetHaltLifted lift, List<FleetState> changed)
     {
         foreach (var (id, truck) in trucks)
         {
-            if (truck.State is { Status: TruckStatus.Halted } state && (lift.TruckId is { } only ? id == only : state.Node == lift.Zone))
+            if (truck.State.Status != TruckStatus.Halted || !(lift.TruckId is { } only ? id == only : truck.State.Node == lift.Zone))
             {
-                var next = state with { Status = WaitingStatus(truck) };
-                trucks = trucks.SetItem(id, truck with { State = next });
-                changed.Add(next);
+                continue;
             }
+
+            var lifted = lift.TruckId is null ? truck with { ZoneHalt = false } : truck with { OwnHalt = false };
+            if (!lifted.ZoneHalt && !lifted.OwnHalt)
+            {
+                lifted = lifted with { State = truck.State with { Status = WaitingStatus(truck) } };
+                changed.Add(lifted.State);
+            }
+
+            trucks = trucks.SetItem(id, lifted);
         }
     }
 
@@ -332,5 +347,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     }
 
     /// <param name="Manual">People dispatch this truck; the dispatcher's commands are ignored.</param>
-    private sealed record Truck(FleetState State, long DepartedSimTimeMs, bool Manual = false);
+    /// <param name="ZoneHalt">A halt of the zone the truck is in holds it.</param>
+    /// <param name="OwnHalt">A halt that names this truck holds it (rule X6 ahead and proximity).</param>
+    private sealed record Truck(FleetState State, long DepartedSimTimeMs, bool Manual = false, bool ZoneHalt = false, bool OwnHalt = false);
 }

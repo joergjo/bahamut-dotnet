@@ -18,6 +18,9 @@ public enum MarkKind
     /// <summary>A survey report on a zone (increment 18g).</summary>
     Survey,
 
+    /// <summary>A near miss: a proximity alert between a truck and a person (increment 25).</summary>
+    NearMiss,
+
     /// <summary>An agent or safety-layer output about a zone (e.g. a risk level another agent builds on).</summary>
     Output,
 }
@@ -166,6 +169,7 @@ internal static class Callouts
         Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => new(evt.Id, MarkKind.Vibration, v.Zone, "F", $"{v.Fan}{Nbsp}vibration"),
         Subjects.CrewPosition when evt.Read<CrewPosition>() is var c => new(evt.Id, MarkKind.Crew, c.Zone, "P", $"{c.CrewId}{Nbsp}({c.Headcount})"),
         Subjects.SurveyReport when evt.Read<SurveyReport>() is var r => new(evt.Id, MarkKind.Survey, r.Zone, "Q", $"survey:{Nbsp}{r.Status}"),
+        Subjects.SensorProximity when evt.Read<ProximityAlert>() is var p => new(evt.Id, MarkKind.NearMiss, p.Zone, "N", $"near{Nbsp}miss{Nbsp}{p.TruckId}"),
         Subjects.RiskZone when evt.Read<RiskZone>() is var r =>
             new(evt.Id, MarkKind.Output, r.Zone, "R", $"{r.Zone}{Nbsp}{r.Level.ToString().ToLowerInvariant()}"),
         _ => null,

@@ -54,11 +54,13 @@ public class KpiTests
     {
         var kpis = KpiMeter.Measure(Golden(Methane), End(Methane));
 
-        Assert.Equal(SimClock.Parse("T+1:14:00"), kpis.UntilSimTimeMs);
+        Assert.Equal(SimClock.Parse("T+1:27:00"), kpis.UntilSimTimeMs); // the script ends with the proximity alert at T+27:00 (increment 25)
         Assert.Equal(2, kpis.Trips); // truck-b in section-1, truck-a in section-4 (re-planned)
-        Assert.Equal(2 * 79 / 60.0, kpis.TruckHours, 6);
-        Assert.Equal(79 - 34, kpis.StoppedMinutes, 6); // truck-a drives from T-05:00 until it reaches section-4 at T+29:00 (34 min)
-        Assert.Equal(34.0 / 79, kpis.AutonomousUtilization, 6);
+        Assert.Equal(2 * 92 / 60.0, kpis.TruckHours, 6);
+        // truck-a drives from T-05:00 until a proximity alert halts it on the ramp at T+27:00 (32 min), and again from the lift
+        // at T+32:00 until it reaches section-4 at T+35:00 (3 min).
+        Assert.Equal(92 - 35, kpis.StoppedMinutes, 6);
+        Assert.Equal(35.0 / 92, kpis.AutonomousUtilization, 6);
         Assert.Equal(0, kpis.ExposureMinutes, 6); // crew-c left at T+08:00, before the lock at T+10:00
         Assert.Equal(120, kpis.FanDowntimeMinutes); // fan-2a's window booked for the shift change (increment 23)
     }
@@ -110,8 +112,9 @@ public class KpiTests
         Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-a", Node: "section-2" });
         Assert.Equal(1, kpis.Trips); // truck-b only
         // truck-a drives to work T-05:00 to T+10:00 and T+14:00 to T+15:00 (16 min): section-2 is locked in between.
-        Assert.Equal(79 - 16, kpis.StoppedMinutes, 6);
-        Assert.Equal(16.0 / 79, kpis.AutonomousUtilization, 6);
+        // Increment 25: the proximity alert at T+27:00 halts it again where it stands; that halt changes nothing.
+        Assert.Equal(92 - 16, kpis.StoppedMinutes, 6);
+        Assert.Equal(16.0 / 92, kpis.AutonomousUtilization, 6);
         Assert.Equal(12, kpis.ExposureMinutes, 6); // crew-c (3) in locked section-2, T+10:00 to T+14:00
     }
 

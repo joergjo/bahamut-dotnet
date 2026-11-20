@@ -68,8 +68,11 @@ public class LivingMapTests
     [InlineData(Methane, "T+21:00", null, "truck-a decline>section-5-ramp 0.00", "truck-b at section-1")]
     [InlineData(Methane, "T+05:00", null, "truck-a crusher>decline 0.67", "truck-b crusher>decline 0.67")]
     [InlineData(Methane, "T+06:00", null, "truck-a crusher>decline 0.00", "truck-b crusher>decline 0.73")]
-    [InlineData(Methane, "T+28:00", null, "truck-a section-5-ramp>section-4 0.83", "truck-b at section-1")]
-    [InlineData(Methane, "T+29:00", null, "truck-a at section-4", "truck-b at section-1")]
+    // A proximity alert halts truck-a on the ramp at T+27:00; the halt is lifted at T+32:00 and dispatch sends it on (increment 25).
+    [InlineData(Methane, "T+28:00", null, "truck-a at section-5-ramp", "truck-b at section-1")]
+    [InlineData(Methane, "T+32:00", null, "truck-a section-5-ramp>section-4 0.00", "truck-b at section-1")]
+    [InlineData(Methane, "T+33:00", null, "truck-a section-5-ramp>section-4 0.33", "truck-b at section-1")]
+    [InlineData(Methane, "T+35:00", null, "truck-a at section-4", "truck-b at section-1")]
     public void Trucks_drive_along_their_routes_at_the_simulators_speed(string scenario, string time, string? until, string truckA, string truckB)
     {
         var map = MapAt(scenario, time, until);
@@ -211,6 +214,10 @@ public class LivingMapTests
             "pause",
             "caption-0006 Ventilation restored: methane drops and the lock is lifted",
             "sim-0010",
+            "caption-0007 Near miss: a person close to the manned truck-b in section-1",
+            "sim-0011",
+            "caption-0008 A person on the ramp near truck-a: the safety layer stops it",
+            "sim-0012",
         ];
 
         Assert.Equal(expected, Script(ScenarioCompiler.Schedule(Yaml(Methane), afterEnd: 0, captions: true)));

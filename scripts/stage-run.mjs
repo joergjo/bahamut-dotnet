@@ -39,7 +39,7 @@ const failures = [];
 // mismatch with the scenario demo.sh started), the rationales the feed must hold at the end, and the show itself.
 const scenarios = {
     'seismic-after-blast': { crew: 'crew-a', rationales: 14, prompts: 4, show: showSeismicAfterBlast },
-    'methane-section-2': { crew: 'crew-c', rationales: 5, prompts: 4, show: showMethaneSection2 },
+    'methane-section-2': { crew: 'crew-c', rationales: 6, prompts: 4, show: showMethaneSection2 },
 };
 const plan = scenarios[scenario];
 if (!plan) {
@@ -260,8 +260,10 @@ async function showModeOnly(evaluate, when) {
     }
 }
 
-// The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00.
+// The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00,
+// then the proximity alerts (increment 25) at T+16:00 and T+27:00.
 async function showMethaneSection2({ waitFor, click, scene, approveAtGate, state, caption }) {
+    const activity = text => `[...document.querySelectorAll('.activity-text')].some(t => t.textContent.startsWith(${JSON.stringify(text)}))`;
     // Yellow methane, the failing fan and crew-c add up to orange: Safety Risk recommends withdrawal; then a pause.
     await waitFor('section-2 at orange on the map', "[...document.querySelectorAll('svg text')].some(t => t.textContent.startsWith('orange since'))", 90);
     await waitFor('paused (T+06:00)', `${state} === 'paused'`, 90);
@@ -285,6 +287,13 @@ async function showMethaneSection2({ waitFor, click, scene, approveAtGate, state
 
     // Methane drops below 0.5 %: the lock is released before the end.
     await waitFor('the gas lock released', "![...document.querySelectorAll('svg text')].some(t => t.textContent.trim() === 'flammable gas')", 120);
+
+    // A near miss with the manned truck-b in section-1: Safety Risk scores it yellow, the driver keeps control. Then a person on
+    // the ramp close to truck-a: the safety layer stops it at once, lets it drive on after 5 quiet minutes, and dispatch sends it on.
+    await waitFor('the near miss with truck-b', activity('section-1 is yellow'), 90);
+    await waitFor('truck-a stopped by the proximity alert', activity('truck-a stopped at the ramp: a person close by'), 90);
+    await scene('methane-proximity');
+    await waitFor('truck-a may drive on', activity('truck-a may drive on (no alert for 5 min)'), 60);
     await sleep(hold);
 }
 

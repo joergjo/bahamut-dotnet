@@ -223,7 +223,8 @@ public static class MapLayout
 
     /// <summary>
     /// Where an evidence mark is drawn: sensors and blasts in a row in the zone's top-right corner (the zone's name and
-    /// level are on the left), a crew at its first badge slot, an output about a zone at the zone's centre.
+    /// level are on the left), a near miss on the left of the middle row (increment 25), a crew at its first badge slot, an
+    /// output about a zone at the zone's centre.
     /// </summary>
     public static MapPoint MarkPoint(EvidenceMark mark)
     {
@@ -236,6 +237,7 @@ public static class MapLayout
             MarkKind.Seismic => new MapPoint(centre.X + 38, top),
             MarkKind.Gas => new MapPoint(centre.X + 64, top),
             MarkKind.Vibration => new MapPoint(centre.X + 88, top),
+            MarkKind.NearMiss => new MapPoint(centre.X - 74, centre.Y + 8), // left of the middle: name and level above, trucks below
             MarkKind.Crew => CrewSlot(mark.Zone, 0),
             _ => centre,
         };
@@ -305,7 +307,8 @@ public static class MapLayout
     /// Centre of every proposed route's verdict badge (routes with more than one node), in the snapshot's order (increment
     /// 19). Each badge takes the first free place on its route: the middle of its longest leg (<see cref="LabelPoint"/>),
     /// then further along that leg and along the next longest legs; free means it covers no zone box, no road node, no callout, no
-    /// badge placed before it, and stays on the map. With no free place it stacks below the first one.
+    /// badge placed before it, and stays on the map. With no free place it stacks below the first one. An approved route that
+    /// a newer proposal for the same truck has replaced gets no badge (increment 25: truck-a sent on after a lifted halt).
     /// </summary>
     public static IReadOnlyDictionary<string, MapPoint> BadgePoints(MapSnapshot map)
     {
@@ -321,7 +324,11 @@ public static class MapLayout
                                 p.Y - BadgeHalfHeight < o.Y2 + BadgeMargin && p.Y + BadgeHalfHeight > o.Y1 - BadgeMargin);
 
         var points = new Dictionary<string, MapPoint>(StringComparer.Ordinal);
-        foreach (var proposal in map.Proposals.Where(p => p.Route.Count > 1))
+        var proposals = map.Proposals;
+        bool Replaced(RouteProposal p) =>
+            p.Verdict == RouteVerdict.Approved && proposals.Any(q => q.TruckId == p.TruckId && q.SimTimeMs > p.SimTimeMs);
+
+        foreach (var proposal in proposals.Where(p => p.Route.Count > 1 && !Replaced(p)))
         {
             var first = LabelPoint(proposal.Route);
             var point = Candidates(proposal.Route).Prepend(first).FirstOrDefault(Free);

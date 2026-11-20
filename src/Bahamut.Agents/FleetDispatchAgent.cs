@@ -99,6 +99,7 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
                 {
                     (TruckStatus.FailSafe, TruckStatus.Idle) => $"the safety layer is back after a fail-safe stop of {truck.TruckId}",
                     (TruckStatus.ManualDispatch, TruckStatus.Idle) => $"a person switched autonomy back on for {truck.TruckId}",
+                    (TruckStatus.Halted, TruckStatus.Idle) => $"the halt of {truck.TruckId} is lifted",
                     _ => null,
                 };
                 state = state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) };
@@ -210,8 +211,8 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
     }
 
     /// <summary>
-    /// The fail-safe stop is over (the safety layer's heartbeat is back, increment 20), or a person switched autonomy back on
-    /// (increment 21): the truck is sent to its loading point, or to the nearest open one when its own is closed or has people
+    /// The fail-safe stop is over (the safety layer's heartbeat is back, increment 20), a person switched autonomy back on
+    /// (increment 21), or the safety layer lifted the truck's halt (X5, increment 25): the truck is sent to its loading point, or to the nearest open one when its own is closed or has people
     /// (fixed routes, shortest first, the envelope decides).
     /// </summary>
     private AgentStep<FleetDispatchState> SendOn(FleetDispatchState state, FleetState truck, string trigger, string triggerId)

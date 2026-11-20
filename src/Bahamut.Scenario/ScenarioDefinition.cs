@@ -102,6 +102,12 @@ public sealed class ScenarioStep
 
     /// <summary>For a <c>sensor.gas</c> step: the reading in percent by volume.</summary>
     public double? Percent { get; set; }
+
+    /// <summary>For a <c>sensor.proximity</c> step: the truck the person is close to (increment 25).</summary>
+    public string? Truck { get; set; }
+
+    /// <summary>For a <c>sensor.proximity</c> step: how close the person is, in metres.</summary>
+    public double? Metres { get; set; }
     public string? Crew { get; set; }
 
     /// <summary>For a <c>survey.report</c> step: what the survey says about the zone (default "cleared").</summary>

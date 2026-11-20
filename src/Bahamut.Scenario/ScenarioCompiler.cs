@@ -177,6 +177,11 @@ public static class ScenarioCompiler
             }
 
             var (subject, eventPayload) = BuildEvent(step, where);
+            if (eventPayload is ProximityAlert alert && !scenario.Trucks.Any(t => t.Id == alert.TruckId))
+            {
+                throw new InvalidOperationException($"{where}: unknown truck '{alert.TruckId}'.");
+            }
+
             lines.Add((at, order++, id => Event(id, subject, at, eventPayload)));
         }
 
@@ -288,6 +293,10 @@ public static class ScenarioCompiler
                 RequireZone(step.Zone, where),
                 step.Gas ?? GasReading.Methane,
                 step.Percent is { } percent and >= 0 ? percent : throw Missing("percent (0 or more)", where))),
+            "sensor.proximity" => (Subjects.SensorProximity, new ProximityAlert(
+                step.Truck ?? throw Missing("truck", where),
+                RequireZone(step.Zone, where),
+                step.Metres is { } metres and > 0 ? metres : throw Missing("metres (more than 0)", where))),
             "survey.report" => (Subjects.SurveyReport, new SurveyReport(RequireZone(step.Zone, where), step.Status ?? SurveyReport.Cleared)),
             "crew.position" => (Subjects.CrewPosition,
                 new CrewPosition(step.Crew ?? throw Missing("crew", where), RequireZone(step.Zone, where), step.Headcount ?? throw Missing("headcount", where))),

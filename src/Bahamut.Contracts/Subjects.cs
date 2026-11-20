@@ -11,6 +11,9 @@ public static class Subjects
     public const string SensorSeismic = "bahamut.sensor.seismic";
     public const string SensorVentVibration = "bahamut.sensor.vent.vibration";
     public const string SensorGas = "bahamut.sensor.gas";
+
+    /// <summary>The collision avoidance system's alert: a person close to a truck, manned or autonomous (increment 25).</summary>
+    public const string SensorProximity = "bahamut.sensor.proximity";
     public const string CrewPosition = "bahamut.crew.position";
     public const string FleetState = "bahamut.fleet.state";
 

@@ -33,7 +33,7 @@ public static partial class RuleText
         ["X2"] = "closed to autonomous trucks after a seismic event",
         ["X4"] = "locked and closed to autonomous trucks: flammable gas",
         ["X5"] = "open to autonomous trucks again",
-        ["X6"] = "people and an autonomous truck in the same zone",
+        ["X6"] = "people and an autonomous truck in the same zone, or close to it",
         ["X7"] = "work stopped by a person; only a person resumes it",
         [AllChecks] = "passes every safety check",
         [BookingChecks] = "passes every safety check for a booking",
@@ -141,6 +141,7 @@ public static class PlainText
             Subjects.SensorSeismic when evt.Read<SeismicEvent>() is var s => Inv($"Seismic event, magnitude {s.Magnitude:0.0}, near {s.NearZone}"),
             Subjects.SensorVentVibration when evt.Read<VentVibration>() is var v => $"{v.Fan} vibration {v.Trend} in {v.Zone}",
             Subjects.SensorGas when evt.Read<GasReading>() is var g => Inv($"Methane at {g.Percent:0.0#}% in {g.Zone}"),
+            Subjects.SensorProximity when evt.Read<ProximityAlert>() is var p => Inv($"Near miss: a person {p.Metres:0.#} m from {p.TruckId} in {Place(p.Zone)}"),
             Subjects.SurveyReport when evt.Read<SurveyReport>() is var r => r.Status == SurveyReport.Cleared
                 ? $"Survey report: {r.Zone} cleared for re-entry"
                 : $"Survey report: {r.Zone} {r.Status}",
@@ -161,8 +162,12 @@ public static class PlainText
                 (false, var r) when Origins.ByPerson(r) => $"{l.Zone} open again: work resumed by the {RoleOf(r)}",
                 (false, _) => $"{l.Zone} open again: methane back down",
             },
+            Subjects.FleetHalt when evt.Read<FleetHalt>() is { TruckId: { } truck } h && ExclusionZoneRules.IsProximity(h.Reason) =>
+                $"{truck} stopped at {Place(h.Zone)}: a person close by",
             Subjects.FleetHalt when evt.Read<FleetHalt>() is { TruckId: { } truck } h =>
                 $"{truck} stopped before {ExclusionZoneRules.ZoneAhead(h.Reason) ?? "a zone"} (people there)",
+            Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is { TruckId: { } truck } l && l.Reason.StartsWith(ExclusionZoneRules.NoProximityAlert, StringComparison.Ordinal) =>
+                Inv($"{truck} may drive on (no alert for {ExclusionZoneRules.ProximityQuietWindow / 60_000} min)"),
             Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is { TruckId: { } truck } =>
                 $"{truck} may drive on (people gone)",
             Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => h.Reason switch
@@ -272,6 +277,7 @@ public static class PlainText
                 (Subjects.SensorVentVibration, "fan"),
                 (Subjects.SensorGas, "methane"),
                 (Subjects.SensorSeismic, "seismic event"),
+                (Subjects.SensorProximity, "near miss"),
             }.Where(c => subjects.Contains(c.Subject)).Select(c => c.Name),
         ];
         return Join(causes);

@@ -62,6 +62,7 @@ public class ProvenanceTests
             ["sensor.seismic"] = Provenance.World,
             ["sensor.vent.vibration"] = Provenance.World,
             ["sensor.gas"] = Provenance.World,
+            ["sensor.proximity"] = Provenance.World,
             ["survey.report"] = Provenance.World,
             ["zone.lock"] = Provenance.SafetyLayer,
             ["fleet.halt"] = Provenance.SafetyLayer,
@@ -126,6 +127,10 @@ public class ProvenanceTests
                 "exclusion-zone-0002 X4", // gas halt
                 "exclusion-zone-0003 X4", // gas lock released
                 "exclusion-zone-0004 X5", // gas halt lifted
+                "exclusion-zone-0005 X6", // proximity alert halts truck-a on the ramp (increment 25)
+                "exclusion-zone-0006 X5", // truck-a's halt lifted after 5 min without an alert
+                "safety-envelope-0005 E1–E6", // dispatch sends truck-a on once the halt is lifted
+                "safety-envelope-0006 E1–E6",
             ],
             Rules(Methane));
     }

@@ -142,7 +142,7 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 | E4 | cannot be checked safely; for untrusted risk levels "cannot be checked: Safety Risk is switched off" or "cannot be checked: no sign of life from Safety Risk" (increment 20) |
 | E6 | its agent is switched off |
 | E7 | enters a zone with people |
-| X6 | people and an autonomous truck in the same zone; since increment 33 also ahead: a truck whose next zone has people stops before it ("truck-a stopped before section-4 (people there)") |
+| X6 | people and an autonomous truck in the same zone; since increment 33 also ahead: a truck whose next zone has people stops before it ("truck-a stopped before section-4 (people there)"); since increment 25 a proximity alert stops the truck at once ("truck-a stopped at the ramp: a person close by"; reserve scenario only) |
 | X7 | work stopped by a person; only a person resumes it ("section-3 locked: work stopped by the safety officer") |
 | X rules | the reason the exclusion zone controller already gives, shortened ("locked for 30 min after the blast", "closed to autonomous trucks (seismic event)"), short enough for one line in the activity column |
 

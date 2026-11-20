@@ -229,7 +229,7 @@
     }
 
     @* The envelope's verdict on each proposed route, at the middle of its longest leg; hover the route to see an old one *@
-    @foreach (var proposal in Proposals)
+    @foreach (var proposal in Proposals.Where(p => BadgePoints.ContainsKey(p.EventId)))
     {
         var label = BadgePoints[proposal.EventId];
         <g @key="@($"verdict-{proposal.EventId}")" class="proposal-anchor">
