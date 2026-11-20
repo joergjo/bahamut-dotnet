@@ -1,0 +1,16 @@
+# Prompt for "Ask with the model" (increment 27): a person's question about one output, answered from that output's
+# evidence chain only. Bump the version whenever anything below the --- line changes; the version is part of the
+# answer cache key. Placeholders: question, output, rationale, effect, evidence.
+name: ask
+version: 1
+---
+A person in a mine's control room asks about one output of the demo's agents or its safety layer. Answer the question in one to three short sentences of plain English, using only the facts below. Answer only what was asked, and name the pieces of evidence that matter for it, with their details (what happened, where, how strong). Do not repeat identifiers that contain numbers (such as the ids of recommendations), rule codes or scores. Do not add events, numbers, times, places, people or actions, and do not tell the person what to decide. If the facts do not answer the question, say that the evidence does not show it.
+
+Question: {{question}}
+
+Output: {{output}}
+The explanation it came with: {{rationale}}
+What a person's decision on it does: {{effect}}
+
+Evidence it builds on, oldest first:
+{{evidence}}

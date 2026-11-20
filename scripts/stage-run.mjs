@@ -216,6 +216,21 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor("Q&A mode: truck-a's dispatch, back to the crusher first", "[...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('truck-a waits safely') && i.querySelector('select option:checked')?.textContent.startsWith('to the crusher'))", 10);
     await waitFor("Q&A mode: no safe route for truck-c", "[...document.querySelectorAll('.inbox-item .no-route')].some(p => p.textContent.includes('truck-c'))", 10);
     await scene('qa');
+
+    // Q&A, "Where is the AI?" (increment 27): select the rejected repair and ask a preset question. The answer is model text
+    // from the cache (or the template with --allow-template), labelled; the entry stays selected while it is open.
+    const repair = "[...document.querySelectorAll('.activity-item')].find(i => i.querySelector('.activity-text')?.textContent.startsWith('Rejected the maintenance work'))";
+    await evaluate(`${repair}.click(); true`);
+    await waitFor('Ask on the rejected repair', `!!${repair}?.querySelector('.ask-panel .ask-preset')`, 10);
+    await evaluate(`[...${repair}.querySelectorAll('.ask-preset')].find(b => b.textContent.trim() === 'What was decided, and why?').click(); true`);
+    await waitFor('the answer, labelled', `!!${repair}?.querySelector('.ask-answer .model-label')`, 20);
+    await waitFor('the answer in view, without scrolling by hand', `(r => r.top >= 0 && r.bottom <= innerHeight)(${repair}.querySelector('.ask-answer').getBoundingClientRect())`, 5);
+    const answer = await evaluate(`${repair}.querySelector('.ask-answer .model-label').textContent.trim()`);
+    log(`ask: ${answer}`);
+    if (!allowTemplate && !answer.startsWith('model text')) failures.push(`the preset answer is not model text (${answer}): run scripts/demo.sh prerun`);
+    await scene('qa-ask');
+    await evaluate(`${repair}.click(); true`);
+
     if (qaDispatch) {
         await evaluate("[...document.querySelectorAll('.inbox-item')].find(i => i.textContent.includes('truck-a waits safely')).querySelector('button.dispatch').click(); true");
         await waitFor('truck-a dispatched by hand to the crusher', activity('Route to crusher: approved'), 30);
@@ -228,8 +243,9 @@ async function showModeOnly(evaluate, when) {
         siteSwitches: !!document.querySelector('.site-switches'),
         switches: [...document.querySelectorAll('.agent-chip .kill-switch')].filter(b => !b.classList.contains('expected')).length,
         truckButtons: [...document.querySelectorAll('.inbox-item')].filter(i => / waits safely /.test(i.querySelector('h3')?.textContent ?? '')).flatMap(i => [...i.querySelectorAll('button, select')]).length,
+        ask: !!document.querySelector('.ask-panel'),
     })`);
-    if (extras.siteSwitches || extras.switches > 0 || extras.truckButtons > 0) {
+    if (extras.siteSwitches || extras.switches > 0 || extras.truckButtons > 0 || extras.ask) {
         throw new Error(`show mode offers Q&A controls at ${when}: ${JSON.stringify(extras)}`);
     }
 }

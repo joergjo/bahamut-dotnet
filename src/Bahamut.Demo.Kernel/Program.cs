@@ -8,7 +8,8 @@ using Bahamut.Scenario;
 //   scenario       built-in scenario name (default: seismic-after-blast)
 //   --jsonl        print the JSON Lines event log (the golden-log format) instead of the table
 //   --baseline     play the radio baseline instead (no agents, people on the radio with fixed delays)
-//   --check-cache  check that the rationale cache holds every text the scenario needs; exit code 0 if
+//   --check-cache  check that the rationale cache holds every text the scenario needs (the agents' rationales and,
+//                  since increment 27, the preset answers of the control room's Ask); exit code 0 if
 //                  complete, 2 if entries are missing. Cache directory: --cache=, else
 //                  BAHAMUT_RATIONALE_CACHE, else rationale-cache. Model tag: --model=, else Llm__Model,
 //                  else gemma4:26b (the agent hosts' default).
@@ -31,9 +32,16 @@ if (args.Contains("--check-cache"))
         Console.WriteLine($"  {(entry.Present ? "ok     " : "MISSING")}  {entry.PromptVersion,-20} {Path.GetFileName(entry.File)}");
     }
 
+    var rationales = report.Entries.Count(e => !e.IsAnswer);
+    var answers = report.Entries.Count(e => e.IsAnswer);
+    var missingRationales = report.Missing.Count(e => !e.IsAnswer);
+    var missingAnswers = report.Missing.Count(e => e.IsAnswer);
     Console.WriteLine(report.Complete
-        ? $"Complete: {report.Entries.Count} of {report.Entries.Count} rationales cached."
-        : $"Incomplete: {report.Missing.Count} of {report.Entries.Count} rationales missing. Play the scenario once with the model, then check again.");
+        ? $"Complete: {rationales} of {rationales} rationales and {answers} of {answers} preset answers cached."
+        : $"Incomplete: {missingRationales} of {rationales} rationales and {missingAnswers} of {answers} preset answers missing. " +
+          (missingRationales > 0
+              ? "Play the scenario once with the model (scripts/demo.sh prerun), then check again."
+              : "Fill the answers with the model (scripts/demo.sh prerun, or Bahamut.Web --fill-answers), then check again."));
     return report.Complete ? 0 : 2;
 }
 

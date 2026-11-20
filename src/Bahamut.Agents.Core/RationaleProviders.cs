@@ -88,3 +88,13 @@ public sealed class CachedRationaleProvider(
     private static string Safe(string value) =>
         string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '.' ? c : '_'));
 }
+
+/// <summary>
+/// Reads the rationale cache and never writes it: a cached text, else the fallback (increment 27). The cache check uses it
+/// so a kernel run carries the texts a live run would show, from which the preset answers' keys follow.
+/// </summary>
+public sealed class CacheReadingRationaleProvider(CachedRationaleProvider cache, IRationaleProvider fallback) : IRationaleProvider
+{
+    public async Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken) =>
+        await cache.TryReadAsync(request, cancellationToken) ?? await fallback.GetAsync(request, cancellationToken);
+}
