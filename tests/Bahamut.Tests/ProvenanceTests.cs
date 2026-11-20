@@ -268,7 +268,7 @@ public class ProvenanceTests
         Assert.Equal(
             [
                 "maintenance-0002 Maintenance section-2 fresh: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
-                "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-c / section-2 → section-1 / until T+08:00:00, no violations",
+                "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-c / section-2 → section-1 / flag: no fitter on shift",
                 "safety-risk-0005 Risk section-2 fresh: Safety Risk · orange / from: fan-2a vibration, / methane 1.3%",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: ✓ approved",
             ],
@@ -276,7 +276,7 @@ public class ProvenanceTests
         Assert.Equal(
             [
                 "maintenance-0002 Maintenance section-2 old: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
-                "shift-planning-0001 Roster section-1 old: Shift Planning · crew-c / section-2 → section-1 / until T+08:00:00, no violations",
+                "shift-planning-0001 Roster section-1 old: Shift Planning · crew-c / section-2 → section-1 / flag: no fitter on shift",
                 "safety-risk-0006 Risk section-2 fresh: Safety Risk · green / from: fan-2a vibration",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 old: ✓ approved",
             ],

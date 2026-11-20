@@ -35,7 +35,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0001 | Agent Framework for rationales, prompts, rubric; Ask with the model (read-only answers from an evidence chain, grounding check, preset answers) | 0b, 1b, 27 |
 | 0002 | Deterministic kernel, event components, event-driven time | 1–3 |
 | 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks, people geofence (E7, X6) | 3–5, 10a, 18g, 19 |
-| 0004 | Human decisions, crew withdrawal, shift planning, the second gate | 7, 8, 18e |
+| 0004 | Human decisions, crew withdrawal, shift planning (skills rules since 24), the second gate | 7, 8, 18e, 24 |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
 | 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips, cards after the reveal, badge layout, people on the map and person chips | 10, 11, 18b–18g, 19, 22a–22c |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
@@ -76,7 +76,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23 | Finished | See "Finished increments" | – | – |
+| 0–27a, 23, 24 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
@@ -84,7 +84,7 @@ No increment is open. Pick the next one from the sources below, with the user.
 
 Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 24–31 of the improvement plan (23 and 27 done) are the backlog; move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 25–31 of the improvement plan (23, 24 and 27 done) are the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -143,6 +143,7 @@ Notes that hold for the next increments:
 | 27 | Ask with the model | 0001 (implementation notes), `docs/storyboard.md` (Q&A row), README (guiding principles, projects, pre-generating rationales, rationale prompts and quality, control room, stage operation, next steps), `docs/rehearsal-checklist.md` (cache counts, Q&A) |
 | 27a | Maintenance rationale without ids | 0001 (implementation notes), README (pre-generating rationales, maintenance) |
 | 23 | Maintenance acts at L3 | 0017; 0003, 0015 and 0016 (implementation notes); `docs/storyboard.md` (acts 2 and 4, end card, Q&A; written before the increment), README (guiding principles, projects, success measures, pre-generating rationales, control room, mine map, safety officer inbox, safety envelope, maintenance, expected flow, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (acts 2 and 4, Q&A) |
+| 24 | Skills rules in shift planning | 0004 (implementation notes), README (projects, shift planning, methane scenario, next steps), `docs/rehearsal-checklist.md` (methane follow-up) |
 
 ## Status
 
@@ -189,3 +190,4 @@ Notes that hold for the next increments:
 - [x] 27 Ask with the model
 - [x] 27a Maintenance rationale without ids
 - [x] 23 Maintenance acts at L3
+- [x] 24 Skills rules in shift planning

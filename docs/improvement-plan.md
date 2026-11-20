@@ -81,7 +81,7 @@ This puts the business case on screen without claiming real numbers.
 - Only re-entry into an orange zone stays a `HumanDecision`.
 - A booked window takes the fan out of service and feeds the ventilation signal back into Safety Risk, so downtime becomes measurable for item 22.
 
-**24 · Skills rules in shift planning.**
+**24 · Skills rules in shift planning.** *Done (increment 24, 2026-11-20): shown in the methane scenario, a failing fan with no fitter on shift; see decision 0004.*
 
 - Rules: each working section needs a supervisor; a maintenance window needs a fitter, which links to item 23; electrical work needs an electrician.
 - Flag a violation with the same weight as fatigue.

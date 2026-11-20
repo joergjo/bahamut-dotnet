@@ -49,7 +49,7 @@ The show has no optional steps (increment 22a). Questions come after the end car
 
 ## Follow-up questions: the methane scenario
 
-To show gas after the main show: `scripts/demo.sh stop`, then `scripts/demo.sh start --no-build --scenario=methane-section-2`, reload the control room and press **Start**. Pauses at T+06:00 (Safety Risk recommends withdrawing crew-c at yellow methane plus a failing fan) and T+10:00 (methane over 1.0 %: the safety layer locks section-2 on its own); approve under "Needs a person" at the T+08:00 gate. Back to the main scenario: stop, then start without `--scenario`.
+To show gas after the main show: `scripts/demo.sh stop`, then `scripts/demo.sh start --no-build --scenario=methane-section-2`, reload the control room and press **Start**. Pauses at T+06:00 (Safety Risk recommends withdrawing crew-c at yellow methane plus a failing fan) and T+10:00 (methane over 1.0 %: the safety layer locks section-2 on its own); approve under "Needs a person" at the T+08:00 gate. Shift Planning then rosters crew-c to section-1 and flags a skill the shift lacks: "No fitter on shift for failing fan-2a" (increment 24; same weight as the fatigue flag in act 4). Back to the main scenario: stop, then start without `--scenario`.
 
 ## When something goes wrong
 

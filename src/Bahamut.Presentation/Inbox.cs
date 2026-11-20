@@ -389,7 +389,8 @@ public sealed class Inbox
                     $"Until {SimClock.Format(roster.UntilSimTimeMs)}; {(roster.Violations.Count == 0 ? "no violations" : $"{roster.Violations.Count} flagged")}.",
                     null, roster.Violations, roster.Evidence, roster.Rationale,
                     Why: $"{roster.CrewId} was withdrawn from {roster.FromZone}",
-                    Flag: roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired ? PlainText.FatigueFlag(tired) : null,
+                    Flag: roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired ? PlainText.FatigueFlag(tired)
+                        : roster.SkillGaps is [var gap, ..] ? PlainText.SkillFlag(gap) : null,
                     Person: roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } flaggedMember ? People.Chip(roster.CrewId, flaggedMember) : null), roster.DecisionType);
 
             case Subjects.HumanDecision:
