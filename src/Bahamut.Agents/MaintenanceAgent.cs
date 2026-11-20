@@ -110,7 +110,9 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
             var reason = $"{fan.Zone} is at {level} and empty, so the window moves to now";
             var window = Propose(fan.Fan, fan.Zone, evt.SimTimeMs, broughtForward: true, reason, evidence, fan.ProposalId, evt);
             state = state with { Windows = state.Windows.SetItem(fan.Fan, fan with { ProposalId = window.Id, BroughtForward = true, Evidence = evidence }) };
-            outputs.Add(Output(window, fan.Fan, fan.Zone, $"vibration on {fan.Fan} is rising; {reason}; it replaces {fan.ProposalId}"));
+            // The replaced window by what it was, not by its id: the control room shows the rationale (increment 27a). The
+            // payload's Supersedes keeps the id for the inbox and the log.
+            outputs.Add(Output(window, fan.Fan, fan.Zone, $"vibration on {fan.Fan} is rising; {reason}; it replaces the window planned for the next shift change"));
         }
 
         return new AgentStep<MaintenanceState>(state, outputs);

@@ -75,7 +75,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27 | Finished | See "Finished increments" | – | – |
+| 0–27a | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
@@ -139,6 +139,7 @@ Notes that hold for the next increments:
 | 22b | Hours and minutes in fatigue flags | 0006 (implementation notes) |
 | 22c | Same fitter, visible | 0006 (implementation notes), `docs/storyboard.md` (act 4, on-screen language; written before the increment), README (control room, mine map, safety officer inbox, next steps), `docs/rehearsal-checklist.md` (act 4) |
 | 27 | Ask with the model | 0001 (implementation notes), `docs/storyboard.md` (Q&A row), README (guiding principles, projects, pre-generating rationales, rationale prompts and quality, control room, stage operation, next steps), `docs/rehearsal-checklist.md` (cache counts, Q&A) |
+| 27a | Maintenance rationale without ids | 0001 (implementation notes), README (pre-generating rationales, maintenance) |
 
 ## Status
 
@@ -183,3 +184,4 @@ Notes that hold for the next increments:
 - [x] 22b Hours and minutes in fatigue flags
 - [x] 22c Same fitter, visible
 - [x] 27 Ask with the model
+- [x] 27a Maintenance rationale without ids
