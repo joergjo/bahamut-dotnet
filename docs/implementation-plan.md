@@ -76,8 +76,23 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–22c | Finished | See "Finished increments" | – | – |
+| 27 | Ask with the model | In Q&A mode the presenter asks about a selected output (preset or free question); the local model answers from its evidence chain only, read-only and labelled | 22c (done) | Q&A |
 
 ## Open increments
+
+### 27 · Ask with the model (read-only)
+
+Goal: the honest answer to "where is the AI?" (improvement plan, item 27; user, 2026-11-20). In Q&A mode the presenter selects an agent's or the safety layer's output and asks about it; the local model answers from that output's evidence chain only. The answer is model text, labelled as such, and changes nothing: no bus event, no decision, no effect on the golden logs. Storyboard first: `docs/storyboard.md`, Q&A ("Where is the AI?").
+
+- **Where (decided in planning):** on the selected entry in the activity column (`ActivityDetails`), not only on open "Needs a person" cards. By Q&A time the only open cards are the two waiting trucks; the outputs worth asking about (Safety Risk's orange, the rejected repair, the fitter flag, the envelope's verdicts) are decided or never were items. Selecting a card already selects its event, so cards get Ask through the same panel. Q&A mode only: a new `ModeControls` flag, and `showModeOnly` in `stage-run.mjs` checks it is absent during the acts.
+- **Questions (user, 2026-11-20):** two or three preset questions per kind of output, a fixed list in `Bahamut.Presentation` (for example "Why this level?", "What is this based on?", "What happens if a person approves?"), plus one free-text field. Preset answers are pre-generated and cached, so they are rehearsable and appear at once; a free-text question is a live model call.
+- **Prompt and evidence:** the prompt is a new versioned template (`ask.prompt.txt`, pinned hash in `RationaleQualityTests.PinnedPromptHashes`) over the entry and its evidence chain (`FeedFocus.ChainOf`), each event in plain words (`PlainText` / `EventText.Describe`, the same text the control room shows), the output's own rationale, and what a decision would do (`Inbox.EffectOf`). Built in `Bahamut.Presentation`, package-free and testable.
+- **Model call:** reuse the rationale pipeline. An `AskRequest` maps onto `RationaleRequest` (prompt version `ask/v1`, input hash = hash of the normalised question and the evidence text, fallback = the evidence chain in plain words), served by `CachedRationaleProvider` over `AgentFrameworkRationaleProvider` from `ChatClientFactory` (decision 0001). Stateless, no tools, temperature 0, fixed seed, reasoning off. The web host references `Bahamut.Llm` and runs the call in its own process; nothing is published to the bus. Not behind `BackgroundRationaleProvider`: the person waits for the answer (a spinner, "Asking the model..."), with a timeout of a few seconds, because no decision waits on it (decision 0007 is about decisions). `--no-llm` (and a missing model) gives the template answer at once.
+- **Grounding check:** a deterministic check before an answer is shown or cached (like the rationale rubric of 1b, through `LocalEvaluator`): every number, time, zone, truck and agent name in the answer appears in the prompt's evidence, and the answer does not tell the person what to decide. A failed check shows the template answer, labelled "the model's answer did not match the evidence", and is not cached.
+- **Labels:** the answer carries the provenance look of 18c: "model text · from N pieces of evidence", or "template" for the fallback; the evidence chain stays highlighted on the map and in the activity column while the answer is open. Plain-language rules apply to the template answer (no ids, rule ids or scores; `PlainLanguageTests`).
+- **Pre-generating:** `--check-cache` also derives every preset answer's key from a kernel run (each output that offers presets at the end of the run) and lists the missing ones; `--fill-answers` (or the existing pre-generation run) writes them with the model. Free-text answers are cached when asked, never required.
+- **Ripple:** decision 0001 (implementation notes: a second use of the model, read-only, same rules), README (control room, rationale prompts and quality, pre-generating rationales, projects, next steps), `docs/rehearsal-checklist.md` (Q&A: one preset, one free question, and what to say when it falls back), the storyboard's Q&A row. Golden logs, KPI numbers and the show unchanged.
+- **Tests:** the prompt holds only the entry's chain (no event outside it); preset keys are stable across two kernel runs; the grounding check rejects an invented number, an unknown zone and "you should approve"; a model failure or timeout gives the template answer and caches nothing; Ask is absent in show mode; asking publishes nothing (the in-memory bus sees no event).
 
 Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
@@ -179,3 +194,4 @@ Notes that hold for the next increments:
 - [x] 22a Show mode and Q&A mode
 - [x] 22b Hours and minutes in fatigue flags
 - [x] 22c Same fitter, visible
+- [ ] 27 Ask with the model
