@@ -15,7 +15,7 @@ public class RationaleQualityTests
     {
         ["safety-risk/v2"] = "sha256:f92668838a9d0c29186bdb01b310de3bc39577bb38e957cac0cdfd218de71270",
         ["fleet-dispatch/v1"] = "sha256:1cb48227089a21571d862f0e1dcb606a8591c76282c3b0b9573f4a7480f60225",
-        ["maintenance/v2"] = "sha256:949221fcb4c7cc250c93581f796c38828db352c7785cb06cddc382c86f82ad9b",
+        ["maintenance/v3"] = "sha256:05aa2f6f0c744cb64ec37ce8fc9649782c5848ca48575a448f35ca83c711a303",
         ["shift-planning/v1"] = "sha256:7292a6d77a3103666d8e4f981dfd7e8731cf538d0c8bff36f22a22149ead941f",
         ["ask/v1"] = "sha256:3c7ab1feb4ad51207163cf969c7cc1cd8e1e365d6d94dd68b062283b8d60ca63",
     };

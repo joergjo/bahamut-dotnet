@@ -123,8 +123,36 @@ public class MaintenanceTests
         var forward = proposals[1].Read<MaintenanceWindow>();
         Assert.True(forward.BroughtForward);
         Assert.Contains(withdrawal.Id, forward.Evidence);
-        Assert.Equal(("template", "maintenance/v2"), (forward.Rationale?.Model, forward.Rationale?.PromptVersion));
+        Assert.Equal(("template", "maintenance/v3"), (forward.Rationale?.Model, forward.Rationale?.PromptVersion));
         Assert.Equal("fitter", forward.RequiredQualification);
+    }
+
+    [Fact]
+    public async Task A_brought_forward_window_names_the_one_it_replaces_in_words_not_by_id()
+    {
+        // Increment 27a: the control room shows the rationale, so its facts carry no id; the payload keeps the id.
+        var recorder = new RecordingRationale();
+        var log = await new DemoKernel(DemoComponents.Create(recorder))
+            .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
+
+        var window = log.Select(e => e.Subject == Subjects.MaintenanceWindowProposed ? e.Read<MaintenanceWindow>() : null).Single(w => w is { BroughtForward: true })!;
+        var request = recorder.Requests.Single(r => r.PromptVersion == "maintenance/v3" && r.FallbackText.Contains("moves to now", StringComparison.Ordinal));
+
+        Assert.StartsWith("maint-fan-4b-", window.Supersedes, StringComparison.Ordinal);
+        Assert.Contains("it replaces the window planned for the next shift change", request.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("maint-", request.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("maint-", request.FallbackText, StringComparison.Ordinal);
+    }
+
+    private sealed class RecordingRationale : IRationaleProvider
+    {
+        public List<RationaleRequest> Requests { get; } = [];
+
+        public Task<Rationale> GetAsync(RationaleRequest request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            return new TemplateRationaleProvider().GetAsync(request, cancellationToken);
+        }
     }
 
     [Fact]
