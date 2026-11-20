@@ -13,9 +13,10 @@ namespace Bahamut.Presentation;
 /// <param name="Trips">Trucks that reached their loading point (a load each, <see cref="KpiMeter.TonnesPerTrip"/>).</param>
 /// <param name="TruckHours">Hours every truck of the run was on the board, together.</param>
 /// <param name="TonnesPerTruckHour">Tonnes loaded per truck-hour: trips times the fixed load, over truck-hours.</param>
-/// <param name="AutonomousUtilization">Share of the autonomous trucks' time under autonomy: not halted, in manual dispatch or
-/// stopped fail-safe (0 to 1; 1 when there are no autonomous trucks).</param>
-/// <param name="StoppedMinutes">Autonomous truck-minutes halted, in manual dispatch or stopped fail-safe.</param>
+/// <param name="AutonomousUtilization">Share of the autonomous trucks' time under autonomy: driving a route with a task that
+/// leads into no zone the safety layer has closed (increment 32; 0 to 1; 1 when there are no autonomous trucks).</param>
+/// <param name="StoppedMinutes">Autonomous truck-minutes not under autonomy: idle with no task, halted, in manual dispatch,
+/// stopped fail-safe, or driving towards a closed zone (increment 32).</param>
 /// <param name="ExposureMinutes">Person-minutes in a zone the safety layer has closed (locked, or halted by the exclusion zone
 /// controller): the hazard reference both runs share, with or without agents.</param>
 /// <param name="FanDowntimeMinutes">
@@ -37,7 +38,7 @@ public sealed record KpiValues(
     /// <summary>One line for the kernel's console and the tests, e.g. "13.6 t/truck-h · autonomy 29% · ...".</summary>
     public string Line() => string.Create(
         CultureInfo.InvariantCulture,
-        $"{TonnesPerTruckHour:0.0} t/truck-h ({Trips} loads, {TruckHours:0.00} truck-h) · autonomy {AutonomousUtilization:0%} · stopped or manual {StoppedMinutes:0} truck-min · exposure {ExposureMinutes:0} person-min · fan out of service, booked or expected {FanDowntimeMinutes:0} min");
+        $"{TonnesPerTruckHour:0.0} t/truck-h ({Trips} loads, {TruckHours:0.00} truck-h) · autonomy {AutonomousUtilization:0%} · not driving to work {StoppedMinutes:0} truck-min · exposure {ExposureMinutes:0} person-min · fan out of service, booked or expected {FanDowntimeMinutes:0} min");
 }
 
 /// <summary>
@@ -48,6 +49,9 @@ public sealed record KpiValues(
 /// <item>A load is a truck arriving at its loading point (<c>fleet.state</c> idle at it, after being en route).</item>
 /// <item>A zone is closed while locked (<c>zone.lock</c>) or halted (<c>fleet.halt</c> until <c>fleet.halt.lifted</c>), both only
 /// from the exclusion zone controller, as in the envelope and the fleet.</item>
+/// <item>An autonomous truck is under autonomy only while it drives towards work (increment 32): en route, with no closed zone
+/// ahead. A truck with no task, or one heading for a closed zone, does not count, in either run; so a kill switch that hands
+/// idle trucks to people costs nothing, and a truck stopped by radio counts as stopped like one stopped by an agent.</item>
 /// <item>Fan downtime, planned against unplanned (increment 23; one rule for both runs, demo values): a fan with rising
 /// vibration fails <see cref="FanFailsAfter"/> after its first rising reading and is then out for <see cref="FanRepair"/>, unless a
 /// planned window for it starts before that. A planned window is one the envelope booked for an agent (<c>maint.window.booked</c>)
@@ -232,8 +236,32 @@ public sealed class KpiMeter
     private (int Trucks, int Autonomous, int Stopped, int Exposed) Rates()
     {
         var autonomous = trucks.Values.Where(t => t.Type == TruckType.Autonomous).ToList();
-        var stopped = autonomous.Count(t => t.Status is TruckStatus.Halted or TruckStatus.ManualDispatch or TruckStatus.FailSafe);
-        var exposed = crews.Values.Where(c => locked.Contains(c.Zone) || halted.Contains(c.Zone)).Sum(c => c.Headcount);
+        var stopped = autonomous.Count(t => !IsProductive(t));
+        var exposed = crews.Values.Where(c => IsClosed(c.Zone)).Sum(c => c.Headcount);
         return (trucks.Count, autonomous.Count, stopped, exposed);
+    }
+
+    private bool IsClosed(string zone) => locked.Contains(zone) || halted.Contains(zone);
+
+    /// <summary>
+    /// Whether an autonomous truck works under autonomy right now (increment 32): it drives a route with a task, and no node it
+    /// has still to enter lies in a zone the safety layer has closed (it could not load or pass there). Idle, halted, in manual
+    /// dispatch and fail-safe all count as stopped.
+    /// </summary>
+    private bool IsProductive(FleetState truck) => truck.Status == TruckStatus.EnRoute && !Ahead(truck).Any(IsClosed);
+
+    /// <summary>The nodes a truck en route has still to enter (zones are nodes, <see cref="MineLayout"/>).</summary>
+    private static IEnumerable<string> Ahead(FleetState truck)
+    {
+        var at = -1;
+        for (var i = 0; i < truck.Route.Count; i++)
+        {
+            if (truck.Route[i] == truck.Node)
+            {
+                at = i;
+            }
+        }
+
+        return truck.Route.Skip(at + 1);
     }
 }

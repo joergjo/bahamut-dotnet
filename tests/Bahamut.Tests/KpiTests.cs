@@ -41,8 +41,10 @@ public class KpiTests
         Assert.Equal(1, kpis.Trips); // truck-b reaches section-1; truck-a stops at the decline, truck-c never leaves the crusher
         Assert.Equal(4.25, kpis.TruckHours, 6); // 3 trucks x 85 min
         Assert.Equal(60 / 4.25, kpis.TonnesPerTruckHour, 6);
-        Assert.Equal(119, kpis.StoppedMinutes, 6); // truck-a and truck-c in manual dispatch from the kill switch at T+20:30 to T+1:20
-        Assert.Equal(1 - (119.0 / 170), kpis.AutonomousUtilization, 6);
+        // Increment 32: only driving to work counts. truck-a drives from T-05:00 until it stops at the decline at T+12:00 (17 min);
+        // truck-c never leaves the crusher. The kill switch at T+20:30 hands two idle trucks to people and costs nothing.
+        Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
+        Assert.Equal(17.0 / 170, kpis.AutonomousUtilization, 6);
         Assert.Equal(18, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the withdrawal at T+15:00
         Assert.Equal(120, kpis.FanDowntimeMinutes); // the window Maintenance booked for the shift change; the rejected repair changes nothing (increment 23)
     }
@@ -55,8 +57,8 @@ public class KpiTests
         Assert.Equal(SimClock.Parse("T+1:14:00"), kpis.UntilSimTimeMs);
         Assert.Equal(2, kpis.Trips); // truck-b in section-1, truck-a in section-4 (re-planned)
         Assert.Equal(2 * 79 / 60.0, kpis.TruckHours, 6);
-        Assert.Equal(1, kpis.AutonomousUtilization, 6);
-        Assert.Equal(0, kpis.StoppedMinutes, 6);
+        Assert.Equal(79 - 34, kpis.StoppedMinutes, 6); // truck-a drives from T-05:00 until it reaches section-4 at T+29:00 (34 min)
+        Assert.Equal(34.0 / 79, kpis.AutonomousUtilization, 6);
         Assert.Equal(0, kpis.ExposureMinutes, 6); // crew-c left at T+08:00, before the lock at T+10:00
         Assert.Equal(120, kpis.FanDowntimeMinutes); // fan-2a's window booked for the shift change (increment 23)
     }
@@ -86,8 +88,10 @@ public class KpiTests
             "T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out",
         ], RadioCalls(log));
         Assert.Equal(1, kpis.Trips); // truck-a stopped on the ramp before section-4, truck-c parked
-        Assert.Equal(1, kpis.AutonomousUtilization, 6); // nobody switches anything off
-        Assert.Equal(0, kpis.StoppedMinutes, 6);
+        // Increment 32: truck-a drives to work until the halt of section-4 at T+12:00 (17 min, as with agents); from then on it
+        // heads for a closed zone, and from the radio stop at T+17:00 it stands on the ramp. truck-c never leaves the crusher.
+        Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
+        Assert.Equal(17.0 / 170, kpis.AutonomousUtilization, 6);
         Assert.Equal(60, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the radio call at T+22:00
         Assert.Equal(240, kpis.FanDowntimeMinutes); // nobody books the fan by radio: it is expected to fail (increment 23)
     }
@@ -102,8 +106,10 @@ public class KpiTests
         // geofence (X6) halts it; the shift boss's call due since the lock at T+10:00 finds section-2 closed again.
         Assert.Equal(["T+00:20:00 | human.command | shift-boss EVACUATE section-2: radio: section-2 is closed, everybody out"], RadioCalls(log));
         Assert.Equal(2, kpis.Trips);
-        Assert.Equal(2, kpis.StoppedMinutes, 6); // truck-a halted T+18:00 to T+20:00
-        Assert.Equal(1 - (2.0 / 79), kpis.AutonomousUtilization, 6);
+        // truck-a drives to work T-05:00 to T+10:00 and T+14:00 to T+18:00 (19 min): section-2 is locked in between, and from
+        // T+18:00 it is halted among crew-c, then idle in section-2.
+        Assert.Equal(79 - 19, kpis.StoppedMinutes, 6);
+        Assert.Equal(19.0 / 79, kpis.AutonomousUtilization, 6);
         Assert.Equal(18, kpis.ExposureMinutes, 6); // crew-c (3): locked T+10:00 to T+14:00, halted T+18:00 to T+20:00
     }
 
@@ -191,8 +197,8 @@ public class KpiTests
         Assert.Equal(1, kpis.Trips);
         Assert.Equal(0.5, kpis.TruckHours, 6);
         Assert.Equal(120, kpis.TonnesPerTruckHour, 6);
-        Assert.Equal(10, kpis.StoppedMinutes, 6); // halted from T+20:00 to T+30:00
-        Assert.Equal(2.0 / 3, kpis.AutonomousUtilization, 6);
+        Assert.Equal(25, kpis.StoppedMinutes, 6); // idle T+00:00 to T+10:00 and T+15:00 to T+20:00, halted T+20:00 to T+30:00
+        Assert.Equal(1.0 / 6, kpis.AutonomousUtilization, 6);
         Assert.Equal(SimClock.Parse("T+20:00"), meter.LatestSimTimeMs);
         Assert.Equal(1.0 / 3, meter.At(0).TruckHours, 6); // never before the latest event (T+20:00)
     }
@@ -209,6 +215,36 @@ public class KpiTests
         meter.Add(Event("exclusion-zone-0003", Subjects.FleetHaltLifted, "T+07:00", ExclusionZoneController.ComponentName, new FleetHaltLifted("section-1", "clear")));
 
         Assert.Equal((6 * 3) + (6 * 1), meter.At(SimClock.Parse("T+30:00")).ExposureMinutes, 6);
+    }
+
+    [Fact]
+    public void Autonomy_counts_only_driving_to_work_in_both_runs()
+    {
+        // Increment 32: idle with no task, a radio stop, a closed zone ahead and a kill switch on an idle truck all count as
+        // stopped; only driving towards an open zone counts as autonomy.
+        FleetState Truck(string node, TruckStatus status, params string[] route) => new("truck-a", TruckType.Autonomous, node, status, "section-4", route);
+        BusEvent State(string id, string time, FleetState state) => Event(id, Subjects.FleetState, time, "fleet-sim", state);
+        string[] toSection4 = ["crusher", "decline", "section-5-ramp", "section-4"];
+
+        var meter = new KpiMeter();
+        meter.Add(State("fleet-sim-0001", "T+00:00", Truck("crusher", TruckStatus.EnRoute, toSection4))); // driving to work
+        meter.Add(Event("x-0001", Subjects.FleetHalt, "T+05:00", "safety-risk", new FleetHalt("section-4", "not the safety layer")));
+        meter.Add(Event("exclusion-zone-0001", Subjects.FleetHalt, "T+10:00", ExclusionZoneController.ComponentName, new FleetHalt("section-4", "seismic")));
+        meter.Add(State("fleet-sim-0002", "T+12:00", Truck("decline", TruckStatus.EnRoute, toSection4))); // still heading for the halted zone
+        meter.Add(State("fleet-sim-0003", "T+15:00", Truck("section-5-ramp", TruckStatus.Idle))); // the radio's one-node stop
+        meter.Add(State("fleet-sim-0004", "T+20:00", Truck("section-5-ramp", TruckStatus.ManualDispatch))); // a kill switch on an idle truck
+        meter.Add(Event("exclusion-zone-0002", Subjects.FleetHaltLifted, "T+25:00", ExclusionZoneController.ComponentName, new FleetHaltLifted("section-4", "clear")));
+        meter.Add(State("fleet-sim-0005", "T+30:00", Truck("section-5-ramp", TruckStatus.EnRoute, "section-5-ramp", "section-4"))); // dispatched by hand
+
+        var kpis = meter.At(SimClock.Parse("T+40:00"));
+        Assert.Equal(20, kpis.StoppedMinutes, 6); // T+10:00 to T+30:00
+        Assert.Equal(0.5, kpis.AutonomousUtilization, 6);
+
+        // A truck that has passed the closed zone's node is not heading for it any more.
+        var leaving = new KpiMeter();
+        leaving.Add(Event("exclusion-zone-0001", Subjects.ZoneLock, "T+00:00", ExclusionZoneController.ComponentName, new ZoneLock("decline", Locked: true, "test")));
+        leaving.Add(State("fleet-sim-0001", "T+00:00", Truck("decline", TruckStatus.EnRoute, toSection4)));
+        Assert.Equal(1, leaving.At(SimClock.Parse("T+10:00")).AutonomousUtilization, 6);
     }
 
     [Fact]
@@ -328,15 +364,15 @@ public class KpiTests
         Assert.Equal(
         [
             "t / truck-h: 14.1 / 14.1 Even",
-            "Autonomy: 30% / 100% Worse",
-            "Stopped, truck-min: 119 / 0 Worse",
+            "Autonomy: 10% / 10% Even",
+            "Stopped, truck-min: 153 / 153 Even",
             "Exposure, person-min: 18 / 60 Better",
             "Fan down, min: 120 / 240 Better",
         ], tiles.Select(t => $"{t.Name}: {t.Live} / {t.Baseline} {t.Comparison}"));
         Assert.All(tiles, t => Assert.Contains("Demo values", t.Tooltip, StringComparison.Ordinal));
         Assert.Empty(KpiTiles.Of(KpiSnapshot.Empty));
         Assert.Equal(
-            "14.1 t/truck-h (1 loads, 4.25 truck-h) · autonomy 30% · stopped or manual 119 truck-min · exposure 18 person-min · fan out of service, booked or expected 120 min",
+            "14.1 t/truck-h (1 loads, 4.25 truck-h) · autonomy 10% · not driving to work 153 truck-min · exposure 18 person-min · fan out of service, booked or expected 120 min",
             KpiMeter.Measure(Golden(Seismic), end).Line());
     }
 }

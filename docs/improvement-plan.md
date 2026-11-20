@@ -56,11 +56,11 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Done since the first review
 
-19 people geofence (E7, X6) · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. How they work is in the decision records (0003, 0014–0017, 0004, 0001).
+19 people geofence (E7, X6) · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model · 32 fair success measures (with 35, documentation drift). How they work is in the decision records (0003, 0014–0017, 0004, 0001; 32 in 0016).
 
 ### P1: the business case and the geofence
 
-**32 · Fair success measures.**
+**32 · Fair success measures.** *Done (increment 32, decision 0016): autonomy is driving to work with no closed zone ahead; no kill replay, since the kill hits idle trucks. Main scenario 10 % / 10 %, stopped 153 / 153.*
 
 - Autonomy counts productive time: an autonomous truck is "under autonomy" while it drives a route with a task (to a loading point or the crusher). Halted, in manual dispatch, stopped fail-safe, or idle with no task counts as stopped, in both runs.
 - Compare like with like: either the baseline replays the script's kill switch (the controller dispatches by radio after a fixed delay), or the autonomy and stopped tiles are measured up to the end of act 4 and the kill is shown separately. *Design fork: ask the user which option before writing any code for this item.*
@@ -94,7 +94,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 - Optional: a booked window takes the fan out of service for Safety Risk (the remaining part of the original item 23).
 - Acceptance: a kernel test for the methane scenario (section-2 locked from T+10:00) shows the booking withdrawn; fan downtime changes accordingly.
 
-**35 · Documentation drift (no increment of its own; with the next one).** Fix the README's expected flow (T+30:00; truck-a stays at the decline) and the LLM line in `CLAUDE.md` (rationales and Ask answers, both text only).
+**35 · Documentation drift (no increment of its own; with the next one).** *Done with increment 32.* Fix the README's expected flow (T+30:00; truck-a stays at the decline) and the LLM line in `CLAUDE.md` (rationales and Ask answers, both text only).
 
 ### P3: production path and governance (not implemented)
 
@@ -137,3 +137,4 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 - 2026-11-18: item 19 option A (all three routes in act 3 rejected, truck-a to manual dispatch at T+12:00); items 19–22 moved to `docs/implementation-plan.md`.
 - 2026-11-19: a usability review added increments 18a–18d before 19 (`docs/ux-plan.md`); UI for 19–22 goes into the control room. Item 28 dropped.
 - 2026-11-20: this review. Items 32–35 added; open: the design fork in item 32 and the order of 26 against 32/33. Ask the user about both before starting any of these items.
+- 2026-11-20: item 32 picked by the user. The fork was first decided as "the baseline replays the kill switch"; once the new autonomy rule showed the kill hits only idle trucks, the user chose "no credit near danger" (driving towards a closed zone does not count) and no replay. Item 35 went with it.

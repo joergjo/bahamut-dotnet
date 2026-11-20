@@ -48,7 +48,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0013 | Simulated clock: compiled ticks, kernel and live alike, an hour after the script | 18 |
 | 0014 | Fail-safe on stale or missing safety inputs: heartbeats, untrusted risk levels (E4), fail-safe stop in the fleet | 20 |
 | 0015 | People's commands: stop-work (X7), evacuate, autonomy off/on, all agents off/on; only people's sources, locks and lifts only from the safety layer | 21 |
-| 0016 | KPI strip and radio baseline: success measures from the event stream, exposure against the safety layer's closed zones, people on the radio with fixed delays | 22, 23 |
+| 0016 | KPI strip and radio baseline: success measures from the event stream, exposure against the safety layer's closed zones, people on the radio with fixed delays, autonomy as driving to work | 22, 23, 32 |
 | 0017 | Maintenance at L3: autonomous bookings within the envelope (E8–E10), a person's cancel-booking, fan downtime planned against unplanned | 23 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
@@ -59,7 +59,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames` and `Origins` (display name); a new node or zone needs a position in `MapLayout`. A new safety-layer event needs its rule in `Origins.SafetyRuleOf` (pinned in `ProvenanceTests`; reasons that name a person, rule X7, are recognised by `Origins.ByPerson`); an agent output with a place on the map gets a callout in `Callouts.CalloutOf`, a world event agents cite as evidence a mark in `Callouts.MarkOf` (decision 0006, 18c); a world event that should animate on the map a case in `MineMap.Animate`, a CSS animation and a test in `LivingMapTests` (18d).
 - **Storyline (18e, 18g):** the main scenario follows `docs/storyboard.md`; change the storyboard first. Every caption is an act's key sentence; acts 2 and 3 share one pause at T+12:00, act 3 being a chapter (`caption:` with `holds:` right after the pause) that the control room's first Continue reveals while the simulator stays paused; a stage-run step after it must check the simulator is still paused, and the second Continue resumes. A moment with more than three agent or safety outputs is revealed step by step in the web UI (`RevealQueue`, `RevealPump`); a stage-run step that waits for an agent output must wait for its reveal, not just its arrival. Live gates carry the scripted outcome and comment (`SimStatus`); `stage-run.mjs` decides with `decideAtGate(label, 'approve'|'reject')` on the pulsing button. Scripted events after T+16:00 renumber the kill switch (`sim-0011` since the survey report at T+20:00, 18g). A truck added to a scenario without moving `sim-` ids: `parked: true` (own id sequence, `parked-0001`).
-- **Success measures (22, decision 0016):** `KpiMeter` folds them from the event stream; `KpiTests` pins them against both golden logs and the radio baseline (`RadioBaseline`, `RadioPeople`), so a change to a scenario or a golden log changes those numbers too: check them and update the README's table. A new world event that takes equipment out of service, or a new way trucks stop, belongs in `KpiMeter`. The baseline has no agents and no envelope; a new safety-layer component joins `RadioBaseline.Components`, a new agent does not.
+- **Success measures (22, 32, decision 0016):** `KpiMeter` folds them from the event stream; autonomy counts only an autonomous truck driving to work (en route, no closed zone ahead), so a new truck status or a new way of closing a zone belongs in `KpiMeter.IsProductive`; `KpiTests` pins them against both golden logs and the radio baseline (`RadioBaseline`, `RadioPeople`), so a change to a scenario or a golden log changes those numbers too: check them and update the README's table. A new world event that takes equipment out of service, or a new way trucks stop, belongs in `KpiMeter`. The baseline has no agents and no envelope; a new safety-layer component joins `RadioBaseline.Components`, a new agent does not.
 - **Plain language (18f):** new control room text goes through `PlainText.Short` / `RuleText` (no ids, rule ids or scores; the regex test in `PlainLanguageTests` checks both golden logs); a new rule needs its catalogue text. Technical detail goes to `EventText.Describe` (log) and tooltips.
 - **Control room renders:** a click lambda in `ControlRoom.razor` that captured a pattern variable made every render re-create the header's components, and the circuit died in `PresenterControls` (18e, decision 0006). Put such markup in its own component; if the stage run hangs, look for "Unhandled exception in circuit" in `.demo/logs/Bahamut.Web.log`.
 - **Scenario captions:** a pause's `note` and a `caption:` step become `sim.caption` events, published only by the live simulator (`Schedule(..., captions: true)`); the kernel, golden logs and hosted components never see them (decision 0006, 18d). Keep captions at 70 characters or less (`MapLayout.CaptionMaxLength`, tested); a new act moment without a pause gets a `caption:` step in the YAML only (`BuiltInScenarios` carries none).
@@ -77,7 +77,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23, 24 | Finished | See "Finished increments" | – | – |
+| 0–27a, 23, 24, 32 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
@@ -85,7 +85,7 @@ No increment is open. Pick the next one from the sources below, with the user.
 
 Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-20 after increment 24). Items 25, 26 and 29–35 of the improvement plan are the backlog (32 and 33 are its P1 items); move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-20 after increment 24). Items 25, 26, 29–31, 33 and 34 of the improvement plan are the backlog (33 is its P1 item); move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -145,6 +145,7 @@ Notes that hold for the next increments:
 | 27a | Maintenance rationale without ids | 0001 (implementation notes), README (pre-generating rationales, maintenance) |
 | 23 | Maintenance acts at L3 | 0017; 0003, 0015 and 0016 (implementation notes); `docs/storyboard.md` (acts 2 and 4, end card, Q&A; written before the increment), README (guiding principles, projects, success measures, pre-generating rationales, control room, mine map, safety officer inbox, safety envelope, maintenance, expected flow, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (acts 2 and 4, Q&A) |
 | 24 | Skills rules in shift planning | 0004 (implementation notes), README (projects, shift planning, methane scenario, next steps), `docs/rehearsal-checklist.md` (methane follow-up) |
+| 32 | Fair success measures (with item 35, documentation drift) | 0016 (implementation notes), README (success measures and the radio baseline, expected flow), `docs/rehearsal-checklist.md` (business case), `CLAUDE.md` (LLM line) |
 
 ## Status
 
@@ -192,3 +193,4 @@ Notes that hold for the next increments:
 - [x] 27a Maintenance rationale without ids
 - [x] 23 Maintenance acts at L3
 - [x] 24 Skills rules in shift planning
+- [x] 32 Fair success measures

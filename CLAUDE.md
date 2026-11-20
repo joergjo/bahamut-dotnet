@@ -22,7 +22,7 @@ Agent skills for .NET and the Microsoft Agent Framework are installed. Load the 
 ## Non-negotiables
 
 - Decisions are deterministic: rules, fixed routes, simulated time (`SimTimeMs`). No `DateTime.Now`, no unseeded `Random`, no I/O inside `Decide`.
-- The LLM only writes `Rationale` text, always behind `CachedRationaleProvider` with a template fallback.
+- The LLM only writes text: `Rationale` text, always behind `CachedRationaleProvider` with a template fallback, and Ask's read-only answers (increment 27, decision 0001).
 - LLM access goes through the Microsoft Agent Framework on top of `IChatClient`. The provider (Ollama now, possibly Microsoft Foundry later) is chosen by configuration in one factory; no provider-specific type appears outside that factory. See `docs/decisions/0001-agent-framework-for-rationales.md`.
 - Agent Framework features never make decisions: no tool calls, no persisted threads or memory for rationale calls; each call is stateless with temperature 0 and a fixed seed.
 - Safety layer (exclusion zone, envelope) is not an agent, never calls an LLM, and can only restrict.
