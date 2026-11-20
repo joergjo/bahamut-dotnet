@@ -35,6 +35,7 @@ Each act answers part of it and has one key sentence, one visible consequence an
 | truck-c (autonomous) | Waits at the crusher to load in section-3 after the blast; act 5's agent mistake is about it | World |
 | Survey report | Act 5's bad data: says section-3 is cleared when it is not | World |
 | truck-b (manned) | Background: normal production going on, visibly: it loads in section-1, hauls to the crusher and comes back (increment 26a); no beat of its own, drawn quietly (every manned truck is drawn subdued) | World, subdued |
+| truck-d (manned) | Background: loads in section-3 until the blast locks it; Fleet Dispatch advises its driver to load in section-2 (one activity line at T+00:00, increment 26b); no beat of its own | World, subdued |
 
 ## Acts
 

@@ -6,8 +6,8 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 
 - [ ] `git pull` on main, then `scripts/demo.sh start` once with network access: it builds, pulls nothing new, and shows whether the rationale cache is complete.
 - [ ] `docker image ls nats` lists `nats:2.11` (the show starts NATS from it offline).
-- [ ] If the cache check reports missing entries (after a scenario or prompt change): `scripts/demo.sh stop`, then `scripts/demo.sh prerun` (needs Ollama with `gemma4:26b`, about three minutes), until it reports "Complete: 14 of 14 rationales and 50 of 50 preset answers cached". The preset answers of Ask (increment 27) come after the rationales; prerun lists any answer that failed the grounding check ("NOT GROUNDED"): that preset shows the template answer, so pick another for the show.
-- [ ] Reserve scenario for follow-up questions (decision 0011): `scripts/demo.sh check --scenario=methane-section-2` must report "Complete: 6 of 6 rationales and 48 of 48 preset answers cached"; if not, `scripts/demo.sh prerun --scenario=methane-section-2`.
+- [ ] If the cache check reports missing entries (after a scenario or prompt change): `scripts/demo.sh stop`, then `scripts/demo.sh prerun` (needs Ollama with `gemma4:26b`, about three minutes), until it reports "Complete: 15 of 15 rationales and 52 of 52 preset answers cached". The preset answers of Ask (increment 27) come after the rationales; prerun lists any answer that failed the grounding check ("NOT GROUNDED"): that preset shows the template answer, so pick another for the show.
+- [ ] Reserve scenario for follow-up questions (decision 0011): `scripts/demo.sh check --scenario=methane-section-2` must report "Complete: 8 of 8 rationales and 52 of 52 preset answers cached"; if not, `scripts/demo.sh prerun --scenario=methane-section-2`.
 - [ ] Reserve scenario rehearsal and video: `scripts/demo.sh stop`, `scripts/demo.sh start --scenario=methane-section-2`, then `node scripts/stage-run.mjs --scenario=methane-section-2 --record=$HOME/Movies/bahamut-methane-fallback.mp4` must end with "stage run passed (methane-section-2)". Watch it once.
 - [ ] Back up the cache: `cp -R rationale-cache ~/bahamut-rationale-cache-$(date +%F)`. It is not in git.
 - [ ] Rehearsal run: `node scripts/stage-run.mjs` must end with "stage run passed" (model texts in the log and under "Needs a person", no template text). Run it twice in a row: the second run must pass too.
@@ -17,7 +17,7 @@ For the management cut (acts 2–5, about 10 minutes) on the MacBook. How the sc
 ## Before the show (15 minutes ahead)
 
 - [ ] Docker Desktop running; Wi-Fi may be off.
-- [ ] `scripts/demo.sh start --no-build --open`. It must say "demo ready" and "Complete: 14 of 14 rationales and 50 of 50 preset answers cached". A warning about the cache means the model's texts are missing: use the backup (`cp ~/bahamut-rationale-cache-*/* rationale-cache/`) and start again.
+- [ ] `scripts/demo.sh start --no-build --open`. It must say "demo ready" and "Complete: 15 of 15 rationales and 52 of 52 preset answers cached". A warning about the cache means the model's texts are missing: use the backup (`cp ~/bahamut-rationale-cache-*/* rationale-cache/`) and start again.
 - [ ] One browser window with the control room (`/`, opened by `--open`), mirrored to the projector at 1920×1080, zoom 100 %. The page must not scroll; if it does, check the zoom.
 - [ ] The header shows "READY" and a green bus dot. Do not press Start yet.
 - [ ] Have the fallback video open in a player, paused at the start.

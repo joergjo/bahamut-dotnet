@@ -1,0 +1,11 @@
+# Rationale prompt of Fleet Dispatch's advice to a manned truck's driver (increment 26b). Bump the version whenever
+# anything below the --- line changes; the version is part of the rationale cache key.
+# Placeholders: truck, node, trigger, step.
+name: fleet-advice
+version: 1
+---
+Explain to the mine controller, in at most two sentences of plain text, why fleet dispatch advises the driver of manned truck {{truck}} as below. Use only the facts given; do not add events, numbers, places or actions. It is advice: the driver decides.
+
+Truck: {{truck}}, last at {{node}}
+Why: {{trigger}}
+Advice: {{step}}

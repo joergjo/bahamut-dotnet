@@ -60,6 +60,7 @@ public static class Ask
     private static readonly string RiskZone = EventText.ShortSubject(Subjects.RiskZone);
     private static readonly string RiskRecommendation = EventText.ShortSubject(Subjects.RiskRecommendation);
     private static readonly string FleetRecommendation = EventText.ShortSubject(Subjects.FleetRecommendation);
+    private static readonly string Advice = EventText.ShortSubject(Subjects.FleetAdvice);
     private static readonly string Proposal = EventText.ShortSubject(Subjects.FleetCommandProposed);
     private static readonly string MaintenanceWindow = EventText.ShortSubject(Subjects.MaintenanceWindowProposed);
     private static readonly string Roster = EventText.ShortSubject(Subjects.ShiftRosterProposed);
@@ -85,6 +86,7 @@ public static class Ask
                 : ["Why did the agent book this?", WhatIsThisBasedOn, "What happens if a person cancels it?"],
             var s when s == RiskRecommendation || s == MaintenanceWindow || s == Roster => [WhyWasThisNeeded, WhatIsThisBasedOn, WhatIfApproved],
             var s when s == FleetRecommendation => ["Why does a person take over?", WhatIsThisBasedOn, WhatIfApproved],
+            var s when s == Advice => ["Why this loading point?", WhatIsThisBasedOn],
             var s when s == Proposal => [line.Verdict is { Tone: FeedTone.Warning } ? "Why was this rejected?" : WhyWasThisNeeded, WhatIsThisBasedOn],
             var s when s == Decision => ["What was decided, and why?", WhatIsThisBasedOn],
             _ when entry.Provenance == Provenance.SafetyLayer => ["Why did the safety layer do this?", WhatIsThisBasedOn],

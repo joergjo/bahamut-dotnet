@@ -38,8 +38,9 @@ const failures = [];
 // What each scenario looks like on stage: a crew that appears on the map right after the start (to catch a
 // mismatch with the scenario demo.sh started), the rationales the feed must hold at the end, and the show itself.
 const scenarios = {
-    'seismic-after-blast': { crew: 'crew-a', rationales: 14, prompts: 4, show: showSeismicAfterBlast },
-    'methane-section-2': { crew: 'crew-c', rationales: 6, prompts: 4, show: showMethaneSection2 },
+    'seismic-after-blast': { crew: 'crew-a', rationales: 15, prompts: 5, show: showSeismicAfterBlast },
+    // The methane show ends before truck-d's second advice (T+44:00): 7 of the 8 rationales the cache holds for it.
+    'methane-section-2': { crew: 'crew-c', rationales: 7, prompts: 5, show: showMethaneSection2 },
 };
 const plan = scenarios[scenario];
 if (!plan) {

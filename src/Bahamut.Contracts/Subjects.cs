@@ -43,6 +43,12 @@ public static class Subjects
     public const string RiskRecommendation = "bahamut.risk.recommendation";
     public const string FleetCommandProposed = "bahamut.fleet.cmd.proposed";
     public const string FleetRecommendation = "bahamut.fleet.recommendation";
+
+    /// <summary>
+    /// Fleet Dispatch's advice to a manned truck's driver (increment 26b): load at another loading point. A driver decides; the
+    /// simulated driver follows it after a radio delay. Never a driving command, never judged by the envelope.
+    /// </summary>
+    public const string FleetAdvice = "bahamut.fleet.advice";
     public const string MaintenanceWindowProposed = "bahamut.maint.window.proposed";
     public const string ShiftRosterProposed = "bahamut.shift.roster.proposed";
 

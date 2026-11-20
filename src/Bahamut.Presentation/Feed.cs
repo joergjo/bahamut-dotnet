@@ -406,6 +406,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.EnvelopeVerdict => evt.Read<EnvelopeVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
             Subjects.MaintenanceVerdict => evt.Read<MaintenanceVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
             Subjects.FleetRecommendation => FeedTone.Warning,
+            Subjects.FleetAdvice => FeedTone.Notice,
             Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,
             Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch or TruckStatus.FailSafe ? FeedTone.Warning : FeedTone.Normal,
             Subjects.HumanDecision => FeedTone.Notice,

@@ -33,6 +33,13 @@ trucks:
     type: manned
     start: crusher
     loadingPoint: section-1
+  # A second manned truck (increment 26b) loads in section-2, which methane closes; Fleet Dispatch advises its driver.
+  # extra: its start state has an id of its own, so no sim- id shifts.
+  - id: truck-d
+    type: manned
+    start: crusher
+    loadingPoint: section-2
+    extra: true
 
 # Captions (a pause's note, or a caption step) are one line at the bottom of the map for the audience. Only the live
 # simulator publishes them; the kernel and the golden log never see them (decision 0006, increment 18d).

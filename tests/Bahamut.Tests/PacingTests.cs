@@ -86,17 +86,17 @@ public class PacingTests
         Assert.Equal(
             [
                 ("caption-0005", 60_000L),
-                ("fleet-dispatch-0001", 60_000L),
+                ("fleet-dispatch-0002", 60_000L),
                 ("safety-envelope-0003", 61_500L),
-                ("fleet-dispatch-0002", 63_000L),
+                ("fleet-dispatch-0003", 63_000L),
                 ("safety-envelope-0004", 64_500L),
-                ("fleet-dispatch-0003", 66_000L),
+                ("fleet-dispatch-0004", 66_000L),
                 ("safety-envelope-0005", 67_500L),
-                ("fleet-dispatch-0004", 69_000L),
-                ("fleet-dispatch-0005", 70_500L),
+                ("fleet-dispatch-0005", 69_000L),
+                ("fleet-dispatch-0006", 70_500L),
                 ("safety-envelope-0006", 72_000L),
                 ("safety-envelope-0007", 72_000L),
-                ("fleet-sim-0003", 72_000L),
+                ("fleet-sim-0005", 72_000L),
             ],
             revealedAt);
         Assert.Equal(0, queue.Pending);

@@ -39,6 +39,9 @@ public static class ScenarioCompiler
     /// <summary>Prefix of parked trucks' initial state ids (<c>parked-0001</c>, increment 18g); their own sequence, so the <c>sim-</c> ids do not shift.</summary>
     public const string ParkedIdPrefix = "parked-";
 
+    /// <summary>Prefix of extra trucks' initial state ids (<c>extra-0001</c>, increment 26b); their own sequence, so the <c>sim-</c> ids do not shift.</summary>
+    public const string ExtraIdPrefix = "extra-";
+
     /// <summary>The caption line that goes with an end card (increment 18e).</summary>
     public const string EndCardText = "End of the show";
 
@@ -66,7 +69,7 @@ public static class ScenarioCompiler
             lines.Add((start, order++, id => Event(id, Subjects.CrewPosition, start, payload)));
         }
 
-        foreach (var truck in scenario.Trucks.Where(t => !t.Parked))
+        foreach (var truck in scenario.Trucks.Where(t => !t.Parked && !t.Extra))
         {
             var payload = InitialState(truck, scenario.Trucks);
             lines.Add((start, order++, id => Event(id, Subjects.FleetState, start, payload)));
@@ -78,6 +81,15 @@ public static class ScenarioCompiler
         {
             var payload = InitialState(truck, scenario.Trucks);
             var id = $"{ParkedIdPrefix}{++parkedSeq:D4}";
+            lines.Add((start, order++, _ => Event(id, Subjects.FleetState, start, payload)));
+        }
+
+        // Extra trucks after them, with ids of their own too (see ExtraIdPrefix).
+        var extraSeq = 0;
+        foreach (var truck in scenario.Trucks.Where(t => t.Extra && !t.Parked))
+        {
+            var payload = InitialState(truck, scenario.Trucks);
+            var id = $"{ExtraIdPrefix}{++extraSeq:D4}";
             lines.Add((start, order++, _ => Event(id, Subjects.FleetState, start, payload)));
         }
 
@@ -191,9 +203,9 @@ public static class ScenarioCompiler
         foreach (var line in lines.OrderBy(l => l.At).ThenBy(l => l.Order))
         {
             var item = line.Build($"sim-{seq + 1:D4}");
-            if (item.Event?.Id.StartsWith(ParkedIdPrefix, StringComparison.Ordinal) == true)
+            if (item.Event?.Id.StartsWith(ParkedIdPrefix, StringComparison.Ordinal) == true || item.Event?.Id.StartsWith(ExtraIdPrefix, StringComparison.Ordinal) == true)
             {
-                // A parked truck's own id; the sim- sequence goes on without it.
+                // A parked or extra truck's own id; the sim- sequence goes on without it.
             }
             else if (item.IsCaption)
             {

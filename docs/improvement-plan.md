@@ -14,7 +14,7 @@ The **business case** is the weak spot, and it is what the executive sponsor (th
 2. **Dispatch does not coordinate the manned fleet or assign loads** (item 26). The capstone's business challenge is explicitly the manual, radio-based coordination with manned equipment; truck-b is background only. Without load assignment the productivity tile cannot say anything.
 3. **The people geofence acts only once a truck is among people** (rule X6 is same-zone only; see observation 2).
 
-One P2 item is still open besides the P3 items and 34: **26b (load assignment, manned trucks)**. Items 25 (proximity) and 26a (the haul cycle) are done.
+No P2 item is open besides 34; items 25 (proximity) and 26 (haul cycle, load assignment) are done.
 
 ## Capstone coverage
 
@@ -75,7 +75,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### P2: capstone coverage
 
-**26 · Dispatch assigns loads (manned and autonomous).** *Split with the user (2026-11-20, decision 0018): 26a the haul cycle (done), 26b load assignment and advice for manned trucks (open, in `docs/implementation-plan.md`).*
+**26 · Dispatch assigns loads (manned and autonomous).** *Done (increments 26a and 26b, decision 0018): the haul cycle, and load assignment by earliest finish with advice to manned drivers; truck-d, whose loading point closes, shows the difference (main 21.2 / 10.6 t per truck-hour).*
 
 - Load queue per loading point, crusher sequencing, a haul cycle in the simulator (load, haul, dump, return), so that tonnes per truck-hour can differ.
 - Manned trucks get advisory assignments, because a driver decides; autonomous trucks get proposals through the envelope.
@@ -140,3 +140,4 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 - 2026-11-20: item 32 picked by the user. The fork was first decided as "the baseline replays the kill switch"; once the new autonomy rule showed the kill hits only idle trucks, the user chose "no credit near danger" (driving towards a closed zone does not count) and no replay. Item 35 went with it.
 - 2026-11-20: item 25 picked by the user before 26. Decided with the user: both alerts in the reserve scenario, X6 halts the autonomous truck by its id and lifts it after 5 quiet minutes, a near miss alone is yellow, and Fleet Dispatch sends a truck on after a lifted halt.
 - 2026-11-20: item 26 split into 26a (haul cycle) and 26b (load assignment, manned advice). Decided with the user: the simulator loops the cycle, the envelope judges every autonomous leg, manned drivers follow advice after a radio delay, no new beat on stage.
+- 2026-11-20: item 26b. A check before coding showed truck-d on section-1 changes no load; the user chose a loading point the scenario closes (section-3 main, section-2 methane).

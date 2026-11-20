@@ -30,6 +30,18 @@ public sealed record FleetDispatchState(
 
     /// <summary>A crew with people works in <paramref name="zone"/>: no autonomous truck goes there (increment 19).</summary>
     public bool HasPeople(string zone) => Crews.Values.Any(c => c.Zone == zone && c.Headcount > 0);
+
+    /// <summary>The simulated time of the event being decided on (increment 26b).</summary>
+    public long Now { get; init; }
+
+    /// <summary>When each truck last reported (truck id to time), for estimating where it is (increment 26b).</summary>
+    public ImmutableSortedDictionary<string, long> SeenAt { get; init; } = ImmutableSortedDictionary.Create<string, long>(StringComparer.Ordinal);
+
+    /// <summary>When each truck that is loading began to (truck id to time; increment 26b).</summary>
+    public ImmutableSortedDictionary<string, long> LoadingSince { get; init; } = ImmutableSortedDictionary.Create<string, long>(StringComparer.Ordinal);
+
+    /// <summary>Advice given to a driver and not yet followed (truck id to the advised loading point; increment 26b).</summary>
+    public ImmutableSortedDictionary<string, string> Advised { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -57,6 +69,11 @@ public sealed record FleetDispatchState(
 /// shortest route). When the envelope rejects one, dispatch takes over that leg: the other fixed routes to the crusher with a
 /// load, or to the loading point without (the nearest open one if it is closed or has people), then manual dispatch as above.
 /// A loaded truck that is sent on goes to the crusher first.
+/// Load assignment (increment 26b): a new loading point is the open zone where the truck would finish its next load earliest
+/// (travel, the queue of trucks loading or heading there, and the load itself; ties by route length, then zone), without people
+/// for an autonomous truck. A manned truck's driver gets advice (<c>fleet.advice</c>, advisory) when its loading point closes,
+/// and after each dump when another zone finishes its next load earlier; the driver decides (the simulated one follows after a
+/// radio delay). The scenario's start plans are not re-planned.
 /// Deterministic: fixed rules, simulated time, ids from a counter in the state.
 /// </summary>
 public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
@@ -68,6 +85,10 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
     /// <summary>Versioned rationale prompt (Prompts/fleet-dispatch.prompt.txt), loaded once so <see cref="Decide"/> stays free of I/O.</summary>
     public static PromptTemplate RationalePrompt { get; } =
         PromptTemplate.FromEmbeddedResource(typeof(FleetDispatchAgent).Assembly, "fleet-dispatch.prompt.txt");
+
+    /// <summary>Versioned prompt of the advice to a manned truck's driver (Prompts/fleet-advice.prompt.txt, increment 26b).</summary>
+    public static PromptTemplate AdvicePrompt { get; } =
+        PromptTemplate.FromEmbeddedResource(typeof(FleetDispatchAgent).Assembly, "fleet-advice.prompt.txt");
 
     public string Name => AgentName;
 
@@ -94,11 +115,21 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
 
     public AgentStep<FleetDispatchState> Decide(FleetDispatchState state, BusEvent evt)
     {
+        state = state with { Now = evt.SimTimeMs };
         switch (evt.Subject)
         {
             case Subjects.FleetState:
                 var truck = evt.Read<FleetState>();
                 var was = state.Trucks.GetValueOrDefault(truck.TruckId)?.Status;
+                state = Track(state, truck, was);
+                if (truck.Type == TruckType.Manned)
+                {
+                    state = state with { Trucks = state.Trucks.SetItem(truck.TruckId, truck) };
+                    return truck.Status == TruckStatus.Dumping && was != TruckStatus.Dumping
+                        ? AdviseNext(state, truck, evt.Id)
+                        : AgentStep<FleetDispatchState>.Unchanged(state);
+                }
+
                 var trigger = (was, truck.Status) switch
                 {
                     (TruckStatus.FailSafe, TruckStatus.Idle) => $"the safety layer is back after a fail-safe stop of {truck.TruckId}",
@@ -123,14 +154,14 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
                 var risk = evt.Read<RiskZone>();
                 state = state with { Levels = state.Levels.SetItem(risk.Zone, (risk.Level, evt.Id)) };
                 return risk.Level >= TarpLevel.Orange
-                    ? Replan(state, $"{risk.Zone} is at {Level(risk.Level)}", evt.Id)
+                    ? Both(Replan(state, $"{risk.Zone} is at {Level(risk.Level)}", evt.Id), s => AdviseAway(s, risk.Zone, $"{risk.Zone} is at {Level(risk.Level)}", evt.Id))
                     : AgentStep<FleetDispatchState>.Unchanged(state);
 
             case Subjects.ZoneLock:
                 var zoneLock = evt.Read<ZoneLock>();
                 state = state with { Locks = zoneLock.Locked ? state.Locks.SetItem(zoneLock.Zone, evt.Id) : state.Locks.Remove(zoneLock.Zone) };
                 return zoneLock.Locked
-                    ? Replan(state, $"{zoneLock.Zone} is locked ({zoneLock.Reason})", evt.Id)
+                    ? Both(Replan(state, $"{zoneLock.Zone} is locked ({zoneLock.Reason})", evt.Id), s => AdviseAway(s, zoneLock.Zone, $"{zoneLock.Zone} is locked ({zoneLock.Reason})", evt.Id))
                     : SendToOpened(state, zoneLock.Zone, $"{zoneLock.Zone} is open again ({zoneLock.Reason})", evt.Id);
 
             case Subjects.SurveyReport:
@@ -172,7 +203,7 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
             }
 
             var evidence = ImmutableList.Create(triggerId);
-            var destination = state.IsClosed(truck.Route[^1]) || state.HasPeople(truck.Route[^1]) ? NewDestination(state, truck.Node) : truck.Route[^1];
+            var destination = state.IsClosed(truck.Route[^1]) || state.HasPeople(truck.Route[^1]) ? NewDestination(state, truck) : truck.Route[^1];
             var routes = destination is null ? [] : MineLayout.Routes(truck.Node, destination).ToImmutableList();
             var plan = new DispatchPlan(truck.TruckId, destination ?? "none", trigger, evidence, 0, "", routes, []);
             (state, var output) = Next(state, plan);
@@ -368,24 +399,154 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
     }
 
     /// <summary>
-    /// Where a truck that is sent on goes: the crusher with a load; otherwise its loading point, or the nearest open one when its
-    /// own is closed or has people (null when there is none).
+    /// Where a truck that is sent on goes: the crusher with a load; otherwise its loading point, or the open one where it finishes
+    /// its next load earliest when its own is closed or has people (null when there is none).
     /// </summary>
     private static string? Destination(FleetDispatchState state, FleetState truck) =>
         truck.Loaded ? MineLayout.Crusher
-        : state.IsClosed(truck.LoadingPoint) || state.HasPeople(truck.LoadingPoint) ? NewDestination(state, truck.Node)
+        : state.IsClosed(truck.LoadingPoint) || state.HasPeople(truck.LoadingPoint) ? NewDestination(state, truck)
         : truck.LoadingPoint;
 
-    /// <summary>The nearest open loading zone without crews, or null if there is none.</summary>
-    private static string? NewDestination(FleetDispatchState state, string from) =>
-        MineLayout.LoadingZones
-            .Where(z => z != from && !state.IsClosed(z) && !state.HasPeople(z))
-            .Select(z => (Zone: z, Length: MineLayout.Routes(from, z).Select(r => MineLayout.RouteLength(r)).FirstOrDefault()))
-            .Where(x => x.Length is not null)
-            .OrderBy(x => x.Length)
-            .ThenBy(x => x.Zone, StringComparer.Ordinal)
-            .Select(x => x.Zone)
-            .FirstOrDefault();
+    /// <summary>The open loading zone without crews where the truck finishes its next load earliest, or null if there is none.</summary>
+    private static string? NewDestination(FleetDispatchState state, FleetState truck) =>
+        Options(state, truck, state.Now, withPeople: false).Where(o => o.Zone != truck.Node).Select(o => o.Zone).FirstOrDefault();
+
+    // ---- Load assignment (increment 26b) ----------------------------------------------------------
+
+    /// <summary>A loading zone for a truck: when it would finish its next load there, and how far it drives.</summary>
+    public sealed record LoadOption(string Zone, long FinishSimTimeMs, int Metres);
+
+    /// <summary>
+    /// The open loading zones (without people unless <paramref name="withPeople"/>) for a truck leaving its node at
+    /// <paramref name="departs"/>, earliest finish first: travel on the shortest route, the queue of other trucks loading there or
+    /// heading there (first come, first served), and the load itself; ties by route length, then zone.
+    /// </summary>
+    public static IReadOnlyList<LoadOption> Options(FleetDispatchState state, FleetState truck, long departs, bool withPeople)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(truck);
+        var options = new List<LoadOption>();
+        foreach (var zone in MineLayout.LoadingZones.Where(z => !state.IsClosed(z) && (withPeople || !state.HasPeople(z))))
+        {
+            var metres = zone == truck.Node ? 0 : MineLayout.RouteLength(MineLayout.Routes(truck.Node, zone)[0]) ?? int.MaxValue;
+            var arrives = departs + Travel(metres);
+            var starts = Math.Max(arrives, FreeAt(state, zone, truck.TruckId, arrives));
+            options.Add(new LoadOption(zone, starts + HaulCycle.LoadTime, metres));
+        }
+
+        return [.. options.OrderBy(o => o.FinishSimTimeMs).ThenBy(o => o.Metres).ThenBy(o => o.Zone, StringComparer.Ordinal)];
+    }
+
+    /// <summary>When <paramref name="zone"/> is free for a truck arriving at <paramref name="arrives"/>: after every other truck loading there or arriving before it.</summary>
+    private static long FreeAt(FleetDispatchState state, string zone, string self, long arrives)
+    {
+        var queue = new List<(long At, string Truck)>();
+        foreach (var other in state.Trucks.Values.Where(t => t.TruckId != self))
+        {
+            var seen = state.SeenAt.GetValueOrDefault(other.TruckId, state.Now);
+            if (other.Status == TruckStatus.Loading && other.Node == zone)
+            {
+                queue.Add((state.LoadingSince.GetValueOrDefault(other.TruckId, seen), other.TruckId));
+            }
+            else if (!other.Loaded && (state.Advised.GetValueOrDefault(other.TruckId) == zone ||
+                                       (other.Status == TruckStatus.EnRoute && other.Route.Count > 0 && other.Route[^1] == zone && !state.Advised.ContainsKey(other.TruckId))))
+            {
+                var metres = other.Node == zone ? 0 : MineLayout.RouteLength(MineLayout.Routes(other.Node, zone)[0]) ?? 0;
+                queue.Add((seen + Travel(metres), other.TruckId));
+            }
+        }
+
+        var free = long.MinValue;
+        foreach (var (at, _) in queue.Where(q => q.At <= arrives).OrderBy(q => q.At).ThenBy(q => q.Truck, StringComparer.Ordinal))
+        {
+            free = Math.Max(free, at) + HaulCycle.LoadTime;
+        }
+
+        return free;
+    }
+
+    private static long Travel(int metres) => (long)Math.Ceiling(metres * 60_000.0 / MineLayout.TruckMetresPerMinute);
+
+    /// <summary>Keeps track of when trucks reported and began loading, and drops advice a driver has followed.</summary>
+    private static FleetDispatchState Track(FleetDispatchState state, FleetState truck, TruckStatus? was)
+    {
+        var loading = truck.Status == TruckStatus.Loading
+            ? (was == TruckStatus.Loading ? state.LoadingSince : state.LoadingSince.SetItem(truck.TruckId, state.Now))
+            : state.LoadingSince.Remove(truck.TruckId);
+        var advised = state.Advised.TryGetValue(truck.TruckId, out var zone) && zone == truck.LoadingPoint ? state.Advised.Remove(truck.TruckId) : state.Advised;
+        return state with { SeenAt = state.SeenAt.SetItem(truck.TruckId, state.Now), LoadingSince = loading, Advised = advised };
+    }
+
+    /// <summary>Every manned truck that loads in <paramref name="zone"/>, which just closed, gets advice to load elsewhere.</summary>
+    private AgentStep<FleetDispatchState> AdviseAway(FleetDispatchState state, string zone, string trigger, string triggerId)
+    {
+        var outputs = new List<AgentOutput>();
+        foreach (var truck in state.Trucks.Values.Where(t => t.Type == TruckType.Manned && state.Advised.GetValueOrDefault(t.TruckId, t.LoadingPoint) == zone))
+        {
+            // A truck on its way left the node it last passed when it reported there; the driver keeps the road driven so far.
+            var departs = truck.Status == TruckStatus.EnRoute ? state.SeenAt.GetValueOrDefault(truck.TruckId, state.Now) : state.Now;
+            if (Options(state, truck, departs, withPeople: true).FirstOrDefault(o => o.Zone != zone) is { } best)
+            {
+                (state, var output) = Advise(state, truck, best, $"{trigger}; {truck.TruckId} loads there", triggerId);
+                outputs.Add(output);
+            }
+        }
+
+        return new AgentStep<FleetDispatchState>(state, outputs);
+    }
+
+    /// <summary>A manned truck began dumping: if another open zone finishes its next load earlier than its own, its driver gets advice.</summary>
+    private AgentStep<FleetDispatchState> AdviseNext(FleetDispatchState state, FleetState truck, string triggerId)
+    {
+        var empty = truck with { Loaded = false };
+        var options = Options(state, empty, state.Now + HaulCycle.DumpTime, withPeople: true);
+        var own = options.FirstOrDefault(o => o.Zone == truck.LoadingPoint);
+        var best = options.FirstOrDefault();
+        if (best is null || best.Zone == truck.LoadingPoint || (own is not null && own.FinishSimTimeMs <= best.FinishSimTimeMs))
+        {
+            return AgentStep<FleetDispatchState>.Unchanged(state);
+        }
+
+        var why = own is null
+            ? $"{truck.LoadingPoint} is closed"
+            : $"{best.Zone} finishes its next load at {SimClock.Format(best.FinishSimTimeMs)}, {truck.LoadingPoint} not before {SimClock.Format(own.FinishSimTimeMs)}";
+        var (next, output) = Advise(state, truck, best, why, triggerId);
+        return new AgentStep<FleetDispatchState>(next, [output]);
+    }
+
+    /// <summary>Advice to a manned truck's driver: load at <paramref name="best"/> from now on (advisory; the driver decides).</summary>
+    private (FleetDispatchState State, AgentOutput Output) Advise(FleetDispatchState state, FleetState truck, LoadOption best, string trigger, string triggerId)
+    {
+        var step = $"load at {best.Zone}, where the next load would be done at {SimClock.Format(best.FinishSimTimeMs)}";
+        var draft = new FleetAdvice(
+            Id: $"advice-{truck.TruckId}-{triggerId}",
+            Agent: AgentName,
+            AgentVersion: Version,
+            TruckId: truck.TruckId,
+            LoadingPoint: best.Zone,
+            Reason: trigger,
+            DecisionType: DecisionType.Advisory,
+            Evidence: [triggerId],
+            InputHash: "");
+        draft = draft with { InputHash = Hashing.Sha256Of(draft) };
+        var final = draft;
+        var output = new AgentOutput(
+            Subjects.FleetAdvice,
+            final,
+            new RationaleRequest(
+                final.InputHash,
+                AdvicePrompt.Render([new("truck", truck.TruckId), new("node", truck.Node), new("trigger", trigger), new("step", step)]),
+                $"{Capitalise(truck.TruckId)} gets advice because {trigger}. Fleet Dispatch advises its driver to {step}; the driver decides."),
+            rationale => final with { Rationale = rationale });
+        return (state with { Advised = state.Advised.SetItem(truck.TruckId, best.Zone) }, output);
+    }
+
+    /// <summary>Two steps on one event: the first's state goes into the second, and both outputs are kept.</summary>
+    private static AgentStep<FleetDispatchState> Both(AgentStep<FleetDispatchState> first, Func<FleetDispatchState, AgentStep<FleetDispatchState>> second)
+    {
+        var then = second(first.State);
+        return new AgentStep<FleetDispatchState>(then.State, [.. first.Outputs, .. then.Outputs]);
+    }
 
     /// <summary>Nodes the truck has yet to enter on its current route.</summary>
     private static IEnumerable<string> Remaining(FleetState truck)

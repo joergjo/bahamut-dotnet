@@ -34,7 +34,7 @@ public class MineMapTests
     public void After_the_main_run_the_map_shows_locks_levels_crews_and_the_stopped_truck()
     {
         // At the end of the script (the act 5 kill switch); the clock's later effects are checked below.
-        var map = Replay(Until("fleet-sim-0008")).Snapshot;
+        var map = Replay(Until("fleet-sim-0012")).Snapshot;
 
         Assert.Equal(1, map.Run);
         Assert.Equal(SimClock.Parse("T+20:30"), map.LatestSimTimeMs);
@@ -63,9 +63,9 @@ public class MineMapTests
         Assert.Equal((MineLayout.Crusher, TruckStatus.ManualDispatch, "section-3", true), (truckC.Node, truckC.Status, truckC.LoadingPoint, truckC.IsStopped));
 
         // The clock runs on after the script (decision 0013): section-3 is released at T+30:00, the halt on section-4 lifted at T+42:00;
-        // the last event is truck-b's on its second haul at T+1:10:00 (increment 26a).
+        // the last event is truck-d's on its second haul at T+1:18:00 (increments 26a and 26b).
         var later = Replay(Golden.Value).Snapshot;
-        Assert.Equal(SimClock.Parse("T+1:10:00"), later.LatestSimTimeMs);
+        Assert.Equal(SimClock.Parse("T+1:18:00"), later.LatestSimTimeMs);
         Assert.Equal((false, false), (later.Zone("section-3").Locked, later.Zone("section-4").Halted));
         Assert.Equal(TarpLevel.Orange, later.Zone("section-4").Level);
     }
@@ -96,7 +96,7 @@ public class MineMapTests
     [Fact]
     public void After_act_3_truck_a_waits_at_the_decline()
     {
-        var map = Replay(Until("fleet-sim-0003")).Snapshot;
+        var map = Replay(Until("fleet-sim-0005")).Snapshot;
 
         // Every route was rejected (increment 19): dispatch stopped truck-a where it was.
         var truckA = map.Truck("truck-a");
@@ -122,7 +122,7 @@ public class MineMapTests
         Assert.False(map.Add(Golden.Value.Single(e => e.Id == "crew-sim-0001")));
         Assert.Equal(before, changes);
 
-        foreach (var evt in Golden.Value.Take(5))
+        foreach (var evt in Golden.Value.Take(6)) // the start events, truck-d's included (increment 26b)
         {
             map.Add(evt);
         }

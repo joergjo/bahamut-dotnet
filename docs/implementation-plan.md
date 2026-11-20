@@ -50,7 +50,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0015 | People's commands: stop-work (X7), evacuate, autonomy off/on, all agents off/on; only people's sources, locks and lifts only from the safety layer | 21 |
 | 0016 | KPI strip and radio baseline: success measures from the event stream, exposure against the safety layer's closed zones, people on the radio with fixed delays, autonomy as driving to work | 22, 23, 32, 33, 25 |
 | 0017 | Maintenance at L3: autonomous bookings within the envelope (E8–E10), a person's cancel-booking, fan downtime planned against unplanned | 23 |
-| 0018 | Haul cycle (load, haul, dump, return; one truck at a time; autonomous legs judged by the envelope) and load assignment | 26a (26b) |
+| 0018 | Haul cycle (load, haul, dump, return; one truck at a time; autonomous legs judged by the envelope), load assignment by earliest finish, advice to manned drivers, extra trucks | 26a, 26b |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -78,24 +78,15 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23, 24, 32, 33, 25, 26a | Finished | See "Finished increments" | – | – |
-| 26b | Dispatch assigns loads and advises manned trucks | Loads assigned by earliest finish; manned trucks follow advice after a radio delay | 26a | – (no new beat) |
+| 0–27a, 23, 24, 32, 33, 25, 26a, 26b | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
-### 26b · Dispatch assigns loads and advises manned trucks
-
-Decided with the user (2026-11-20, decision 0018): the second half of improvement item 26, after the haul cycle (26a).
-
-- Fleet Dispatch assigns each truck a loading point by earliest finish (travel, queue and load time at each open loading zone without people; fixed tie-breaks by length, then zone and truck id). Deterministic, no LLM. It acts only when an assignment changes; the haul cycle does the rest.
-- Autonomous trucks: a new loading point is a proposal through the envelope, as today.
-- Manned trucks: dispatch publishes advice (a line in the activity column, no card). A simulated driver follows it after a fixed radio delay, deterministically, like the radio people of the baseline. New payload and subject for the advice go into `Payloads.cs` and `Subjects.cs`.
-- No new beat on stage; the radio baseline keeps fixed loading points. Both golden logs change; pin the success measures again.
-- Before coding: check that earliest finish actually changes an assignment in either scenario (only truck-b cycles in the main one); if it does not, ask the user how to show it (for example a second manned truck, or truck-c once section-3 opens) before writing code.
+No increment is open. Pick the next one from the sources below, with the user.
 
 Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-20 after increment 24). Items 29–31 and 34 of the improvement plan are the backlog, after 26b (no P1 item left); move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-20 after increment 24). Items 29–31 and 34 of the improvement plan are the backlog (no P1 item left); move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -107,6 +98,7 @@ Notes that hold for the next increments:
 - Fan downtime (decisions 0016, 0017) counts planned windows (booked by the envelope or approved by a person) against an expected failure (10 h after the first rising reading, out 4 h), over the fan's horizon. A new scenario with a failing fan changes both runs' tile; check the README's table.
 - Halts (25, decision 0003): Fleet Dispatch sends a truck on when its halt is lifted (halted → idle), so a new kind of halt or lift moves trucks again on its own; the fleet holds a truck while its zone's halt or a halt naming it holds. A new world event that people should see as a step goes into `RevealQueue.IsStep`.
 - Haul cycle (26a, decision 0018): a new truck status belongs in `KpiMeter.IsProductive`, `PlainText.Short`, `Map.razor`'s `TruckLine` and the fleet's `Stop`/`HandOver`. An autonomous leg is always a proposal; a stop command ends a truck's cycle. The fleet publishes more `fleet-sim-` events, so ids pinned in tests (inbox item ids, the kill switch's fleet events) move when a scenario's trucks change.
+- Load assignment (26b, decision 0018): a new output of Fleet Dispatch shifts every later `fleet-dispatch-` event id, and a new truck every later `fleet-sim-` id; map pinned ids with the two golden logs (old against new by subject, time and payload) rather than shifting them by hand. A truck added to a scenario: `extra: true`.
 - Rationale cache (25): `demo.sh prerun` plays the hour after the script (`--run-on`), as the cache check does; a scripted run without it stops with the script.
 - Agents acting on their own (decision 0017): a new autonomous action goes through the envelope as a proposal with `DecisionType.Autonomous`, gets a sibling verdict and a plain line merged with it in the activity column (`ActivityStream` matches proposal and verdict by `Feed.CommandOf`), and a person's way to take it back as a Q&A control. Two more envelope events renumber every later `safety-envelope-` id: shift the ids in the tests that pin them.
 
@@ -161,6 +153,7 @@ Notes that hold for the next increments:
 | 32 | Fair success measures (with item 35, documentation drift) | 0016 (implementation notes), README (success measures and the radio baseline, expected flow), `docs/rehearsal-checklist.md` (business case), `CLAUDE.md` (LLM line) |
 | 33 | Geofence ahead of the truck (X6 ahead) | 0003 and 0016 (implementation notes), `docs/storyboard.md` (rules), README (safety envelope, success measures and the radio baseline, known limitations, next steps) |
 | 26a | Haul cycle | 0018 (new), `docs/storyboard.md` (cast: truck-b), README (mine layout and fleet, success measures and the radio baseline, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts) |
+| 26b | Load assignment and advice to manned drivers | 0018 (implementation notes), `docs/storyboard.md` (cast: truck-d), README (success measures and the radio baseline, mine layout and fleet, fleet dispatch, expected flow, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts) |
 | 25 | Proximity signal (X6 on an alert, near miss in Safety Risk) | 0003, 0006, 0011 and 0016 (implementation notes), `docs/storyboard.md` (rules), README (pre-generating rationales, success measures and the radio baseline, safety envelope, fleet dispatch, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts, methane follow-up) |
 
 ## Status
@@ -213,4 +206,4 @@ Notes that hold for the next increments:
 - [x] 33 Geofence ahead of the truck
 - [x] 25 Proximity signal
 - [x] 26a Haul cycle
-- [ ] 26b Dispatch assigns loads and advises manned trucks
+- [x] 26b Dispatch assigns loads and advises manned trucks

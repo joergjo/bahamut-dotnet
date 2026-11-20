@@ -175,7 +175,7 @@ public class LivingMapTests
     {
         string[] expected =
         [
-            "sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001",
+            "sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001", "extra-0001", // truck-d (increment 26b)
             "caption-0001 Shift start: crew-a works in section-4, crew-b in section-1",
             "caption-0002 Act 1: safety reflexes need no AI",
             "sim-0005",
@@ -202,7 +202,7 @@ public class LivingMapTests
     {
         string[] expected =
         [
-            "sim-0001", "sim-0002", "sim-0003", "sim-0004",
+            "sim-0001", "sim-0002", "sim-0003", "sim-0004", "extra-0001", // truck-d (increment 26b)
             "caption-0001 Reserve scenario: methane builds up in section-2 behind a failing fan",
             "caption-0002 Fan-2a in section-2 starts to fail; methane is still low",
             "sim-0005", "sim-0006", "sim-0007",
