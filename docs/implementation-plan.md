@@ -76,10 +76,24 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–22 | Finished | See "Finished increments" | – | – |
+| 22a | Show mode and Q&A mode | During the acts only the controls the act needs; people's commands, extra switches and dispatch by hand after Show summary; dispatch cards pre-check routes | 22 (done) | 3, 5 |
 
 ## Open increments
 
-None. Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 23–31 of the improvement plan are the backlog; move one here when it is picked, with the user.
+### 22a · Show mode and Q&A mode
+
+Goal: findings from the user's run of 22 (2026-11-20), storyboard first (`docs/storyboard.md`, "Q&A · after Show summary", "On-screen language"). The control room offered controls no act uses: zone commands opened on any click during act 2, the selection outline looked like a route, the hand-over card asked for an Approve or Reject that changes nothing, and the dispatch cards for truck-a (act 3) and truck-c (act 5) listed every route, mostly blocked ones and long detours, although no safe route exists at that point. Decided with the user: people's commands and the other extras become available after Show summary.
+
+- **Two modes, per run:** show mode from Start (and after Reset), Q&A mode after Show summary. Shared state like the end card (decision 0006 / 18f), so every viewer and `scripts/stage-run.mjs` see the same mode.
+- **Show mode hides:** "Autonomy off" and "All agents off" in the header, the zone commands panel (a zone click only selects it and highlights its evidence), agent switches except the one a presenter gate expects, Approve/Reject on hand-over cards, and dispatch controls. Q&A mode shows all of them as today.
+- **Selection look:** a selected zone gets a solid outline or glow, never the dashed look of a route. Check the map legend.
+- **One card per waiting truck:** the "Manual dispatch" hand-over and the "dispatch by hand" item become one card ("truck-a waits safely at the decline"), titled by who stopped it ("Fleet Dispatch"; no component names such as `fleet-sim`). Decide in the increment whether the hand-over stays a `HumanDecision` on the bus with no buttons, or changes kind (decision 0012; update the record either way).
+- **Route pre-check:** the dispatch card lists one route per destination (the shortest, `MineLayout.Routes(...).First()`), judged in advance with the envelope's own rule code and the same inputs the envelope uses (risk, locks, crews, heartbeats, switches), in `Bahamut.Presentation`: allowed routes first and preselected, blocked ones greyed with the plain-language reason (`RuleText`). No allowed route: "No safe route right now: <truck> waits", no Dispatch button. The envelope still judges every command; a test pins that pre-check and envelope agree on every route at T+12:00 and T+20:30 in the main scenario (expected: truck-a only back to the crusher; truck-c none).
+- **Activity lines** wrap to two lines instead of being cut off.
+- **Ripple:** `scripts/stage-run.mjs` (show mode during the run; presses Show summary at the end and checks that Q&A controls appear; optionally dispatches truck-a to the crusher in Q&A mode), fallback video, `docs/rehearsal-checklist.md` (the show has no optional steps; a Q&A section), README (control room, people's commands, manual dispatch), decisions 0006, 0012 and 0015 (implementation notes). Golden logs unchanged unless the hand-over's kind changes.
+- **Tests:** mode switching (start, Show summary, Reset); what each mode shows; route pre-check against the envelope at both moments; one card per waiting truck.
+
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 23–31 of the improvement plan are the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -169,3 +183,4 @@ Notes that hold for the next increments:
 - [x] 20 Fail-safe on stale or missing safety inputs
 - [x] 21 People start stop-work, evacuation and kill switches
 - [x] 22 KPI strip with radio baseline
+- [ ] 22a Show mode and Q&A mode
