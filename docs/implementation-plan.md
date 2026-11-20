@@ -9,6 +9,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 1. Pick the next open increment in the status list and check its dependencies. If it touches packages, run `dotnet outdated` first and use the latest stable versions.
 2. Load the installed .NET and Agent Framework skills that match the work.
     - Before implementing an approach the plan suggests, check that it reaches the increment's goal. If it does not, ask the user before writing code (retrospective 10a–13, action 4).
+    - If the item is marked as a design fork, or its decision is listed as open, ask the user which option to take before writing code, also when the user named the item. Never pick an option yourself and only explain it in the pull request.
 3. Put logic in package-free projects first (`Contracts`, `Scenario`, `Agents.Core`, agent logic, `Presentation`). Only hosts, bus and UI depend on packages.
 4. Write tests (xUnit v3 on Microsoft Testing Platform v2): unit tests for the logic, and extend the golden-log test from increment 1.
 5. Verify:
