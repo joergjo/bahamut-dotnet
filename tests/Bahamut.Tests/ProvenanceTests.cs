@@ -219,7 +219,7 @@ public class ProvenanceTests
             [
                 "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange / from: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
                 "maintenance-0002 Maintenance section-4 fresh: Maintenance · fan-4b / repair now, needs a fitter / T+00:15:00 to T+02:15:00",
-                "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-a / section-4 → section-1 / flag: fitter would work 10.6 h",
+                "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-a / section-4 → section-1 / flag: fitter would work 10 h 35 min",
                 "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
                 "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✗ into zone with people",
                 "fleet-dispatch-0003 Fleet Dispatch decline>section-5-ramp>section-4>section-3>section-2 fresh: ✗ through locked zone",

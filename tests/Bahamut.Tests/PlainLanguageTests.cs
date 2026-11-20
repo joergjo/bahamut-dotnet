@@ -175,10 +175,10 @@ public partial class PlainLanguageTests
             ("Withdraw crew-a from section-4", "section-4 is orange: blast, fan and seismic event together", (string?)null),
             (items["rec-section-4-orange-sim-0007"].Title, items["rec-section-4-orange-sim-0007"].Why, items["rec-section-4-orange-sim-0007"].Flag));
         Assert.Equal(
-            ("Repair fan-4b in section-4 now", "section-4 is empty and closed anyway; the work needs a fitter", "Fitter would work 10.6 h (limit 10 h)"),
+            ("Repair fan-4b in section-4 now", "section-4 is empty and closed anyway; the work needs a fitter", "Fitter would work 10 h 35 min (limit 10 h)"),
             (items["maint-fan-4b-crew-sim-0001"].Title, items["maint-fan-4b-crew-sim-0001"].Why, items["maint-fan-4b-crew-sim-0001"].Flag));
         Assert.Equal(
-            ("Move crew-a to section-1 for the rest of the shift", "Fitter would work 10.6 h (limit 10 h)"),
+            ("Move crew-a to section-1 for the rest of the shift", "Fitter would work 10 h 35 min (limit 10 h)"),
             (items["roster-crew-a-crew-sim-0001"].Title, items["roster-crew-a-crew-sim-0001"].Flag));
         Assert.Equal(
             ("truck-a waits safely at the decline", "No agent drives it; a person dispatches it by hand", "Fleet Dispatch"),

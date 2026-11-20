@@ -199,7 +199,7 @@ internal static class Callouts
                     $"{Origins.AgentDisplayName(evt.Source)} · {roster.CrewId}",
                     $"{roster.FromZone} → {roster.ToZone}",
                     roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired
-                        ? string.Create(CultureInfo.InvariantCulture, $"flag: {tired.Qualification} would work {tired.ProjectedHours:0.0} h")
+                        ? $"flag: {tired.Qualification} would work {SimClock.Hours(tired.ProjectedHours)}"
                         : roster.Violations.Count == 0 ? $"until {SimClock.Format(roster.UntilSimTimeMs)}, no violations" : $"{roster.Violations.Count} flagged",
                 ];
                 return new MapCallout(evt.Id, CalloutKind.Roster, evt.Source, roster.ToZone, lines, [.. roster.Evidence], evt.SimTimeMs, roster.Violations.Count > 0)

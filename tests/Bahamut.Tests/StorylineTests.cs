@@ -197,7 +197,7 @@ public class StorylineTests
         Assert.Empty(InboxUntil("maintenance-0002").Open.Single(i => i.Id == "maint-fan-4b-crew-sim-0001").ConflictFlags);
 
         var repair = InboxUntil("shift-planning-0001").Open.Single(i => i.Id == "maint-fan-4b-crew-sim-0001");
-        Assert.Equal(["Shift Planning flags a-fitter (fitter) would work 10.6 h by T+08:00:00, more than 10 h per shift"], repair.ConflictFlags);
+        Assert.Equal(["Shift Planning flags a-fitter (fitter) would work 10 h 35 min by T+08:00:00, more than 10 h per shift"], repair.ConflictFlags);
 
         // Only people with the qualification the work needs: the miners' and supervisor's hours are not flags on the repair.
         var roster = InboxUntil("shift-planning-0001").Open.Single(i => i.Kind == InboxItemKind.ShiftRoster);
@@ -222,7 +222,7 @@ public class StorylineTests
         inbox.Add(BusEvent.Create(roster.Id, roster.Subject, roster.SimTimeMs, roster.Source, tired));
 
         var flags = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.MaintenanceWindow).ConflictFlags;
-        Assert.Equal(["Shift Planning flags a-fitter (fitter) would work 10.6 h by T+08:00:00, more than 10 h per shift"], flags);
+        Assert.Equal(["Shift Planning flags a-fitter (fitter) would work 10 h 35 min by T+08:00:00, more than 10 h per shift"], flags);
     }
 
     [Fact]

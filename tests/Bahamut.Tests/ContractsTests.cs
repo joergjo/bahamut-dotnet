@@ -27,6 +27,15 @@ public class ContractsTests
     public void Sim_time_round_trips() =>
         Assert.Equal("T+00:12:30", SimClock.Format(SimClock.Parse("T+12:30")));
 
+    [Theory]
+    [InlineData(10.58, "10 h 35 min")]
+    [InlineData(10.0, "10 h")]
+    [InlineData(0.5, "0 h 30 min")]
+    [InlineData(9.995, "10 h")]
+    [InlineData(8.0083, "8 h")]
+    public void Hours_read_as_hours_and_whole_minutes(double hours, string expected) =>
+        Assert.Equal(expected, SimClock.Hours(hours));
+
     [Fact]
     public void Bus_event_payload_round_trips()
     {

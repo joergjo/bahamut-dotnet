@@ -286,11 +286,11 @@ public static class PlainText
         return roster.Members.FirstOrDefault(m => m.FatigueViolation)?.Qualification;
     }
 
-    /// <summary>One flag for a person: "Fitter would work 10.6 h (limit 10 h)".</summary>
+    /// <summary>One flag for a person: "Fitter would work 10 h 35 min (limit 10 h)".</summary>
     public static string FatigueFlag(RosterAssignment member)
     {
         ArgumentNullException.ThrowIfNull(member);
-        return Inv($"{Capitalize(member.Qualification)} would work {member.ProjectedHours:0.0} h (limit 10 h)");
+        return Inv($"{Capitalize(member.Qualification)} would work {SimClock.Hours(member.ProjectedHours)} (limit {SimClock.Hours(Bahamut.Agents.ShiftPlanning.ShiftPlanningAgent.MaxHoursPerShift)})");
     }
 
     public static string Capitalize(string text)

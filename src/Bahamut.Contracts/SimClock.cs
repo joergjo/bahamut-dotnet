@@ -35,4 +35,16 @@ public static class SimClock
     }
 
     public static long Minutes(int minutes) => minutes * 60_000L;
+
+    /// <summary>
+    /// A duration in hours as people read it, rounded to whole minutes: 10.58 → "10 h 35 min", 10.0 → "10 h", 0.5 → "0 h 30 min".
+    /// </summary>
+    public static string Hours(double hours)
+    {
+        var total = (long)Math.Round(hours * 60, MidpointRounding.AwayFromZero);
+        var (h, m) = (total / 60, total % 60);
+        return m == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{h} h")
+            : string.Create(CultureInfo.InvariantCulture, $"{h} h {m} min");
+    }
 }

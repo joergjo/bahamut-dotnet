@@ -115,3 +115,9 @@ Decided with the user, 2026-11-20 (`docs/storyboard.md`, "Q&A · after Show summ
 - **Selection look.** A selected zone has a solid outline with a glow; dashes always mean a route (the legend is unchanged).
 - **Activity lines** wrap to a second line (CSS line clamp) instead of being cut off; the selected line shows in full.
 - **Truck cards** see decision 0012 (implementation notes, 22a).
+
+## Implementation notes (increment 22b, hours and minutes)
+
+- **Durations read like a clock, not a decimal.** `SimClock.Hours` (`Bahamut.Contracts`) rounds to whole minutes: 10.58 → "10 h 35 min", 10.0 → "10 h". Shift Planning (0.1.1) uses it in its violation text, so the feed, `/inbox`, `/log` and the rationale match the card flag and the map callout. Payloads keep the number (`projectedHours`).
+- **The fitter stays one person on purpose.** The roster card and the repair card both name the fitter because they are the same person: act 4's point is that a person joins the two flags and rejects the repair. The rejection changes nothing downstream (decision 0004).
+- **Cache.** The violation text is a rationale input, so the roster rationales of both scenarios got new cache keys; run `scripts/demo.sh prerun` once before the next rehearsal.
