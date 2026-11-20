@@ -35,7 +35,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | --- | --- | --- |
 | 0001 | Agent Framework for rationales, prompts, rubric; Ask with the model (read-only answers from an evidence chain, grounding check, preset answers) | 0b, 1b, 27 |
 | 0002 | Deterministic kernel, event components, event-driven time | 1–3 |
-| 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks, people geofence (E7, X6) | 3–5, 10a, 18g, 19 |
+| 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks, people geofence (E7, X6, X6 ahead) | 3–5, 10a, 18g, 19, 33 |
 | 0004 | Human decisions, crew withdrawal, shift planning (skills rules since 24), the second gate | 7, 8, 18e, 24 |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
 | 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips, cards after the reveal, badge layout, people on the map and person chips | 10, 11, 18b–18g, 19, 22a–22c |
@@ -48,7 +48,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0013 | Simulated clock: compiled ticks, kernel and live alike, an hour after the script | 18 |
 | 0014 | Fail-safe on stale or missing safety inputs: heartbeats, untrusted risk levels (E4), fail-safe stop in the fleet | 20 |
 | 0015 | People's commands: stop-work (X7), evacuate, autonomy off/on, all agents off/on; only people's sources, locks and lifts only from the safety layer | 21 |
-| 0016 | KPI strip and radio baseline: success measures from the event stream, exposure against the safety layer's closed zones, people on the radio with fixed delays, autonomy as driving to work | 22, 23, 32 |
+| 0016 | KPI strip and radio baseline: success measures from the event stream, exposure against the safety layer's closed zones, people on the radio with fixed delays, autonomy as driving to work | 22, 23, 32, 33 |
 | 0017 | Maintenance at L3: autonomous bookings within the envelope (E8–E10), a person's cancel-booking, fan downtime planned against unplanned | 23 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
@@ -77,7 +77,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23, 24, 32 | Finished | See "Finished increments" | – | – |
+| 0–27a, 23, 24, 32, 33 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
@@ -85,7 +85,7 @@ No increment is open. Pick the next one from the sources below, with the user.
 
 Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-20 after increment 24). Items 25, 26, 29–31, 33 and 34 of the improvement plan are the backlog (33 is its P1 item); move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-20 after increment 24). Items 25, 26, 29–31 and 34 of the improvement plan are the backlog (no P1 item left); move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -146,6 +146,7 @@ Notes that hold for the next increments:
 | 23 | Maintenance acts at L3 | 0017; 0003, 0015 and 0016 (implementation notes); `docs/storyboard.md` (acts 2 and 4, end card, Q&A; written before the increment), README (guiding principles, projects, success measures, pre-generating rationales, control room, mine map, safety officer inbox, safety envelope, maintenance, expected flow, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (acts 2 and 4, Q&A) |
 | 24 | Skills rules in shift planning | 0004 (implementation notes), README (projects, shift planning, methane scenario, next steps), `docs/rehearsal-checklist.md` (methane follow-up) |
 | 32 | Fair success measures (with item 35, documentation drift) | 0016 (implementation notes), README (success measures and the radio baseline, expected flow), `docs/rehearsal-checklist.md` (business case), `CLAUDE.md` (LLM line) |
+| 33 | Geofence ahead of the truck (X6 ahead) | 0003 and 0016 (implementation notes), `docs/storyboard.md` (rules), README (safety envelope, success measures and the radio baseline, known limitations, next steps) |
 
 ## Status
 
@@ -194,3 +195,4 @@ Notes that hold for the next increments:
 - [x] 23 Maintenance acts at L3
 - [x] 24 Skills rules in shift planning
 - [x] 32 Fair success measures
+- [x] 33 Geofence ahead of the truck

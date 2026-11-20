@@ -30,7 +30,9 @@ public static class EventText
             Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => l.Locked
                 ? $"{l.Zone} LOCKED ({l.Reason}) until {(l.UntilSimTimeMs is { } until ? SimClock.Format(until) : "further notice")}"
                 : $"{l.Zone} released ({l.Reason})",
+            Subjects.FleetHalt when evt.Read<FleetHalt>() is { TruckId: { } t } h => $"HALT {t} at {h.Zone} ({h.Reason})",
             Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => $"HALT autonomous vehicles in {h.Zone} ({h.Reason})",
+            Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is { TruckId: { } t } l => $"halt lifted for {t} at {l.Zone} ({l.Reason})",
             Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is var l => $"halt lifted in {l.Zone} ({l.Reason})",
             Subjects.FleetCommandProposed or Subjects.FleetCommandApproved when evt.Read<FleetCommand>() is var c =>
                 $"{c.Id}: {c.TruckId} via {string.Join(" > ", c.Route)} (by {c.ProposedBy})",

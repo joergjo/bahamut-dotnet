@@ -155,11 +155,24 @@ public sealed record MaintenanceVerdict(string WindowId, string Equipment, strin
 /// <summary>Zone locked or released by the exclusion zone controller. <paramref name="UntilSimTimeMs"/>: earliest release while locked.</summary>
 public sealed record ZoneLock(string Zone, bool Locked, string Reason, long? UntilSimTimeMs = null);
 
-/// <summary>Stop all autonomous vehicles in <paramref name="Zone"/> now. Issued only by the deterministic safety layer.</summary>
-public sealed record FleetHalt(string Zone, string Reason);
+/// <summary>
+/// Stop all autonomous vehicles in <paramref name="Zone"/> now. Issued only by the deterministic safety layer. With
+/// <paramref name="TruckId"/> (rule X6 ahead, increment 33) it stops only that truck, at the node it is at
+/// (<paramref name="Zone"/>, which may be the decline or the crusher); the zone itself is not closed.
+/// </summary>
+public sealed record FleetHalt(
+    string Zone,
+    string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TruckId = null);
 
-/// <summary>Every cause of the halt in <paramref name="Zone"/> has cleared (rule X5). Issued only by the deterministic safety layer.</summary>
-public sealed record FleetHaltLifted(string Zone, string Reason);
+/// <summary>
+/// Every cause of the halt in <paramref name="Zone"/> has cleared (rule X5). Issued only by the deterministic safety layer.
+/// With <paramref name="TruckId"/>, it lifts that one truck's halt (rule X6 ahead, increment 33).
+/// </summary>
+public sealed record FleetHaltLifted(
+    string Zone,
+    string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TruckId = null);
 
 public sealed record RiskZone(string Zone, double Score, TarpLevel Level, IReadOnlyList<string> Evidence);
 

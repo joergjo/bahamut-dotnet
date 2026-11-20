@@ -82,14 +82,14 @@ public class KpiTests
         var log = RadioBaseline.LogOf(Seismic);
         var kpis = KpiMeter.Measure(log, End(Seismic));
 
-        Assert.Equal(
-        [
-            "T+00:17:00 | fleet.cmd.approved | radio-cmd-0001: truck-a via section-5-ramp (by controller)",
-            "T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out",
-        ], RadioCalls(log));
+        // Increment 33: the people geofence halts truck-a on the ramp at T+15:00 (crew-a is in section-4 ahead), before the
+        // controller's radio stop is due at T+17:00, so only the shift boss calls; the halt is lifted when crew-a has left.
+        Assert.Equal(["T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out"], RadioCalls(log));
+        Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
+        Assert.Contains(log, e => e.Subject == Subjects.FleetHaltLifted && e.Read<FleetHaltLifted>() is { TruckId: "truck-a" } && e.SimTime == "T+00:22:00");
         Assert.Equal(1, kpis.Trips); // truck-a stopped on the ramp before section-4, truck-c parked
         // Increment 32: truck-a drives to work until the halt of section-4 at T+12:00 (17 min, as with agents); from then on it
-        // heads for a closed zone, and from the radio stop at T+17:00 it stands on the ramp. truck-c never leaves the crusher.
+        // heads for a closed zone, and from T+15:00 it stands on the ramp. truck-c never leaves the crusher.
         Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
         Assert.Equal(17.0 / 170, kpis.AutonomousUtilization, 6);
         Assert.Equal(60, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the radio call at T+22:00
@@ -102,15 +102,17 @@ public class KpiTests
         var log = RadioBaseline.LogOf(Methane);
         var kpis = KpiMeter.Measure(log, End(Methane));
 
-        // The stop due at T+15:00 is not made: section-2 opened at T+14:00. truck-a drives in among crew-c, and the people
-        // geofence (X6) halts it; the shift boss's call due since the lock at T+10:00 finds section-2 closed again.
-        Assert.Equal(["T+00:20:00 | human.command | shift-boss EVACUATE section-2: radio: section-2 is closed, everybody out"], RadioCalls(log));
-        Assert.Equal(2, kpis.Trips);
-        // truck-a drives to work T-05:00 to T+10:00 and T+14:00 to T+18:00 (19 min): section-2 is locked in between, and from
-        // T+18:00 it is halted among crew-c, then idle in section-2.
-        Assert.Equal(79 - 19, kpis.StoppedMinutes, 6);
-        Assert.Equal(19.0 / 79, kpis.AutonomousUtilization, 6);
-        Assert.Equal(18, kpis.ExposureMinutes, 6); // crew-c (3): locked T+10:00 to T+14:00, halted T+18:00 to T+20:00
+        // Increment 33: section-2 opened again at T+14:00, so no radio call is made. truck-a reaches the ramp at T+15:00 with
+        // crew-c still in section-2 ahead, and the people geofence halts it there (before, it drove in among them at T+18:00).
+        // Nobody calls crew-c out and nobody re-plans the truck: it waits on the ramp and loads nothing.
+        Assert.Empty(RadioCalls(log));
+        Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
+        Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-a", Node: "section-2" });
+        Assert.Equal(1, kpis.Trips); // truck-b only
+        // truck-a drives to work T-05:00 to T+10:00 and T+14:00 to T+15:00 (16 min): section-2 is locked in between.
+        Assert.Equal(79 - 16, kpis.StoppedMinutes, 6);
+        Assert.Equal(16.0 / 79, kpis.AutonomousUtilization, 6);
+        Assert.Equal(12, kpis.ExposureMinutes, 6); // crew-c (3) in locked section-2, T+10:00 to T+14:00
     }
 
     [Theory]

@@ -11,8 +11,8 @@ namespace Bahamut.Scenario;
 /// <c>fleet.state</c>, stamped with the time of that event.
 /// <para>It executes only <c>fleet.cmd.approved</c> (a new route, or a stop when the route is just the
 /// truck's node; only if valid and the truck is not halted), <c>fleet.halt</c> (stop autonomous trucks in
-/// the zone) and <c>fleet.halt.lifted</c> (those trucks may be dispatched again: idle, or back in manual
-/// dispatch). Proposals and anything else are never executed.</para>
+/// the zone, or the one truck it names, rule X6 ahead) and <c>fleet.halt.lifted</c> (those trucks may be dispatched
+/// again: idle, or back in manual dispatch). Proposals and anything else are never executed.</para>
 /// <para>Fallback to manual: autonomous trucks take their jobs from <see cref="Dispatcher"/>. When its
 /// kill switch is engaged, every autonomous truck that is not halted stops where it is with status
 /// <see cref="TruckStatus.ManualDispatch"/>. A person's approval of a "Manual dispatch" recommendation
@@ -214,7 +214,9 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     {
         foreach (var (id, truck) in trucks)
         {
-            if (truck.State is { Type: TruckType.Autonomous, Status: not TruckStatus.Halted } state && state.Node == halt.Zone)
+            // A truck's own halt (rule X6 ahead) stops that truck wherever it is; a zone's halt every autonomous truck there.
+            if (truck.State is { Type: TruckType.Autonomous, Status: not TruckStatus.Halted } state &&
+                (halt.TruckId is { } only ? id == only : state.Node == halt.Zone))
             {
                 var next = state with { Status = TruckStatus.Halted, Route = [] };
                 trucks = trucks.SetItem(id, truck with { State = next });
@@ -228,7 +230,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     {
         foreach (var (id, truck) in trucks)
         {
-            if (truck.State is { Status: TruckStatus.Halted } state && state.Node == lift.Zone)
+            if (truck.State is { Status: TruckStatus.Halted } state && (lift.TruckId is { } only ? id == only : state.Node == lift.Zone))
             {
                 var next = state with { Status = WaitingStatus(truck) };
                 trucks = trucks.SetItem(id, truck with { State = next });

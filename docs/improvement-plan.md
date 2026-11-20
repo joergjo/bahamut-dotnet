@@ -56,7 +56,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Done since the first review
 
-19 people geofence (E7, X6) · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model · 32 fair success measures (with 35, documentation drift). How they work is in the decision records (0003, 0014–0017, 0004, 0001; 32 in 0016).
+19 people geofence (E7, X6) · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model · 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck. How they work is in the decision records (0003, 0014–0017, 0004, 0001; 32 in 0016).
 
 ### P1: the business case and the geofence
 
@@ -67,7 +67,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 - Until item 26 exists, the talk track says "safer, with no loss in productivity", not "+12 %".
 - Acceptance: `KpiTests` pins the new values against both golden logs and the baseline; the README's table changes; a test shows a radio-stopped idle truck counts as stopped.
 
-**33 · Geofence ahead of the truck (X6 extension, maybe E7 on start plans).**
+**33 · Geofence ahead of the truck (X6 extension, maybe E7 on start plans).** *Done (increment 33, decision 0003): X6 ahead halts a truck at the node before a zone with people; start plans stay unjudged (user, 2026-11-20). Main golden log unchanged, as predicted.*
 
 - X6: halt an autonomous truck at its current node when the next node on its route is in a zone with people, or when a crew enters the zone the truck is about to enter. Lift as today (X5).
 - Optionally judge start plans through the envelope (E7), so that no autonomous truck ever heads into a zone with people.

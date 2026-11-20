@@ -56,3 +56,8 @@ Fair success measures (improvement plan, item 32). The autonomy and stopped tile
 - **Values,** whole run, with agents / radio: main scenario autonomy 10 % / 10 % and stopped 153 / 153 truck-min (truck-a drives T−05:00 to T+12:00 in both; truck-c never gets a task); methane 43 % / 24 % and 45 / 60 (truck-a is re-planned to section-4 and drives until T+29:00; by radio it waits out the lock T+10:00 to T+14:00 and is halted at T+18:00). Tonnes, exposure and fan downtime are unchanged. At the end of the show (about T+24:00) the main scenario's tiles read 29 % / 29 % and 41 / 41, computed, not taken from a stage run.
 - Autonomy stays low in both runs because the simulator has no haul cycle (item 26). Until loads are assigned, the talk track says "safer, with no loss in productivity", not "+12 %".
 - Both golden logs and the rationale cache are unchanged. `KpiTests` pins the new values; `Autonomy_counts_only_driving_to_work_in_both_runs` covers a radio stop, a closed zone ahead, a kill on an idle truck and a dispatch by hand.
+
+## Implementation notes (increment 33)
+
+- The people geofence ahead of the truck (decision 0003) changes the methane baseline: truck-a waits on the ramp before crew-c's section-2 and loads nothing. Methane, with agents / radio: 45.6 / 22.8 t per truck-hour, autonomy 43 % / 20 %, stopped 45 / 63 truck-min, exposure 0 / 12 person-min (section-2 locked T+10:00 to T+14:00; no X6 halt in section-2 any more). The main scenario's values are unchanged.
+- A truck's own halt (`FleetHalt.TruckId`) closes no zone, so `KpiMeter` and `RadioPeople` ignore it; the truck counts as stopped by its status.
