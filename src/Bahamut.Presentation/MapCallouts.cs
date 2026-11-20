@@ -214,6 +214,7 @@ internal static class Callouts
                     $"{roster.FromZone} → {roster.ToZone}",
                     roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired
                         ? $"flag: {tired.Qualification} would work {SimClock.Hours(tired.ProjectedHours)}"
+                        : roster.SkillGaps is [var gap, ..] ? $"flag: {PlainText.SkillShort(gap)}"
                         : roster.Violations.Count == 0 ? $"until {SimClock.Format(roster.UntilSimTimeMs)}, no violations" : $"{roster.Violations.Count} flagged",
                 ];
                 return new MapCallout(evt.Id, CalloutKind.Roster, evt.Source, roster.ToZone, lines, [.. roster.Evidence], evt.SimTimeMs, roster.Violations.Count > 0)

@@ -191,7 +191,7 @@ public static class PlainText
                 ? $"Repair {m.Equipment} now, needs a {m.RequiredQualification}"
                 : $"Service {m.Equipment} at the next shift change",
             Subjects.ShiftRosterProposed when evt.Read<ShiftRosterProposal>() is var r =>
-                $"{r.CrewId} to {r.ToZone} for the rest of the shift{(Flagged(r) is { } who ? $"; flags the {who}" : "")}",
+                $"{r.CrewId} to {r.ToZone} for the rest of the shift{(Flagged(r) is { } who ? $"; flags the {who}" : r.SkillGaps is [var gap, ..] ? $"; flags: {SkillShort(gap)}" : "")}",
             Subjects.RiskZone when evt.Read<RiskZone>() is var r => RiskLine(r, evt.Evidence(), subjectOf),
             Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r => $"Withdraw everyone from {r.Zone}",
             Subjects.HumanDecision when evt.Read<HumanDecision>() is var d => $"{Outcome(d.Outcome)} {WhatWasDecided(d.RecommendationId)}",
@@ -303,6 +303,22 @@ public static class PlainText
     {
         ArgumentNullException.ThrowIfNull(roster);
         return roster.Members.FirstOrDefault(m => m.FatigueViolation)?.Qualification;
+    }
+
+    /// <summary>A skill the shift lacks, short (increment 24): "no fitter on shift", "no supervisor in section-1".</summary>
+    public static string SkillShort(SkillGap gap)
+    {
+        ArgumentNullException.ThrowIfNull(gap);
+        return gap.Rule == SkillGap.SupervisorRule ? $"no {gap.Qualification} in {gap.Zone}" : $"no {gap.Qualification} on shift";
+    }
+
+    /// <summary>A skill the shift lacks, as a card's flag (increment 24): "No fitter on shift for failing fan-2a".</summary>
+    public static string SkillFlag(SkillGap gap)
+    {
+        ArgumentNullException.ThrowIfNull(gap);
+        return gap.Rule == SkillGap.SupervisorRule
+            ? $"No {gap.Qualification} in {gap.Zone}"
+            : $"No {gap.Qualification} on shift for failing {gap.Equipment}";
     }
 
     /// <summary>One flag for a person: "Fitter would work 10 h 35 min (limit 10 h)".</summary>

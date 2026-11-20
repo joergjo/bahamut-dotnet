@@ -272,6 +272,11 @@ async function showMethaneSection2({ waitFor, click, scene, approveAtGate, state
     // The simulator waits at T+08:00 for the safety officer.
     await approveAtGate('methane-withdrawal');
 
+    // Shift Planning rosters crew-c and flags a skill the shift lacks (increment 24): fan-2a is failing and nobody on shift is
+    // a fitter.
+    await waitFor("Shift Planning's skills flag", "[...document.querySelectorAll('.activity-text')].some(t => t.textContent.endsWith('flags: no fitter on shift'))", 30);
+    await waitFor('the flag on the roster card', "[...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('No fitter on shift for failing fan-2a'))", 10);
+
     // Methane over 1.0 %: the safety layer locks section-2 on its own; then a pause.
     await waitFor('the gas lock on the map', "[...document.querySelectorAll('svg text')].some(t => t.textContent.trim() === 'flammable gas')", 120);
     await waitFor('paused (T+10:00)', `${state} === 'paused'`, 90);

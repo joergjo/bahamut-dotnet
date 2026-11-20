@@ -376,8 +376,20 @@ public sealed record SimControl(string Action, double? Speed = null)
 public sealed record RosterAssignment(string PersonId, string Qualification, double HoursWorked, double ProjectedHours, bool FatigueViolation);
 
 /// <summary>
+/// A qualification the shift lacks (increment 24), flagged on a roster with the same weight as fatigue.
+/// <paramref name="Rule"/> is <see cref="SupervisorRule"/> (a working section without a supervisor) or <see cref="EquipmentRule"/>
+/// (failing equipment whose work needs a qualification nobody on shift has).
+/// </summary>
+public sealed record SkillGap(string Rule, string Qualification, string Detail, string? Zone = null, string? Equipment = null)
+{
+    public const string SupervisorRule = "supervisor";
+    public const string EquipmentRule = "equipment";
+}
+
+/// <summary>
 /// A proposed reassignment of a crew (shift planning; a recommendation for the shift boss).
-/// <paramref name="Violations"/> lists every flagged rule breach, e.g. the fatigue limit.
+/// <paramref name="Violations"/> lists every flagged rule breach in words: the fatigue limit, and since increment 24 the
+/// skills the shift lacks, which <paramref name="SkillGaps"/> also lists (null, and left out of the JSON, when there are none).
 /// </summary>
 public sealed record ShiftRosterProposal(
     string Id,
@@ -392,7 +404,8 @@ public sealed record ShiftRosterProposal(
     DecisionType DecisionType,
     IReadOnlyList<string> Evidence,
     string InputHash,
-    Rationale? Rationale = null);
+    Rationale? Rationale = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SkillGap>? SkillGaps = null);
 
 /// <summary>
 /// Kill-switch commands: <see cref="Kill"/> and <see cref="Resume"/> go on the target agent's kill-switch subject.
