@@ -553,7 +553,7 @@ h1:focus { outline: none; }
 .inbox-item.compact header { display: flex; align-items: center; gap: 0.5rem; }
 .inbox-item.compact .why-line { color: var(--text); }
 .inbox-item.compact .flag { color: var(--warning); font-weight: 600; }
-.person-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin: 0.3rem 0; }
+.person-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin: 0.3rem 0; }
 .person-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.6rem 0.15rem 0.4rem; border-radius: 999px; border: 1px solid var(--notice); background: transparent; color: var(--text); font: inherit; font-size: 0.9rem; cursor: pointer; }
 .person-chip.flagged { border-color: var(--warning); color: var(--warning); font-weight: 600; }
 .person-chip.focused { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }

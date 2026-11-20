@@ -148,7 +148,7 @@ public static class MapLayout
     }
 
     /// <summary>How far left of its crew's badge a person's figure stands (increment 22c): left of the crew's name.</summary>
-    public const double FigureOffset = 76;
+    public const double FigureOffset = 80;
 
     /// <summary>Space between two figures of one crew.</summary>
     public const double FigureSpacing = 18;

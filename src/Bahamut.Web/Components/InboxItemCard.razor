@@ -23,7 +23,7 @@
         @if (Item.Person is { } person)
         {
             @* The person the card is about (increment 22c): the same chip on every card about them; its tooltip has the flag. *@
-            <div class="person-line">
+            <div class="person-row">
                 <PersonChipView Chip="person" Focused="@(person.PersonId == FocusedPerson)" OnHover="OnPersonHover" OnSelect="OnPersonSelect" />
                 @if (Item.SamePerson is { } same)
                 {

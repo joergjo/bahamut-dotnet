@@ -134,9 +134,10 @@
                     <path class="person-body" d="M-6.5 11 V4 C-6.5 -1 6.5 -1 6.5 4 V11 Z" />
                     @if (person.Flag is { } hours)
                     {
+                        @* Up and to the left: a second crew's name in the same zone sits above the badge. *@
                         <g class="person-flag">
-                            <rect x="-56" y="-38" width="112" height="22" rx="11" />
-                            <text y="-22">⚠ @hours</text>
+                            <rect x="-98" y="-38" width="108" height="22" rx="11" />
+                            <text x="-44" y="-22">⚠ @hours</text>
                         </g>
                     }
                 </g>
