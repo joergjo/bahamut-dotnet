@@ -63,7 +63,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 **32 · Fair success measures.**
 
 - Autonomy counts productive time: an autonomous truck is "under autonomy" while it drives a route with a task (to a loading point or the crusher). Halted, in manual dispatch, stopped fail-safe, or idle with no task counts as stopped, in both runs.
-- Compare like with like: either the baseline replays the script's kill switch (the controller dispatches by radio after a fixed delay), or the autonomy and stopped tiles are measured up to the end of act 4 and the kill is shown separately. *Design fork: decide before coding.*
+- Compare like with like: either the baseline replays the script's kill switch (the controller dispatches by radio after a fixed delay), or the autonomy and stopped tiles are measured up to the end of act 4 and the kill is shown separately. *Design fork: ask the user which option before writing any code for this item.*
 - Until item 26 exists, the talk track says "safer, with no loss in productivity", not "+12 %".
 - Acceptance: `KpiTests` pins the new values against both golden logs and the baseline; the README's table changes; a test shows a radio-stopped idle truck counts as stopped.
 
@@ -136,4 +136,4 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 - 2026-11-18: item 19 option A (all three routes in act 3 rejected, truck-a to manual dispatch at T+12:00); items 19–22 moved to `docs/implementation-plan.md`.
 - 2026-11-19: a usability review added increments 18a–18d before 19 (`docs/ux-plan.md`); UI for 19–22 goes into the control room. Item 28 dropped.
-- 2026-11-20: this review. Items 32–35 added; open: the design fork in item 32 and the order of 26 against 32/33, to decide with the user.
+- 2026-11-20: this review. Items 32–35 added; open: the design fork in item 32 and the order of 26 against 32/33. Ask the user about both before starting any of these items.
