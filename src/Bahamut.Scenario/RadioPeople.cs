@@ -72,12 +72,13 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
                 Close(zoneLock.Zone, evt.SimTimeMs, () => locked = zoneLock.Locked ? locked.Add(zoneLock.Zone) : locked.Remove(zoneLock.Zone));
                 break;
 
-            case Subjects.FleetHalt when evt.Source == SafetySource:
+            // A truck's own halt (rule X6 ahead) closes no zone, so nobody calls on the radio for it.
+            case Subjects.FleetHalt when evt.Source == SafetySource && evt.Read<FleetHalt>() is { TruckId: null }:
                 var halt = evt.Read<FleetHalt>();
                 Close(halt.Zone, evt.SimTimeMs, () => halted = halted.Add(halt.Zone));
                 break;
 
-            case Subjects.FleetHaltLifted when evt.Source == SafetySource:
+            case Subjects.FleetHaltLifted when evt.Source == SafetySource && evt.Read<FleetHaltLifted>() is { TruckId: null }:
                 halted = halted.Remove(evt.Read<FleetHaltLifted>().Zone);
                 break;
 

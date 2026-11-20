@@ -161,6 +161,10 @@ public static class PlainText
                 (false, var r) when Origins.ByPerson(r) => $"{l.Zone} open again: work resumed by the {RoleOf(r)}",
                 (false, _) => $"{l.Zone} open again: methane back down",
             },
+            Subjects.FleetHalt when evt.Read<FleetHalt>() is { TruckId: { } truck } h =>
+                $"{truck} stopped before {ExclusionZoneRules.ZoneAhead(h.Reason) ?? "a zone"} (people there)",
+            Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is { TruckId: { } truck } =>
+                $"{truck} may drive on (people gone)",
             Subjects.FleetHalt when evt.Read<FleetHalt>() is var h => h.Reason switch
             {
                 var r when r.StartsWith("seismic", StringComparison.Ordinal) => $"{h.Zone} closed to autonomous trucks (seismic event)",

@@ -116,6 +116,7 @@ public static class Origins
                 var r when ByPerson(r) => "X7",
                 var r when r.StartsWith("seismic", StringComparison.Ordinal) => "X2",
                 var r when r.StartsWith(ExclusionZoneRules.PeopleAndTruck, StringComparison.Ordinal) => "X6",
+                var r when ExclusionZoneRules.ZoneAhead(r) is not null => "X6",
                 _ => "X4",
             },
             Subjects.FleetHaltLifted => "X5",

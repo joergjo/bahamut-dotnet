@@ -147,12 +147,13 @@ public sealed class KpiMeter
                 locked = zoneLock.Locked ? locked.Add(zoneLock.Zone) : locked.Remove(zoneLock.Zone);
                 break;
 
-            case Subjects.FleetHalt when evt.Source == ExclusionZoneController.ComponentName:
-                halted = halted.Add(evt.Read<FleetHalt>().Zone);
+            // A truck's own halt (rule X6 ahead) closes no zone; the truck counts as stopped by its status.
+            case Subjects.FleetHalt when evt.Source == ExclusionZoneController.ComponentName && evt.Read<FleetHalt>() is { TruckId: null } zoneHalt:
+                halted = halted.Add(zoneHalt.Zone);
                 break;
 
-            case Subjects.FleetHaltLifted when evt.Source == ExclusionZoneController.ComponentName:
-                halted = halted.Remove(evt.Read<FleetHaltLifted>().Zone);
+            case Subjects.FleetHaltLifted when evt.Source == ExclusionZoneController.ComponentName && evt.Read<FleetHaltLifted>() is { TruckId: null } zoneLift:
+                halted = halted.Remove(zoneLift.Zone);
                 break;
 
             case Subjects.SensorVentVibration when evt.Read<VentVibration>() is { Trend: "rising" } vent && !rising.ContainsKey(vent.Fan):

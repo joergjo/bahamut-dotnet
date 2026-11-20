@@ -568,14 +568,15 @@ public sealed class MineMap
                     ? z with { Locked = true, LockReason = zoneLock.Reason, LockedUntilSimTimeMs = zoneLock.UntilSimTimeMs }
                     : z with { Locked = false, LockReason = null, LockedUntilSimTimeMs = null });
 
-            case Subjects.FleetHalt:
-                return UpdateZone(evt.Read<FleetHalt>().Zone, z => z with { Halted = true });
+            // A truck's own halt (rule X6 ahead) closes no zone; the truck shows it as stopped.
+            case Subjects.FleetHalt when evt.Read<FleetHalt>() is { TruckId: null } halt:
+                return UpdateZone(halt.Zone, z => z with { Halted = true });
 
             case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.StopWork or HumanCommand.ResumeWork, Zone: { } zone } person:
                 return UpdateZone(zone, z => z with { StoppedBy = person.Kind == HumanCommand.StopWork ? person.Role : null });
 
-            case Subjects.FleetHaltLifted:
-                return UpdateZone(evt.Read<FleetHaltLifted>().Zone, z => z with { Halted = false });
+            case Subjects.FleetHaltLifted when evt.Read<FleetHaltLifted>() is { TruckId: null } lift:
+                return UpdateZone(lift.Zone, z => z with { Halted = false });
 
             case Subjects.FleetState:
                 var state = evt.Read<FleetState>();

@@ -22,8 +22,11 @@ public sealed record ExclusionZoneState(
     /// <summary>Where every crew with people is (crew id to zone), for rule X6.</summary>
     public ImmutableSortedDictionary<string, string> People { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
 
-    /// <summary>Where every autonomous truck is (truck id to node), for rule X6.</summary>
-    public ImmutableSortedDictionary<string, string> Autonomous { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+    /// <summary>Every autonomous truck's latest state (truck id to state): where it is and where it is heading, for rule X6.</summary>
+    public ImmutableSortedDictionary<string, FleetState> Autonomous { get; init; } = ImmutableSortedDictionary.Create<string, FleetState>(StringComparer.Ordinal);
+
+    /// <summary>Trucks halted because people are in the zone ahead of them (truck id to the halt, rule X6 ahead, increment 33).</summary>
+    public ImmutableSortedDictionary<string, AheadHalt> HaltedAhead { get; init; } = ImmutableSortedDictionary.Create<string, AheadHalt>(StringComparer.Ordinal);
 
     /// <summary>Zones a person stopped work in (zone to the person's role, rule X7); only a person's resume-work releases them.</summary>
     public ImmutableSortedDictionary<string, string> StoppedBy { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
@@ -43,6 +46,9 @@ public sealed record HaltCauses(long? SeismicUntil, bool Gas, bool People = fals
 {
     public bool Holds => SeismicUntil is not null || Gas || People || StopWork;
 }
+
+/// <summary>A truck halted at <paramref name="Node"/> because people are in <paramref name="Zone"/>, the next zone on its route (rule X6 ahead).</summary>
+public sealed record AheadHalt(string Node, string Zone);
 
 /// <summary>Something the controller publishes: a subject and its payload.</summary>
 public sealed record SafetyOutput(string Subject, object Payload);
@@ -69,7 +75,11 @@ public sealed record SafetyOutput(string Subject, object Payload);
 /// allows a person or dispatch to move the vehicles again; it moves nothing itself.</item>
 /// <item>X6 (increment 19): when people (<c>crew.position</c>, headcount above zero) and an autonomous truck
 /// (<c>fleet.state</c>) are in the same zone, halt autonomous vehicles there, once; it holds until the zone has no
-/// people any more (X5). A runtime backstop: the envelope's E7 keeps autonomous routes out of zones with people.</item>
+/// people any more (X5). A runtime backstop: the envelope's E7 keeps autonomous routes out of zones with people.
+/// <b>Ahead</b> (increment 33): when the next node on an autonomous truck's route is a zone with people, or a crew enters
+/// that zone while the truck is on its way, halt that truck at the node it last passed (<c>fleet.halt</c> with its truck id;
+/// the zone is not closed), once; it holds until the zone ahead has no people any more, then that truck's halt is lifted
+/// (X5). So no autonomous truck enters a zone with people, also on a start plan the envelope never judged.</item>
 /// <item>X7 (increment 21): a person's stop-work locks the zone ("stop-work by safety-officer") and halts autonomous vehicles
 /// there, once; only a person's resume-work releases the lock (unless another lock holds) and clears that cause of the halt
 /// (X5 lifts it when no other cause holds). Nothing else releases it: not the end of a re-entry window, not the methane
@@ -101,6 +111,9 @@ public static class ExclusionZoneRules
 
     /// <summary>Start of an X6 halt's reason ("people and an autonomous truck in section-1").</summary>
     public const string PeopleAndTruck = "people and an autonomous truck";
+
+    /// <summary>Start of an X6 ahead halt's reason ("people ahead in section-4", increment 33).</summary>
+    public const string PeopleAhead = "people ahead in";
 
     /// <summary>Start of an X6 halt's lift reason ("no people in section-1 any more").</summary>
     public const string NoPeople = "no people in";
@@ -149,7 +162,7 @@ public static class ExclusionZoneRules
         }
         else if (evt.Subject == Subjects.FleetState && evt.Read<FleetState>() is { Type: TruckType.Autonomous } truck)
         {
-            next = next with { Autonomous = next.Autonomous.SetItem(truck.TruckId, truck.Node) };
+            next = next with { Autonomous = next.Autonomous.SetItem(truck.TruckId, truck) };
         }
 
         void Release(string zone, string reason)
@@ -238,7 +251,7 @@ public static class ExclusionZoneRules
         foreach (var zone in MineLayout.Zones)
         {
             var held = next.Halts.GetValueOrDefault(zone) is { People: true };
-            if (!held && next.HasPeople(zone) && next.Autonomous.Values.Contains(zone))
+            if (!held && next.HasPeople(zone) && next.Autonomous.Values.Any(t => t.Node == zone))
             {
                 outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(zone, $"{PeopleAndTruck} in {zone}")));
                 Hold(zone, c => c with { People = true });
@@ -246,6 +259,26 @@ public static class ExclusionZoneRules
             else if (held && !next.HasPeople(zone))
             {
                 Clear(zone, c => c with { People = false }, $"{NoPeople} {zone} any more");
+            }
+        }
+
+        // X6 ahead: halt an autonomous truck on its way into a zone with people at the node it last passed; lift that halt
+        // once the zone ahead has no people any more.
+        foreach (var (truckId, halt) in next.HaltedAhead)
+        {
+            if (!next.HasPeople(halt.Zone))
+            {
+                next = next with { HaltedAhead = next.HaltedAhead.Remove(truckId) };
+                outputs.Add(new SafetyOutput(Subjects.FleetHaltLifted, new FleetHaltLifted(halt.Node, $"{NoPeople} {halt.Zone} any more", truckId)));
+            }
+        }
+
+        foreach (var (truckId, truck) in next.Autonomous)
+        {
+            if (!next.HaltedAhead.ContainsKey(truckId) && NextZone(truck) is { } ahead && next.HasPeople(ahead))
+            {
+                next = next with { HaltedAhead = next.HaltedAhead.SetItem(truckId, new AheadHalt(truck.Node, ahead)) };
+                outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(truck.Node, $"{PeopleAhead} {ahead}", truckId)));
             }
         }
 
@@ -272,6 +305,33 @@ public static class ExclusionZoneRules
             next = next with { Halts = next.Halts.Remove(zone) };
             outputs.Add(new SafetyOutput(Subjects.FleetHaltLifted, new FleetHaltLifted(zone, reason)));
         }
+    }
+
+    /// <summary>The zone in an X6 ahead halt's reason ("people ahead in section-4" gives section-4), or null for any other reason.</summary>
+    public static string? ZoneAhead(string reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return reason.StartsWith(PeopleAhead + " ", StringComparison.Ordinal) ? reason[(PeopleAhead.Length + 1)..] : null;
+    }
+
+    /// <summary>The next node on an autonomous truck's route, if the truck is driving and that node is a zone.</summary>
+    private static string? NextZone(FleetState truck)
+    {
+        if (truck.Status != TruckStatus.EnRoute)
+        {
+            return null;
+        }
+
+        var at = -1;
+        for (var i = 0; i < truck.Route.Count; i++)
+        {
+            if (truck.Route[i] == truck.Node)
+            {
+                at = i;
+            }
+        }
+
+        return at + 1 < truck.Route.Count && MineLayout.IsKnown(truck.Route[at + 1]) ? truck.Route[at + 1] : null;
     }
 
     private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
