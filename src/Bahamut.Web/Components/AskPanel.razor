@@ -1,10 +1,11 @@
 @* Ask with the model (increment 27, Q&A mode only): preset questions for the selected output and one free question. The
    local model answers from the output's evidence chain only; the answer is labelled model text or template, and changes
    nothing: no bus event, no decision. Clicks stay inside the panel, so asking does not clear the selection. *@
-@implements IDisposable
+@implements IAsyncDisposable
 @inject AskService Asker
+@inject IJSRuntime JS
 
-<div class="ask-panel" @onclick:stopPropagation="true">
+<div class="ask-panel" @ref="panel" @onclick:stopPropagation="true">
     <div class="ask-questions">
         @foreach (var preset in presets)
         {
@@ -31,6 +32,9 @@
 
 @code {
     private readonly CancellationTokenSource stopping = new();
+    private ElementReference panel;
+    private IJSObjectReference? module;
+    private bool reveal = true;
     private IReadOnlyList<string> presets = [];
     private string? question;
     private bool asking;
@@ -51,9 +55,11 @@
     private async Task AskAsync(string text)
     {
         asking = true;
+        reveal = true;
         try
         {
             answer = await Asker.AskAsync(Ask.Build(Entries, Line, text), stopping.Token);
+            reveal = true;
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
@@ -65,9 +71,40 @@
         }
     }
 
-    public void Dispose()
+    // When the panel opens, the question is sent and the answer arrives: scroll it into view.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!reveal || stopping.IsCancellationRequested)
+        {
+            return;
+        }
+
+        reveal = false;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", stopping.Token, "./Components/AskPanel.razor.js");
+            await module.InvokeVoidAsync("reveal", stopping.Token, panel);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
+        {
+            // the page closed
+        }
+    }
+
+    public async ValueTask DisposeAsync()
     {
         stopping.Cancel();
         stopping.Dispose();
+        if (module is not null)
+        {
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // the page closed
+            }
+        }
     }
 }

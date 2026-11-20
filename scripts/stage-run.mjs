@@ -217,13 +217,14 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor("Q&A mode: no safe route for truck-c", "[...document.querySelectorAll('.inbox-item .no-route')].some(p => p.textContent.includes('truck-c'))", 10);
     await scene('qa');
 
-    // Q&A, "Where is the AI?" (increment 27): select the repair and ask a preset question. The answer is model text from
-    // the cache (or the template with --allow-template), labelled; the repair stays selected while it is open.
-    const repair = "[...document.querySelectorAll('.activity-item')].find(i => i.querySelector('.activity-text')?.textContent.startsWith('Repair fan-4b now'))";
+    // Q&A, "Where is the AI?" (increment 27): select the rejected repair and ask a preset question. The answer is model text
+    // from the cache (or the template with --allow-template), labelled; the entry stays selected while it is open.
+    const repair = "[...document.querySelectorAll('.activity-item')].find(i => i.querySelector('.activity-text')?.textContent.startsWith('Rejected the maintenance work'))";
     await evaluate(`${repair}.click(); true`);
-    await waitFor('Ask on the selected repair', `!!${repair}?.querySelector('.ask-panel .ask-preset')`, 10);
-    await evaluate(`[...${repair}.querySelectorAll('.ask-preset')].find(b => b.textContent.trim() === 'Why was this needed?').click(); true`);
+    await waitFor('Ask on the rejected repair', `!!${repair}?.querySelector('.ask-panel .ask-preset')`, 10);
+    await evaluate(`[...${repair}.querySelectorAll('.ask-preset')].find(b => b.textContent.trim() === 'What was decided, and why?').click(); true`);
     await waitFor('the answer, labelled', `!!${repair}?.querySelector('.ask-answer .model-label')`, 20);
+    await waitFor('the answer in view, without scrolling by hand', `(r => r.top >= 0 && r.bottom <= innerHeight)(${repair}.querySelector('.ask-answer').getBoundingClientRect())`, 5);
     const answer = await evaluate(`${repair}.querySelector('.ask-answer .model-label').textContent.trim()`);
     log(`ask: ${answer}`);
     if (!allowTemplate && !answer.startsWith('model text')) failures.push(`the preset answer is not model text (${answer}): run scripts/demo.sh prerun`);
