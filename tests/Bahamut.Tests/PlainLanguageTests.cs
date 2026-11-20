@@ -49,13 +49,13 @@ public partial class PlainLanguageTests
                 .Where(f => f.IsLiteral && f.FieldType == typeof(string) && f.Name is not (nameof(EnvelopeRules.RiskSource) or nameof(EnvelopeRules.LockSource)))
                 .Select(f => (string)f.GetRawConstantValue()!),
         ];
-        Assert.Equal(["E1", "E2", "E3", "E4", "E6", "E7"], envelope.Order(StringComparer.Ordinal));
+        Assert.Equal(["E1", "E10", "E2", "E3", "E4", "E6", "E7", "E8", "E9"], envelope.Order(StringComparer.Ordinal));
 
         // Every rule the control room could name: the envelope's, and every rule a safety event in the golden logs carries.
         string[] fromLogs =
         [
             .. Logs.Values.SelectMany(l => l).Select(Origins.SafetyRuleOf).OfType<string>()
-                .SelectMany(r => r == RuleText.AllChecks ? [r] : r.Split(' ')),
+                .SelectMany(r => r is RuleText.AllChecks or RuleText.BookingChecks ? [r] : r.Split(' ')),
         ];
         Assert.All(envelope.Concat(fromLogs).Distinct(), rule => Assert.False(string.IsNullOrWhiteSpace(RuleText.Of(rule)), $"no plain text for rule {rule}"));
         Assert.All(envelope, rule => Assert.StartsWith("✗ ", RuleText.Badge(rule), StringComparison.Ordinal));
@@ -112,7 +112,7 @@ public partial class PlainLanguageTests
             [
                 "Safety layer: section-3 locked for 30 min after the blast",
                 "Safety Risk: section-4 is yellow: blast",
-                "Maintenance: Service fan-4b at the next shift change",
+                "Maintenance: Booked: service fan-4b at the shift change", // the agent books it, the envelope checks it (increment 23)
                 "Safety layer: section-4 closed to autonomous trucks (seismic event)",
                 "Safety Risk: section-4 is orange: blast, fan and seismic event together",
                 "Safety Risk: Withdraw everyone from section-4",
@@ -145,7 +145,7 @@ public partial class PlainLanguageTests
     {
         var log = Logs[Seismic];
         var proposal = log.Single(e => e.Id == "fleet-dispatch-0001");
-        var verdict = log.Single(e => e.Id == "safety-envelope-0001");
+        var verdict = log.Single(e => e.Id == "safety-envelope-0003");
         var upToProposal = log.TakeWhile(e => e.Id != proposal.Id).Append(proposal).ToList();
 
         var before = ActivityStream.Lines(FeedOf(upToProposal).Entries)[0];
@@ -154,7 +154,7 @@ public partial class PlainLanguageTests
         var lines = ActivityStream.Lines(FeedOf([.. upToProposal, verdict]).Entries);
         var after = lines[0];
         Assert.Equal(("fleet-dispatch-0001", "Route via the ramp: rejected, runs next to orange section-4"), (after.Entry.Id, after.Text));
-        Assert.Equal(["fleet-dispatch-0001", "safety-envelope-0001"], after.Ids);
+        Assert.Equal(["fleet-dispatch-0001", "safety-envelope-0003"], after.Ids);
         Assert.Equal((FeedTone.Warning, "E3"), (after.Tone, after.Rule));
         Assert.DoesNotContain(lines, l => l.Entry.Id == verdict.Id); // no line of its own
     }
@@ -185,7 +185,7 @@ public partial class PlainLanguageTests
             (items["dispatch-truck-a-fleet-sim-0006"].Title, items["dispatch-truck-a-fleet-sim-0006"].Why, items["dispatch-truck-a-fleet-sim-0006"].By));
         Assert.Equal(
             ("truck-c waits safely at the crusher", "Fleet Dispatch found no safe route for truck-c"),
-            (items["rec-truck-c-manual-safety-envelope-0008"].Title, items["rec-truck-c-manual-safety-envelope-0008"].Why));
+            (items["rec-truck-c-manual-safety-envelope-0010"].Title, items["rec-truck-c-manual-safety-envelope-0010"].Why));
     }
 
     // ---- End card on confirmation ------------------------------------------------------------------------

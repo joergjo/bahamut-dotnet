@@ -75,7 +75,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 This puts the business case on screen without claiming real numbers.
 
-**23 · Maintenance acts at L3.** *Picked 2026-11-20; scope and decisions in `docs/implementation-plan.md`.*
+**23 · Maintenance acts at L3.** *Done (increment 23, 2026-11-20): act 2's routine window is the agent's own booking, checked by the envelope; see decision 0017.*
 
 - Book a window autonomously when the fan's zone is green or yellow and empty (a maintenance envelope: no booking into a locked zone or one at orange or above, and no booking while people are scheduled there).
 - Only re-entry into an orange zone stays a `HumanDecision`.

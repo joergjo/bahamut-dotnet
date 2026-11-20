@@ -683,7 +683,9 @@ public sealed class MineMap
 
         var callout = evt.Subject == Subjects.HumanDecision && windows.TryGetValue(evt.Read<HumanDecision>().RecommendationId, out var decided)
             ? Callouts.Decided(evt, decided.Window, decided.Agent)
-            : Callouts.CalloutOf(evt, marks);
+            : HumanCommand.FromPerson(evt) is { Kind: HumanCommand.CancelBooking, Item: { } item } && windows.TryGetValue(item, out var cancelled)
+                ? Callouts.Cancelled(evt, cancelled.Window, cancelled.Agent)
+                : Callouts.CalloutOf(evt, marks);
         if (callout is null || !Callouts.IsZone(callout.Zone))
         {
             return false;

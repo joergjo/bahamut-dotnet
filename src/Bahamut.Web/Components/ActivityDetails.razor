@@ -1,5 +1,5 @@
 @* The details of the selected activity line (increments 18c, 18f): the agent's rationale as model text and what the entry
-   builds on; in Q&A mode also Ask (increment 27). Only the selected line shows them, so every other entry stays one line. *@
+   builds on; in Q&A mode also Ask (increment 27) and, on an agent's booking, Cancel booking (increment 23). Only the selected line shows them, so every other entry stays one line. *@
 
 @if (Entry.Rationale is { } rationale)
 {
@@ -18,6 +18,26 @@
             <span class="builds-on-item prov-world">@(world == 1 ? "1 world event" : $"{world} world events")</span>
         }
     </p>
+}
+@* Cancel booking (increment 23): a Q&A control on a booking the envelope let an agent make, until a person cancels it. *@
+@if (CanCancel)
+{
+    <div class="cancel-booking" @onclick:stopPropagation="true">
+        @if (confirming)
+        {
+            <span class="confirm-text">Cancel Maintenance's booking? The fan is then not serviced at the shift change.</span>
+            <button class="danger" disabled="@Busy" @onclick="ConfirmAsync">Confirm</button>
+            <button disabled="@Busy" @onclick="() => confirming = false">Keep it</button>
+        }
+        else
+        {
+            <button class="cancel-booking-button" disabled="@Busy" @onclick="() => confirming = true">Cancel booking</button>
+        }
+    </div>
+}
+else if (Line is not null && Ask.IsBooking(Line) && Cancelled)
+{
+    <p class="booking-cancelled muted">Booking cancelled by a person</p>
 }
 @* Ask with the model (increment 27): a Q&A control, after Show summary. *@
 @if (Line is not null && Controls?.Ask == true)
@@ -43,6 +63,31 @@
     /// <summary>Which controls the mode offers; Ask only in Q&amp;A mode.</summary>
     [Parameter]
     public ModeControls? Controls { get; set; }
+
+    /// <summary>Sends a person's cancel-booking for the window id (increment 23); the parent publishes it.</summary>
+    [Parameter]
+    public EventCallback<string> OnCancelBooking { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    private bool confirming;
+
+    private static readonly string CommandSubject = EventText.ShortSubject(Subjects.HumanCommand);
+
+    // A booking the envelope made (its verdict approved it) and nobody has cancelled yet.
+    private bool CanCancel => Controls?.CancelBooking == true && Line is { Verdict.Tone: not FeedTone.Warning } line && Ask.IsBooking(line) && !Cancelled;
+
+    private bool Cancelled => Line is { } line && Entries.Any(e => e.Subject == CommandSubject && e.Decides == line.Entry.ItemId);
+
+    private async Task ConfirmAsync()
+    {
+        confirming = false;
+        if (Line?.Entry.ItemId is { } id)
+        {
+            await OnCancelBooking.InvokeAsync(id);
+        }
+    }
 
     protected override void OnParametersSet() => (outputs, world) = ActivityStream.BuildsOn(Entries, Entry);
 }

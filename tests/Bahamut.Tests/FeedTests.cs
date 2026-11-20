@@ -57,7 +57,7 @@ public class FeedTests
         Assert.Equal(FeedCategory.Telemetry, Entry(snapshot, "sim-0003").Category);      // initial fleet state
         Assert.Equal(FeedCategory.Sensor, Entry(snapshot, "sim-0007").Category);         // seismic
         Assert.Equal(FeedCategory.Safety, Entry(snapshot, "exclusion-zone-0001").Category);
-        Assert.Equal(FeedCategory.Safety, Entry(snapshot, "safety-envelope-0001").Category);
+        Assert.Equal(FeedCategory.Safety, Entry(snapshot, "safety-envelope-0003").Category);
         Assert.Equal(FeedCategory.Agent, Entry(snapshot, "safety-risk-0003").Category);
         Assert.Equal(FeedCategory.Decision, Entry(snapshot, "sim-0008").Category);       // human.decision
         Assert.Equal(FeedCategory.World, Entry(snapshot, "crew-sim-0001").Category);
@@ -75,8 +75,8 @@ public class FeedTests
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "safety-risk-0001").Tone);         // yellow
         Assert.Equal(FeedTone.Alert, Entry(snapshot, "safety-risk-0002").Tone);          // orange
         Assert.Equal(FeedTone.Alert, Entry(snapshot, "safety-risk-0003").Tone);          // recommendation
-        Assert.Equal(FeedTone.Warning, Entry(snapshot, "safety-envelope-0001").Tone);    // E3 rejection
-        Assert.Equal(FeedTone.Normal, Entry(snapshot, "safety-envelope-0004").Tone);     // approval (the stop at the decline)
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "safety-envelope-0003").Tone);    // E3 rejection
+        Assert.Equal(FeedTone.Normal, Entry(snapshot, "safety-envelope-0006").Tone);     // approval (the stop at the decline)
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0008").Tone);                 // approved withdrawal
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "shift-planning-0001").Tone);     // fatigue flagged
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0010").Tone);                 // survey report
@@ -93,7 +93,7 @@ public class FeedTests
         var snapshot = feed.Snapshot;
 
         Assert.Equal(
-            ["maintenance-0001", "safety-risk-0003", "fleet-dispatch-0005", "maintenance-0002", "shift-planning-0001", "fleet-dispatch-0010"],
+            ["safety-risk-0003", "fleet-dispatch-0005", "maintenance-0002", "shift-planning-0001", "fleet-dispatch-0010"], // act 2's window is booked by the agent, not a person's (increment 23)
             snapshot.Entries.Where(e => e.NeedsDecision).Select(e => e.Id));
 
         var recommendation = Entry(snapshot, "safety-risk-0003");
@@ -103,7 +103,7 @@ public class FeedTests
 
         // The approved command is a copy of the proposal: its rationale shows once, with the proposal.
         Assert.NotNull(Entry(snapshot, "fleet-dispatch-0002").Rationale);
-        Assert.Null(Entry(snapshot, "safety-envelope-0005").Rationale);
+        Assert.Null(Entry(snapshot, "safety-envelope-0007").Rationale);
         Assert.False(Entry(snapshot, "sim-0001").HasDetails);
     }
 
@@ -161,10 +161,10 @@ public class FeedTests
         }
 
         // Act 3: two rejections are no warning yet; the third for truck-a is (increment 19).
-        Until("safety-envelope-0003");
+        Until("safety-envelope-0005");
         Assert.Equal(2, Dispatch().RejectedInARow);
         Assert.Null(Dispatch().WarningAt(SimClock.Parse("T+12:00")));
-        feed.Add(log.Single(e => e.Id == "safety-envelope-0003"));
+        feed.Add(log.Single(e => e.Id == "safety-envelope-0005"));
         Assert.Equal("3 proposals rejected in a row", Dispatch().WarningAt(SimClock.Parse("T+12:00")));
 
         // The approved stop is no route: it does not count. Five simulated minutes later the warning has faded.
@@ -216,7 +216,7 @@ public class FeedTests
         Assert.Equal(entries.Reverse().Select(e => e.Id), all.Select(e => e.Id));
 
         var envelope = new FeedFilter(Source: "safety-envelope").Apply(entries);
-        Assert.Equal(Enumerable.Range(1, 10).Reverse().Select(n => $"safety-envelope-{n:D4}"), envelope.Select(e => e.Id));
+        Assert.Equal(Enumerable.Range(1, 12).Reverse().Select(n => $"safety-envelope-{n:D4}"), envelope.Select(e => e.Id));
     }
 
     // ---- Runs, duplicates, capacity, notifications -----------------------------------------------------

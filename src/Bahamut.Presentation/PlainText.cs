@@ -15,6 +15,9 @@ public static partial class RuleText
     /// <summary>The safety envelope's approval: no rule broken.</summary>
     public const string AllChecks = "E1–E6";
 
+    /// <summary>The safety envelope's approval of a booking (increment 23): no maintenance rule broken.</summary>
+    public const string BookingChecks = "E8–E10";
+
     private static readonly Dictionary<string, string> Plain = new(StringComparer.Ordinal)
     {
         [EnvelopeRules.E1] = "runs through a locked zone",
@@ -23,6 +26,9 @@ public static partial class RuleText
         [EnvelopeRules.E4] = "cannot be checked safely",
         [EnvelopeRules.E6] = "its agent is switched off",
         [EnvelopeRules.E7] = "enters a zone with people",
+        [EnvelopeRules.E8] = "books work in a locked zone",
+        [EnvelopeRules.E9] = "books work in an orange zone (or red)",
+        [EnvelopeRules.E10] = "people work there during the window",
         ["X1"] = "locked for 30 min after a blast",
         ["X2"] = "closed to autonomous trucks after a seismic event",
         ["X4"] = "locked and closed to autonomous trucks: flammable gas",
@@ -30,6 +36,7 @@ public static partial class RuleText
         ["X6"] = "people and an autonomous truck in the same zone",
         ["X7"] = "work stopped by a person; only a person resumes it",
         [AllChecks] = "passes every safety check",
+        [BookingChecks] = "passes every safety check for a booking",
     };
 
     private static readonly Dictionary<string, string> Badges = new(StringComparer.Ordinal)
@@ -66,6 +73,9 @@ public static partial class RuleText
             EnvelopeRules.E2 => AtLevel().Match(violation.Detail),
             EnvelopeRules.E3 => Adjacent().Match(violation.Detail),
             EnvelopeRules.E7 => People().Match(violation.Detail),
+            EnvelopeRules.E8 => Locked().Match(violation.Detail),
+            EnvelopeRules.E9 => AtLevel().Match(violation.Detail),
+            EnvelopeRules.E10 => People().Match(violation.Detail),
             EnvelopeRules.E4 => Untrusted().Match(violation.Detail),
             _ => Match.Empty,
         };
@@ -75,6 +85,9 @@ public static partial class RuleText
             (EnvelopeRules.E2, true) => $"enters {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E3, true) => $"runs next to {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E7, true) => $"enters {match.Groups["zone"].Value}, where people work",
+            (EnvelopeRules.E8, true) => $"{match.Groups["zone"].Value} is locked",
+            (EnvelopeRules.E9, true) => $"{match.Groups["zone"].Value} is {match.Groups["level"].Value}",
+            (EnvelopeRules.E10, true) => $"people work in {match.Groups["zone"].Value} during the window",
             (EnvelopeRules.E4, true) when match.Groups["all"].Success => "cannot be checked: all agents are switched off",
             (EnvelopeRules.E4, true) => match.Groups["off"].Success
                 ? $"cannot be checked: {Origins.AgentDisplayName(EnvelopeRules.RiskSource)} is switched off"
@@ -168,6 +181,12 @@ public static class PlainText
             Subjects.FleetCommandApproved when evt.Read<FleetCommand>() is var c => $"{c.TruckId} cleared to drive to {c.Route[^1]}",
             Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved ? "Route approved" : $"Route rejected, {Reasons(v)}",
             Subjects.FleetRecommendation when evt.Read<FleetRecommendation>() is var r => $"No safe route for {r.TruckId}: a person takes over",
+            Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is { DecisionType: DecisionType.Autonomous } m =>
+                $"Books service of {m.Equipment} {When(m.StartSimTimeMs)}",
+            Subjects.MaintenanceVerdict when evt.Read<MaintenanceVerdict>() is var v => v.Approved
+                ? $"Booked: service {v.Equipment} {When(v.StartSimTimeMs)}"
+                : $"Service {v.Equipment} {When(v.StartSimTimeMs)}: not booked, {(v.Violations.Count == 0 ? "breaks a safety rule" : RuleText.Of(v.Violations[0]))}",
+            Subjects.MaintenanceWindowBooked when evt.Read<MaintenanceWindow>() is var m => $"Booked: service {m.Equipment} {When(m.StartSimTimeMs)}",
             Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is var m => m.BroughtForward
                 ? $"Repair {m.Equipment} now, needs a {m.RequiredQualification}"
                 : $"Service {m.Equipment} at the next shift change",
@@ -334,12 +353,17 @@ public static class PlainText
             HumanCommand.AutonomyOn => "Autonomy back on",
             HumanCommand.AgentsOff => "All agents switched off",
             HumanCommand.AgentsOn => "All agents back on",
+            HumanCommand.CancelBooking => "Cancelled Maintenance's booking",
             var other => other,
         };
     }
 
     // "safety officer" from "stop-work by safety-officer" or "work resumed by safety-officer".
     private static string RoleOf(string reason) => reason[(reason.LastIndexOf(" by ", StringComparison.Ordinal) + 4)..].Replace('-', ' ');
+
+    /// <summary>"at the shift change" for a window that starts at one (the slot Maintenance books, increment 23), else "at T+..".</summary>
+    public static string When(long startSimTimeMs) =>
+        ShiftCalendar.NextChange(startSimTimeMs - 1) == startSimTimeMs ? "at the shift change" : $"at {SimClock.Format(startSimTimeMs)}";
 
     private static string Outcome(DecisionOutcome outcome) => outcome == DecisionOutcome.Approved ? "Approved" : "Rejected";
 

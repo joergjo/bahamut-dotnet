@@ -22,6 +22,12 @@ public class MaintenanceTests
     private BusEvent Crew(string time, string zone, int headcount = 6) =>
         Event(Subjects.CrewPosition, time, new CrewPosition("crew-a", zone, headcount));
 
+    private BusEvent Verdict(string time, MaintenanceWindow window, params RuleViolation[] violations) =>
+        Event(Subjects.MaintenanceVerdict, time, new MaintenanceVerdict(window.Id, window.Equipment, window.Zone, window.StartSimTimeMs, violations.Length == 0, violations), "safety-envelope");
+
+    private BusEvent Cancel(string time, string windowId, string source = "inbox") =>
+        Event(Subjects.HumanCommand, time, new HumanCommand(HumanCommand.CancelBooking, "safety-officer", Item: windowId), source);
+
     private static List<MaintenanceWindow> Windows(IEnumerable<BusEvent> events) =>
         [.. AgentReplay.Run(new MaintenanceAgent(), events)
             .Where(o => o.Subject == Subjects.MaintenanceWindowProposed)
@@ -30,16 +36,60 @@ public class MaintenanceTests
     // ---- Normal window -----------------------------------------------------------------------------
 
     [Fact]
-    public void Rising_vibration_proposes_a_window_at_the_next_shift_change()
+    public void Rising_vibration_books_a_window_at_the_next_shift_change_on_its_own()
     {
-        var window = Assert.Single(Windows([Crew("T-05:00", "section-4"), Vibration("T+11:30")]));
+        var window = Assert.Single(Windows([Risk("T+00:00", TarpLevel.Yellow), Crew("T-05:00", "section-4"), Vibration("T+11:30")]));
 
         Assert.Equal(("fan-4b", "section-4", false), (window.Equipment, window.Zone, window.BroughtForward));
         Assert.Equal(SimClock.Parse("T+08:00:00"), window.StartSimTimeMs);
         Assert.Equal(SimClock.Parse("T+10:00:00"), window.EndSimTimeMs);
-        Assert.Equal(DecisionType.HumanDecision, window.DecisionType);
+        Assert.Equal(DecisionType.Autonomous, window.DecisionType); // increment 23: the agent books it, the envelope checks it
         Assert.Null(window.Supersedes);
         Assert.Equal(Hashing.Sha256Of(window with { InputHash = "" }), window.InputHash);
+    }
+
+    [Fact]
+    public void A_booking_waits_until_Safety_Risk_has_rated_the_zone()
+    {
+        // The envelope judges the booking on Safety Risk's levels, so the agent books only once it knows them too.
+        Assert.Empty(Windows([Crew("T-05:00", "section-4"), Vibration("T+04:00")]));
+
+        var window = Assert.Single(Windows([Crew("T-05:00", "section-4"), Vibration("T+04:00"), Risk("T+04:00", TarpLevel.Yellow)]));
+        Assert.Equal(DecisionType.Autonomous, window.DecisionType);
+        Assert.Equal(2, window.Evidence.Count); // the vibration and the rating
+    }
+
+    [Fact]
+    public void A_booking_the_envelope_rejects_goes_to_a_person_instead()
+    {
+        var events = new List<BusEvent> { Risk("T+00:00", TarpLevel.Yellow), Vibration("T+11:30") };
+        var booking = Assert.Single(Windows(events));
+        events.Add(Verdict("T+11:30", booking, new RuleViolation("E8", "section-4 is locked")));
+
+        var windows = Windows(events);
+        Assert.Equal([DecisionType.Autonomous, DecisionType.HumanDecision], windows.Select(w => w.DecisionType));
+        Assert.Equal((booking.StartSimTimeMs, booking.Id), (windows[1].StartSimTimeMs, windows[1].Supersedes));
+        Assert.Contains("section-4 is locked", windows[1].Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_approved_booking_stands_and_a_person_can_cancel_it()
+    {
+        var events = new List<BusEvent> { Crew("T-05:00", "section-4"), Risk("T+00:00", TarpLevel.Yellow), Vibration("T+11:30") };
+        var booking = Assert.Single(Windows(events));
+        events.Add(Verdict("T+11:30", booking));
+        events.Add(Cancel("T+12:00", booking.Id, source: "fleet-dispatch")); // not a person: ignored
+        events.Add(Risk("T+12:00", TarpLevel.Orange));
+        events.Add(Crew("T+15:00", "section-1"));
+
+        // Still booked, so the repair in the orange, empty zone is proposed to a person and would replace the booking.
+        var windows = Windows(events);
+        Assert.Equal(2, windows.Count);
+        Assert.Equal((DecisionType.HumanDecision, booking.Id), (windows[1].DecisionType, windows[1].Supersedes));
+
+        // Cancelled by a person before section-4 empties: nothing more for this fan.
+        events.Insert(4, Cancel("T+12:00", booking.Id));
+        Assert.Single(Windows(events));
     }
 
     [Theory]
@@ -53,8 +103,8 @@ public class MaintenanceTests
     [Fact]
     public void Steady_vibration_and_repeated_rising_readings_propose_nothing_new()
     {
-        Assert.Empty(Windows([Vibration("T+11:30", trend: "steady")]));
-        Assert.Single(Windows([Crew("T-05:00", "section-4"), Vibration("T+11:30"), Vibration("T+11:45")]));
+        Assert.Empty(Windows([Risk("T+00:00", TarpLevel.Yellow), Vibration("T+11:30", trend: "steady")]));
+        Assert.Single(Windows([Risk("T+00:00", TarpLevel.Yellow), Crew("T-05:00", "section-4"), Vibration("T+11:30"), Vibration("T+11:45")]));
     }
 
     // ---- Brought forward ---------------------------------------------------------------------------
@@ -75,6 +125,7 @@ public class MaintenanceTests
         var windows = Windows(
         [
             Crew("T-05:00", "section-4"),
+            Risk("T+00:00", TarpLevel.Yellow),
             Vibration("T+11:30"),
             Risk("T+12:00", TarpLevel.Orange),   // people still there: not yet
             Crew("T+15:00", "section-1"),          // now empty
@@ -86,7 +137,7 @@ public class MaintenanceTests
         Assert.True(forward.BroughtForward);
         Assert.Equal((SimClock.Parse("T+15:00"), SimClock.Parse("T+02:15:00")), (forward.StartSimTimeMs, forward.EndSimTimeMs));
         Assert.Equal(windows[0].Id, forward.Supersedes);
-        Assert.Equal(3, forward.Evidence.Count); // vibration, the orange assessment, the crew movement
+        Assert.Equal(4, forward.Evidence.Count); // vibration, the yellow rating it was booked on, the orange assessment, the crew movement
     }
 
     [Theory]
@@ -94,7 +145,7 @@ public class MaintenanceTests
     [InlineData(TarpLevel.Orange, 6)]   // orange but people present
     public void Window_stays_put_unless_the_zone_is_both_orange_and_empty(TarpLevel level, int headcount)
     {
-        var windows = Windows([Crew("T-05:00", "section-4", headcount), Vibration("T+11:30"), Risk("T+12:00", level)]);
+        var windows = Windows([Crew("T-05:00", "section-4", headcount), Risk("T+00:00", TarpLevel.Yellow), Vibration("T+11:30"), Risk("T+12:00", level)]);
 
         Assert.False(Assert.Single(windows).BroughtForward);
     }
@@ -103,7 +154,7 @@ public class MaintenanceTests
     public void Red_counts_as_orange_or_above_and_another_zone_does_not_matter()
     {
         Assert.Equal(2, Windows([Vibration("T+11:30"), Risk("T+12:00", TarpLevel.Red)]).Count);
-        Assert.Single(Windows([Vibration("T+11:30"), Risk("T+12:00", TarpLevel.Orange, zone: "section-2")]));
+        Assert.Single(Windows([Risk("T+00:00", TarpLevel.Yellow), Vibration("T+11:30"), Risk("T+12:00", TarpLevel.Orange, zone: "section-2")]));
     }
 
     // ---- Main scenario -----------------------------------------------------------------------------
@@ -123,7 +174,7 @@ public class MaintenanceTests
         var forward = proposals[1].Read<MaintenanceWindow>();
         Assert.True(forward.BroughtForward);
         Assert.Contains(withdrawal.Id, forward.Evidence);
-        Assert.Equal(("template", "maintenance/v3"), (forward.Rationale?.Model, forward.Rationale?.PromptVersion));
+        Assert.Equal(("template", "maintenance/v4"), (forward.Rationale?.Model, forward.Rationale?.PromptVersion));
         Assert.Equal("fitter", forward.RequiredQualification);
     }
 
@@ -136,10 +187,10 @@ public class MaintenanceTests
             .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
 
         var window = log.Select(e => e.Subject == Subjects.MaintenanceWindowProposed ? e.Read<MaintenanceWindow>() : null).Single(w => w is { BroughtForward: true })!;
-        var request = recorder.Requests.Single(r => r.PromptVersion == "maintenance/v3" && r.FallbackText.Contains("moves to now", StringComparison.Ordinal));
+        var request = recorder.Requests.Single(r => r.PromptVersion == "maintenance/v4" && r.FallbackText.Contains("moves to now", StringComparison.Ordinal));
 
         Assert.StartsWith("maint-fan-4b-", window.Supersedes, StringComparison.Ordinal);
-        Assert.Contains("it replaces the window planned for the next shift change", request.Prompt, StringComparison.Ordinal);
+        Assert.Contains("it would replace the window booked for the next shift change", request.Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("maint-", request.Prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("maint-", request.FallbackText, StringComparison.Ordinal);
     }

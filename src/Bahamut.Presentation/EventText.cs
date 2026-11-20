@@ -42,13 +42,18 @@ public static class EventText
             Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved
                 ? $"{v.CommandId} APPROVED"
                 : $"{v.CommandId} REJECTED: {string.Join("; ", v.Violations.Select(x => $"{x.Rule} {x.Detail}"))}",
+            Subjects.MaintenanceVerdict when evt.Read<MaintenanceVerdict>() is var v => v.Approved
+                ? $"{v.WindowId} BOOKED"
+                : $"{v.WindowId} NOT BOOKED: {string.Join("; ", v.Violations.Select(x => $"{x.Rule} {x.Detail}"))}",
+            Subjects.MaintenanceWindowBooked when evt.Read<MaintenanceWindow>() is var m =>
+                $"{m.Id}: {m.Equipment} in {m.Zone} booked {SimClock.Format(m.StartSimTimeMs)}-{SimClock.Format(m.EndSimTimeMs)}",
             Subjects.RiskZone when evt.Read<RiskZone>() is var r => Inv($"{r.Zone}: {Level(r.Level)}, score {r.Score:0.00}"),
             Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r =>
                 $"{r.Zone}: {r.Tarp.Id} {Level(r.Tarp.Level)} -> {r.Recommendation} [{Kebab(r.DecisionType)}]",
             Subjects.HumanDecision when evt.Read<HumanDecision>() is var d =>
                 $"{d.Role} {Kebab(d.Outcome).ToUpperInvariant()} {d.RecommendationId}{(d.Comment is null ? "" : $": {d.Comment}")}",
             Subjects.HumanCommand when evt.Read<HumanCommand>() is var c =>
-                $"{c.Role} {c.Kind.ToUpperInvariant()}{(c.Zone is null ? "" : $" {c.Zone}")}{(c.Comment is null ? "" : $": {c.Comment}")}",
+                $"{c.Role} {c.Kind.ToUpperInvariant()}{(c.Zone is null ? "" : $" {c.Zone}")}{(c.Item is null ? "" : $" {c.Item}")}{(c.Comment is null ? "" : $": {c.Comment}")}",
             Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {c.Target}",
             Subjects.SimStatus when evt.Read<SimStatus>() is var s => s.State switch
             {

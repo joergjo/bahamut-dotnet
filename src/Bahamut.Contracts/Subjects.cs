@@ -29,6 +29,12 @@ public static class Subjects
     public const string EnvelopeVerdict = "bahamut.envelope.verdict";
     public const string FleetCommandApproved = "bahamut.fleet.cmd.approved";
 
+    /// <summary>The envelope's decision on a window an agent wants to book on its own (increment 23).</summary>
+    public const string MaintenanceVerdict = "bahamut.envelope.maint.verdict";
+
+    /// <summary>A maintenance window the envelope let an agent book (increment 23): the proposal, unchanged, like an approved command.</summary>
+    public const string MaintenanceWindowBooked = "bahamut.maint.window.booked";
+
     // Agents
     public const string RiskZone = "bahamut.risk.zone";
     public const string RiskRecommendation = "bahamut.risk.recommendation";

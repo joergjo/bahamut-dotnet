@@ -144,12 +144,14 @@ async function startRecording(show) {
 // Acts 2-5 of the main scenario, all in the control room.
 async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption }) {
     // Act 2: the simulator pauses at T+12:00; the control room reveals the chain step by step (increment 18e), from the
-    // seismic event to Safety Risk's recommendation, and stops there (increment 18g). The fan's window at the shift change
-    // is a quiet "later" line.
+    // seismic event to Safety Risk's recommendation, and stops there (increment 18g). Maintenance books the fan's window at the
+    // shift change itself (increment 23): one activity line and a callout, no card and no "later" line.
     const activity = text => `[...document.querySelectorAll('.activity-text')].some(t => t.textContent.startsWith(${JSON.stringify(text)}))`;
     await waitFor('paused', `${state} === 'paused'`, 90);
     await waitFor('the act 2 caption on the map', `${caption}.startsWith('Act 2')`, 10);
-    await waitFor('the quiet maintenance window', "!!document.querySelector('.later-item')", 10);
+    await waitFor("Maintenance's booking", activity('Booked: service fan-4b at the shift change'), 10);
+    await waitFor('the booking callout at the fan', "[...document.querySelectorAll('.callout-line')].some(t => t.textContent.trim() === 'booked for the shift change')", 10);
+    if (await evaluate("!!document.querySelector('.later-item')")) throw new Error('the booked window shows as a later item for a person');
     await waitFor('the recommendation, the last step of act 2', activity('Withdraw everyone from section-4'), 30);
     await sleep(2000);
     if (await evaluate("!!document.querySelector('.proposal')")) throw new Error('act 3 showed before the presenter continued');
@@ -231,6 +233,13 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await scene('qa-ask');
     await evaluate(`${repair}.click(); true`);
 
+    // Q&A, "Does the agent decide maintenance on its own?" (increment 23): the booking offers Cancel booking. Not pressed here,
+    // so the KPI strip keeps the show's values.
+    const booking = "[...document.querySelectorAll('.activity-item')].find(i => i.querySelector('.activity-text')?.textContent.startsWith('Booked: service fan-4b'))";
+    await evaluate(`${booking}.click(); true`);
+    await waitFor('Cancel booking on the selected booking', `!!${booking}?.querySelector('.cancel-booking-button')`, 10);
+    await evaluate(`${booking}.click(); true`);
+
     if (qaDispatch) {
         await evaluate("[...document.querySelectorAll('.inbox-item')].find(i => i.textContent.includes('truck-a waits safely')).querySelector('button.dispatch').click(); true");
         await waitFor('truck-a dispatched by hand to the crusher', activity('Route to crusher: approved'), 30);
@@ -244,8 +253,9 @@ async function showModeOnly(evaluate, when) {
         switches: [...document.querySelectorAll('.agent-chip .kill-switch')].filter(b => !b.classList.contains('expected')).length,
         truckButtons: [...document.querySelectorAll('.inbox-item')].filter(i => / waits safely /.test(i.querySelector('h3')?.textContent ?? '')).flatMap(i => [...i.querySelectorAll('button, select')]).length,
         ask: !!document.querySelector('.ask-panel'),
+        cancelBooking: !!document.querySelector('.cancel-booking'),
     })`);
-    if (extras.siteSwitches || extras.switches > 0 || extras.truckButtons > 0 || extras.ask) {
+    if (extras.siteSwitches || extras.switches > 0 || extras.truckButtons > 0 || extras.ask || extras.cancelBooking) {
         throw new Error(`show mode offers Q&A controls at ${when}: ${JSON.stringify(extras)}`);
     }
 }

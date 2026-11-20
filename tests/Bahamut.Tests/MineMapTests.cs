@@ -72,7 +72,7 @@ public class MineMapTests
     [Fact]
     public void The_rejected_routes_are_shown_until_another_command_for_the_truck_is_approved()
     {
-        var rejected = Replay(Until("safety-envelope-0001")).Snapshot;
+        var rejected = Replay(Until("safety-envelope-0003")).Snapshot;
         var rejection = Assert.Single(rejected.Rejections);
         Assert.Equal(("fleet-dispatch-cmd-0001", "truck-a", false), (rejection.CommandId, rejection.TruckId, rejection.Superseded));
         Assert.Equal([MineLayout.Decline, "section-5-ramp", "section-2"], rejection.Route);
@@ -80,10 +80,10 @@ public class MineMapTests
         Assert.Equal(SimClock.Parse("T+12:00"), rejection.SimTimeMs);
 
         // Act 3 (increment 19): all three routes rejected, then the stop at the decline is approved.
-        var rejectedAll = Replay(Until("safety-envelope-0003")).Snapshot;
+        var rejectedAll = Replay(Until("safety-envelope-0005")).Snapshot;
         Assert.Equal([["E3"], ["E7"], ["E1", "E2", "E3", "E7"]], rejectedAll.Rejections.Select(r => r.Rules));
         Assert.All(rejectedAll.Rejections, r => Assert.False(r.Superseded));
-        var approved = Replay(Until("safety-envelope-0004")).Snapshot;
+        var approved = Replay(Until("safety-envelope-0006")).Snapshot;
         Assert.All(approved.Rejections, r => Assert.True(r.Superseded));
 
         // Red while act 3 happens; old news (faded) once simulated time has moved on, also for a page opened later.

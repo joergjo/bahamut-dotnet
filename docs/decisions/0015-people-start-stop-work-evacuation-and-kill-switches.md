@@ -30,3 +30,7 @@ The capstone says "humans control all evacuation and stop-work decisions" and as
 ## Implementation notes (increment 22a)
 
 - People's commands are Q&A controls (decision 0006, 22a): the site-wide switches in the header and the zone commands appear only in Q&A mode, after Show summary. During the acts a zone click only selects the zone. The commands themselves are unchanged.
+
+## Implementation notes (increment 23)
+
+- A new kind of person's command, `cancel-booking` (with `HumanCommand.Item`, the booked window's id). It does not restrict the safety layer or lift what it imposed: it takes back what an agent did on its own, which the "restrict, or lift only what a person imposed" rule did not cover. Only Maintenance acts on it, and only from a people's source (`FromPerson`, which also requires the item for this kind and forbids it for every other). Decision 0017.

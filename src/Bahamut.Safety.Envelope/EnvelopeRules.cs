@@ -70,6 +70,12 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// still count. A person's dispatch by hand (<see cref="FleetCommand.Controller"/>) is never switched off.</item>
 /// <item>Locks count only from the exclusion zone controller (<see cref="LockSource"/>, increment 21): a <c>zone.lock</c> from
 /// anyone else, an agent above all, neither locks nor releases a zone here, so nothing an agent publishes lifts a person's lock.</item>
+/// <item>Maintenance an agent books on its own (increment 23, <c>maint.window.proposed</c> with
+/// <see cref="DecisionType.Autonomous"/>): E6 and E4 as for routes (its agent switched off; no or untrusted risk levels, an
+/// unknown zone or an empty window), then E8: no booking in a locked zone; E9: none in a zone at orange or above; E10: none while
+/// people are in the zone during the window (a crew there now counts until its shift ends, <see cref="ShiftCalendar"/>; the
+/// next shift's roster is not known). Approved, the window goes out unchanged on <c>maint.window.booked</c>. Windows a person
+/// decides are not the envelope's business.</item>
 /// </list>
 /// </summary>
 public static class EnvelopeRules
@@ -80,6 +86,9 @@ public static class EnvelopeRules
     public const string E4 = "E4";
     public const string E6 = "E6";
     public const string E7 = "E7";
+    public const string E8 = "E8";
+    public const string E9 = "E9";
+    public const string E10 = "E10";
 
     /// <summary>The agent whose <c>risk.zone</c> levels E2 and E3 rely on.</summary>
     public const string RiskSource = "safety-risk";
@@ -134,9 +143,75 @@ public static class EnvelopeRules
                     : [new(Subjects.EnvelopeVerdict, verdict)];
                 return (state, outputs);
 
+            case Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is { DecisionType: DecisionType.Autonomous } window:
+                var broken = CheckBooking(state, window, evt.SimTimeMs);
+                var judged = new MaintenanceVerdict(window.Id, window.Equipment, window.Zone, window.StartSimTimeMs, broken.Count == 0, broken);
+                IReadOnlyList<EnvelopeOutput> booked = judged.Approved
+                    ? [new(Subjects.MaintenanceVerdict, judged), new(Subjects.MaintenanceWindowBooked, window)]
+                    : [new(Subjects.MaintenanceVerdict, judged)];
+                return (state, booked);
+
             default:
                 return (state, []);
         }
+    }
+
+    /// <summary>
+    /// Every rule a booking breaks (increment 23): E6 alone if its agent is switched off, else E4 first, then E8-E10; empty means
+    /// the agent may book it. <paramref name="nowMs"/> is the proposal's time, which decides whose shift is still on.
+    /// </summary>
+    public static IReadOnlyList<RuleViolation> CheckBooking(EnvelopeState state, MaintenanceWindow window, long nowMs)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(window);
+
+        if (state.IsSwitchedOff(window.Agent))
+        {
+            return [new(E6, state.SwitchedOff.Contains(window.Agent) ? $"{window.Agent} is switched off" : $"all agents are switched off, {window.Agent} too")];
+        }
+
+        var missing = new List<RuleViolation>();
+        if (!MineLayout.IsKnown(window.Zone))
+        {
+            missing.Add(new(E4, $"unknown zone {window.Zone}"));
+        }
+
+        if (window.EndSimTimeMs <= window.StartSimTimeMs)
+        {
+            missing.Add(new(E4, "the window has no length"));
+        }
+
+        if (!state.RiskFeedSeen)
+        {
+            missing.Add(new(E4, "no risk assessment received yet"));
+        }
+        else if (RiskDistrust(state) is { } distrust)
+        {
+            missing.Add(new(E4, distrust));
+        }
+
+        if (missing.Count > 0)
+        {
+            return missing;
+        }
+
+        var violations = new List<RuleViolation>();
+        if (state.LockedZones.Contains(window.Zone))
+        {
+            violations.Add(new(E8, $"{window.Zone} is locked"));
+        }
+
+        if (state.LevelOf(window.Zone) >= TarpLevel.Orange)
+        {
+            violations.Add(new(E9, $"{window.Zone} is at {Level(state.LevelOf(window.Zone))}"));
+        }
+
+        if (state.CrewsIn(window.Zone) is { Count: > 0 } crews && window.StartSimTimeMs < ShiftCalendar.NextChange(nowMs))
+        {
+            violations.Add(new(E10, $"{window.Zone} has people during the window ({string.Join(", ", crews)})"));
+        }
+
+        return violations;
     }
 
     /// <summary>Every rule the command breaks, E6 alone if its agent is switched off, else E4 first; empty means approved.</summary>

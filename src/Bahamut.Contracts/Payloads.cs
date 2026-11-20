@@ -20,6 +20,12 @@ public enum DecisionType
 
     /// <summary>Executed by the deterministic safety layer, never by an agent.</summary>
     Automatic,
+
+    /// <summary>
+    /// An agent acts on its own (autonomy L3) once the safety envelope has checked it; a person can cancel it (increment 23:
+    /// Maintenance books a routine window).
+    /// </summary>
+    Autonomous,
 }
 
 // Simulated world --------------------------------------------------------------------------
@@ -137,6 +143,13 @@ public sealed record RuleViolation(string Rule, string Detail);
 /// <summary>The safety envelope's decision on a proposed <see cref="FleetCommand"/>; every violated rule is listed.</summary>
 public sealed record EnvelopeVerdict(string CommandId, string TruckId, bool Approved, IReadOnlyList<RuleViolation> Violations);
 
+/// <summary>
+/// The safety envelope's decision on a maintenance window an agent wants to book on its own (increment 23,
+/// <see cref="DecisionType.Autonomous"/>); every violated rule is listed. Approved, the envelope publishes the window on
+/// <c>maint.window.booked</c>.
+/// </summary>
+public sealed record MaintenanceVerdict(string WindowId, string Equipment, string Zone, long StartSimTimeMs, bool Approved, IReadOnlyList<RuleViolation> Violations);
+
 // Safety layer and agents -------------------------------------------------------------------
 
 /// <summary>Zone locked or released by the exclusion zone controller. <paramref name="UntilSimTimeMs"/>: earliest release while locked.</summary>
@@ -214,10 +227,18 @@ public sealed record HumanDecision(string RecommendationId, DecisionOutcome Outc
 /// and ignores the dispatch agent while autonomy is off.</item>
 /// <item><see cref="AgentsOff"/> / <see cref="AgentsOn"/>: a site-wide kill switch, as if every agent's switch were engaged (E6
 /// for every agent); the agents' own switches are kept.</item>
+/// <item><see cref="CancelBooking"/> (with <paramref name="Item"/>, increment 23): a person takes back what an agent did on its
+/// own, a maintenance window it booked. Maintenance drops the booking and does not book that equipment again in this run.</item>
 /// </list>
 /// <paramref name="Role"/> stands for the person (the demo has no log-in), e.g. "safety-officer" or "controller".
 /// </summary>
-public sealed record HumanCommand(string Kind, string Role, string? Zone = null, string? Comment = null)
+/// <param name="Item">The id of what the command acts on: the booked window for <see cref="CancelBooking"/>; else null (and not serialized).</param>
+public sealed record HumanCommand(
+    string Kind,
+    string Role,
+    string? Zone = null,
+    string? Comment = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Item = null)
 {
     public const string StopWork = "stop-work";
     public const string ResumeWork = "resume-work";
@@ -226,9 +247,10 @@ public sealed record HumanCommand(string Kind, string Role, string? Zone = null,
     public const string AutonomyOn = "autonomy-on";
     public const string AgentsOff = "agents-off";
     public const string AgentsOn = "agents-on";
+    public const string CancelBooking = "cancel-booking";
 
     /// <summary>Every kind, in the order the control room offers them.</summary>
-    public static IReadOnlyList<string> Kinds { get; } = [StopWork, ResumeWork, Evacuate, AutonomyOff, AutonomyOn, AgentsOff, AgentsOn];
+    public static IReadOnlyList<string> Kinds { get; } = [StopWork, ResumeWork, Evacuate, AutonomyOff, AutonomyOn, AgentsOff, AgentsOn, CancelBooking];
 
     /// <summary>The kinds that name a zone.</summary>
     public static IReadOnlyList<string> ZoneKinds { get; } = [StopWork, ResumeWork, Evacuate];
@@ -255,7 +277,8 @@ public sealed record HumanCommand(string Kind, string Role, string? Zone = null,
 
         var command = evt.Read<HumanCommand>();
         var zoneOk = ZoneKinds.Contains(command.Kind) ? command.Zone is { } zone && MineLayout.IsKnown(zone) : command.Zone is null;
-        return Kinds.Contains(command.Kind) && zoneOk && !string.IsNullOrWhiteSpace(command.Role) ? command : null;
+        var itemOk = command.Kind == CancelBooking ? !string.IsNullOrWhiteSpace(command.Item) : command.Item is null;
+        return Kinds.Contains(command.Kind) && zoneOk && itemOk && !string.IsNullOrWhiteSpace(command.Role) ? command : null;
     }
 }
 
