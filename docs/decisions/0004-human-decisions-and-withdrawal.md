@@ -24,7 +24,7 @@ Act 4: the safety officer's approval, not the script, must move crew-a out of se
 
 - The shift pattern lives in `ShiftCalendar` (Contracts): 8-hour shifts from T+00:00, used by maintenance and shift planning.
 - `ShiftPlanningAgent` treats a withdrawal as a crew leaving a zone at orange or above. Target: the nearest open mining section with no autonomous truck in it or heading to it. Fatigue: hours worked at the scenario start (`members:` on the initial `crew.position`) plus the time since the crew was first seen, projected to the next shift change; above 10 hours is flagged.
-- Main scenario: crew-a works in section-1 until T+08:00; exactly one violation (the fitter, 10.6 h). The roster is a `HumanDecision` proposal; approving it does nothing yet.
+- Main scenario: crew-a works in section-1 until T+08:00; exactly one violation (the fitter, 10 h 35 min). The roster is a `HumanDecision` proposal; approving it does nothing yet.
 
 ## Implementation notes (increment 18e, storyline)
 

@@ -55,7 +55,7 @@ public class ShiftPlanningTests
         Assert.Equal(
             [("p-supervisor", 8.58, false), ("p-miner", 9.98, false), ("p-fitter", 10.58, true)],
             proposal.Members.Select(m => (m.PersonId, m.ProjectedHours, m.FatigueViolation)));
-        Assert.Equal("p-fitter (fitter) would work 10.6 h by T+08:00:00, more than 10 h per shift", Assert.Single(proposal.Violations));
+        Assert.Equal("p-fitter (fitter) would work 10 h 35 min by T+08:00:00, more than 10 h per shift", Assert.Single(proposal.Violations));
     }
 
     [Fact]

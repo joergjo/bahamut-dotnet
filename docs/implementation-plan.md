@@ -174,3 +174,4 @@ Notes that hold for the next increments:
 - [x] 21 People start stop-work, evacuation and kill switches
 - [x] 22 KPI strip with radio baseline
 - [x] 22a Show mode and Q&A mode
+- [x] 22b Hours and minutes in fatigue flags

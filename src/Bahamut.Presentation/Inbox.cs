@@ -63,7 +63,7 @@ public sealed record InboxEffect(bool ApproveHasEffect, string OnApprove, string
 /// <param name="StartsAtSimTimeMs">When a maintenance window starts (increment 18e).</param>
 /// <param name="RequiredQualification">Who must do a maintenance window's work, e.g. "fitter".</param>
 /// <param name="Why">One plain line on why the item is here, for the control room (increment 18f).</param>
-/// <param name="Flag">At most one flag in plain words, e.g. "Fitter would work 10.6 h (limit 10 h)" (increment 18f).</param>
+/// <param name="Flag">At most one flag in plain words, e.g. "Fitter would work 10 h 35 min (limit 10 h)" (increment 18f).</param>
 /// <param name="Conflicts">
 /// Another agent's flags that bear on this item (increment 18e): for a maintenance window, Shift Planning's latest fatigue
 /// flags on people with the required qualification in the crew that worked the window's zone. A join in the inbox, so it

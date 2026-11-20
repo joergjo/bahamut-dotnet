@@ -36,7 +36,7 @@ public sealed class ShiftPlanningAgent : IAgent<ShiftPlanningState>
 
     public string Name => AgentName;
 
-    public string Version => "0.1.0";
+    public string Version => "0.1.1";
 
     public IReadOnlyList<string> Subscriptions { get; } =
     [
@@ -106,7 +106,7 @@ public sealed class ShiftPlanningAgent : IAgent<ShiftPlanningState>
             .ToList();
         var violations = roster
             .Where(r => r.FatigueViolation)
-            .Select(r => Inv($"{r.PersonId} ({r.Qualification}) would work {r.ProjectedHours:0.0} h by {SimClock.Format(until)}, more than {MaxHoursPerShift:0} h per shift"))
+            .Select(r => Inv($"{r.PersonId} ({r.Qualification}) would work {SimClock.Hours(r.ProjectedHours)} by {SimClock.Format(until)}, more than {SimClock.Hours(MaxHoursPerShift)} per shift"))
             .ToList();
 
         var levelId = state.Levels[previous.Position.Zone].EventId;

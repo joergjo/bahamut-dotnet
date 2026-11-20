@@ -140,7 +140,7 @@ public class PeopleCommandTests
         "T+00:15:00 | fleet-sim | fleet.state | truck-b (manned) idle at section-1",
         "T+00:15:00 | crew-sim | crew.position | crew-a (6 people) in section-1",
         "T+00:15:00 | maintenance | maint.window.proposed | fan-4b in section-4: T+00:15:00-T+02:15:00 BROUGHT FORWARD (replaces maint-fan-4b-sim-0006) [human-decision]",
-        "T+00:15:00 | shift-planning | shift.roster.proposed | crew-a: section-4 -> section-1 until T+08:00:00; FLAGGED: a-fitter (fitter) would work 10.6 h by T+08:00:00, more than 10 h per shift [human-decision]",
+        "T+00:15:00 | shift-planning | shift.roster.proposed | crew-a: section-4 -> section-1 until T+08:00:00; FLAGGED: a-fitter (fitter) would work 10 h 35 min by T+08:00:00, more than 10 h per shift [human-decision]",
         "T+00:16:00 | simulator | human.decision | safety-officer REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
         "T+00:20:00 | simulator | survey.report | survey report: section-3 cleared",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0005: truck-c via crusher > decline > section-5-ramp > section-4 > section-3 (by fleet-dispatch)",
