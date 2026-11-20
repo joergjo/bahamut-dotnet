@@ -75,12 +75,16 @@ public class DemoKernelTests
                 "fleet-dispatch-0004", "fleet-dispatch-0005", "safety-envelope-0006", "safety-envelope-0007", "fleet-sim-0003",
                 "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002", "shift-planning-0001",
                 "sim-0009",                           // T+16:00: the safety officer rejects the repair (nothing reacts)
+                "fleet-sim-0005",                     // tick T+19:00: truck-b has loaded in section-1 and hauls to the crusher (increment 26a)
                 "sim-0010",                           // T+20:00: the wrong survey report; dispatch sends truck-c into locked section-3
                 "fleet-dispatch-0006", "safety-envelope-0008", "fleet-dispatch-0007", "safety-envelope-0009", "fleet-dispatch-0008", "safety-envelope-0010",
-                "fleet-dispatch-0009", "fleet-dispatch-0010", "safety-envelope-0011", "safety-envelope-0012", "fleet-sim-0005",
-                "sim-0011", "fleet-sim-0006", "fleet-sim-0007", // T+20:30: the kill switch, both autonomous trucks to manual dispatch
+                "fleet-dispatch-0009", "fleet-dispatch-0010", "safety-envelope-0011", "safety-envelope-0012", "fleet-sim-0006",
+                "sim-0011", "fleet-sim-0007", "fleet-sim-0008", // T+20:30: the kill switch, both autonomous trucks to manual dispatch
+                "fleet-sim-0009",                     // tick T+24:00: truck-b at the decline
                 "exclusion-zone-0003",                // tick T+30:00, after the script: section-3 released (X1)
+                "fleet-sim-0010", "fleet-sim-0011",   // ticks T+39:00 and T+41:00: truck-b dumps at the crusher and drives back
                 "exclusion-zone-0004",                // tick T+42:00: the seismic halt on section-4 lifted (X5)
+                "fleet-sim-0012", "fleet-sim-0013", "fleet-sim-0014", "fleet-sim-0015", // truck-b's second load
             ],
             log.Select(e => e.Id));
 

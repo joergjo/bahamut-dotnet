@@ -97,11 +97,21 @@ public enum TruckStatus
     /// idle again (or back in manual dispatch) and waits for dispatch or a person to send it.
     /// </summary>
     FailSafe,
+
+    /// <summary>
+    /// At its loading point, loading (increment 26a, <see cref="HaulCycle.LoadTime"/>), or waiting its turn there: one truck
+    /// loads at a time. Then it hauls the load to the crusher.
+    /// </summary>
+    Loading,
+
+    /// <summary>At the crusher, dumping its load (<see cref="HaulCycle.DumpTime"/>), or waiting its turn; then back to its loading point.</summary>
+    Dumping,
 }
 
 /// <summary>One truck as the simulator sees it. Published at start and on every change.</summary>
 /// <param name="Route">Current assignment from its first to its last node; empty when there is none.</param>
 /// <param name="CommandId">Approved command the truck is executing, if any (null for the scenario's initial plan).</param>
+/// <param name="Loaded">The truck carries a load to the crusher (increment 26a); left out of the JSON when false.</param>
 public sealed record FleetState(
     string TruckId,
     TruckType Type,
@@ -109,7 +119,8 @@ public sealed record FleetState(
     TruckStatus Status,
     string LoadingPoint,
     IReadOnlyList<string> Route,
-    string? CommandId = null);
+    string? CommandId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Loaded = false);
 
 /// <summary>
 /// A driving command on a fixed route. Agents publish it on <c>fleet.cmd.proposed</c>; only the

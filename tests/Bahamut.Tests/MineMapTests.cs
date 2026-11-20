@@ -34,7 +34,7 @@ public class MineMapTests
     public void After_the_main_run_the_map_shows_locks_levels_crews_and_the_stopped_truck()
     {
         // At the end of the script (the act 5 kill switch); the clock's later effects are checked below.
-        var map = Replay(Until("fleet-sim-0007")).Snapshot;
+        var map = Replay(Until("fleet-sim-0008")).Snapshot;
 
         Assert.Equal(1, map.Run);
         Assert.Equal(SimClock.Parse("T+20:30"), map.LatestSimTimeMs);
@@ -55,16 +55,17 @@ public class MineMapTests
         var truckA = map.Truck("truck-a");
         Assert.Equal((MineLayout.Decline, TruckStatus.ManualDispatch, "section-4", true, (string?)null), (truckA.Node, truckA.Status, truckA.LoadingPoint, truckA.IsStopped, truckA.NextNode));
         var truckB = map.Truck("truck-b");
-        Assert.Equal(("section-1", TruckStatus.Idle, TruckType.Manned, false), (truckB.Node, truckB.Status, truckB.Type, truckB.IsStopped));
+        Assert.Equal(("section-1", TruckStatus.EnRoute, TruckType.Manned, false), (truckB.Node, truckB.Status, truckB.Type, truckB.IsStopped)); // loaded, on its way to the crusher (increment 26a)
         Assert.Equal(["truck-b"], map.TrucksAt("section-1").Select(t => t.TruckId)); // no autonomous truck where people are (increment 19)
 
         // Act 5: truck-c never left the crusher; the kill switch handed it to people there (increment 18g).
         var truckC = map.Truck("truck-c");
         Assert.Equal((MineLayout.Crusher, TruckStatus.ManualDispatch, "section-3", true), (truckC.Node, truckC.Status, truckC.LoadingPoint, truckC.IsStopped));
 
-        // The clock runs on after the script (decision 0013): section-3 is released at T+30:00, the halt on section-4 lifted at T+42:00.
+        // The clock runs on after the script (decision 0013): section-3 is released at T+30:00, the halt on section-4 lifted at T+42:00;
+        // the last event is truck-b's on its second haul at T+1:10:00 (increment 26a).
         var later = Replay(Golden.Value).Snapshot;
-        Assert.Equal(SimClock.Parse("T+42:00"), later.LatestSimTimeMs);
+        Assert.Equal(SimClock.Parse("T+1:10:00"), later.LatestSimTimeMs);
         Assert.Equal((false, false), (later.Zone("section-3").Locked, later.Zone("section-4").Halted));
         Assert.Equal(TarpLevel.Orange, later.Zone("section-4").Level);
     }

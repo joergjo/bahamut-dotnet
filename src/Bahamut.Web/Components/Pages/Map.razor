@@ -114,6 +114,8 @@
     {
         TruckStatus.EnRoute => truck.NextNode is { } next ? $"en route, passed {truck.Node}, next {next}" : $"en route at {truck.Node}",
         TruckStatus.Idle => $"idle at {truck.Node}",
+        TruckStatus.Loading => $"loading at {truck.Node}",
+        TruckStatus.Dumping => $"dumping at {truck.Node}",
         TruckStatus.Halted => $"halted by the safety layer, last passed {truck.Node}",
         TruckStatus.ManualDispatch => $"stopped, last passed {truck.Node}; waiting for manual dispatch",
         TruckStatus.FailSafe => $"stopped, last passed {truck.Node}: no heartbeat from the safety layer",

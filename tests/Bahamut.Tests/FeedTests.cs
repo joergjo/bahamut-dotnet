@@ -82,7 +82,7 @@ public class FeedTests
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0010").Tone);                 // survey report
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-dispatch-0010").Tone);     // manual dispatch recommended for truck-c
         Assert.Equal(FeedTone.Alert, Entry(snapshot, "sim-0011").Tone);                  // kill switch
-        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0006").Tone);          // manual dispatch
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0007").Tone);          // manual dispatch
         Assert.Equal(FeedTone.Normal, Entry(snapshot, "fleet-sim-0001").Tone);
     }
 
@@ -202,7 +202,7 @@ public class FeedTests
         var quiet = new FeedFilter(HideSensorNoise: true).Apply(entries);
 
         var noisy = log.Where(e => e.Subject is Subjects.FleetState or Subjects.SensorSeismic or Subjects.SensorVentVibration).Select(e => e.Id).ToHashSet();
-        Assert.Equal(12, noisy.Count); // 2 sensor readings, 3 initial and 7 simulated fleet states
+        Assert.Equal(13, noisy.Count); // 2 sensor readings, 3 initial and 8 simulated fleet states (truck-b loads from T+15:00 and hauls from T+19:00, increment 26a)
         Assert.Equal(entries.Count - noisy.Count, quiet.Count);
         Assert.DoesNotContain(quiet, e => noisy.Contains(e.Id));
     }

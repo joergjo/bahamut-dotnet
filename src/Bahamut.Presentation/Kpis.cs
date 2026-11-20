@@ -10,9 +10,9 @@ namespace Bahamut.Presentation;
 /// The capstone's success measures for one run, from the start of the run to <see cref="UntilSimTimeMs"/> (increment 22). All are
 /// demo values from a simulated mine, never real figures.
 /// </summary>
-/// <param name="Trips">Trucks that reached their loading point (a load each, <see cref="KpiMeter.TonnesPerTrip"/>).</param>
+/// <param name="Trips">Loads dumped at the crusher (increment 26a; <see cref="KpiMeter.TonnesPerTrip"/> each).</param>
 /// <param name="TruckHours">Hours every truck of the run was on the board, together.</param>
-/// <param name="TonnesPerTruckHour">Tonnes loaded per truck-hour: trips times the fixed load, over truck-hours.</param>
+/// <param name="TonnesPerTruckHour">Tonnes delivered per truck-hour: loads times the fixed load, over truck-hours.</param>
 /// <param name="AutonomousUtilization">Share of the autonomous trucks' time under autonomy: driving a route with a task that
 /// leads into no zone the safety layer has closed (increment 32; 0 to 1; 1 when there are no autonomous trucks).</param>
 /// <param name="StoppedMinutes">Autonomous truck-minutes not under autonomy: idle with no task, halted, in manual dispatch,
@@ -128,10 +128,9 @@ public sealed class KpiMeter
         {
             case Subjects.FleetState:
                 var state = evt.Read<FleetState>();
-                if (trucks.TryGetValue(state.TruckId, out var before) && before.Status == TruckStatus.EnRoute &&
-                    state.Status == TruckStatus.Idle && state.Node == state.LoadingPoint)
+                if (trucks.TryGetValue(state.TruckId, out var before) && before.Loaded && !state.Loaded)
                 {
-                    trips++;
+                    trips++; // a load dumped at the crusher (increment 26a)
                 }
 
                 trucks = trucks.SetItem(state.TruckId, state);
@@ -246,10 +245,17 @@ public sealed class KpiMeter
 
     /// <summary>
     /// Whether an autonomous truck works under autonomy right now (increment 32): it drives a route with a task, and no node it
-    /// has still to enter lies in a zone the safety layer has closed (it could not load or pass there). Idle, halted, in manual
-    /// dispatch and fail-safe all count as stopped.
+    /// has still to enter lies in a zone the safety layer has closed (it could not load or pass there); or it loads in an open
+    /// zone or dumps at the crusher (increment 26a, waiting its turn included). Idle, halted, in manual dispatch and fail-safe all
+    /// count as stopped.
     /// </summary>
-    private bool IsProductive(FleetState truck) => truck.Status == TruckStatus.EnRoute && !Ahead(truck).Any(IsClosed);
+    private bool IsProductive(FleetState truck) => truck.Status switch
+    {
+        TruckStatus.EnRoute => !Ahead(truck).Any(IsClosed),
+        TruckStatus.Loading => !IsClosed(truck.Node),
+        TruckStatus.Dumping => true,
+        _ => false,
+    };
 
     /// <summary>The nodes a truck en route has still to enter (zones are nodes, <see cref="MineLayout"/>).</summary>
     private static IEnumerable<string> Ahead(FleetState truck)

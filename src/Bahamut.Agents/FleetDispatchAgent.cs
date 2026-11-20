@@ -53,6 +53,10 @@ public sealed record FleetDispatchState(
 /// (X6) keep trucks out of zones with people.
 /// Fail-safe (increment 20): when a truck the fleet simulator stopped for a missing safety heartbeat is idle again, it is sent
 /// to its loading point the same way.
+/// Haul cycle (increment 26a): the fleet proposes an autonomous truck's next leg itself (<see cref="HaulCycle.Proposer"/>, the
+/// shortest route). When the envelope rejects one, dispatch takes over that leg: the other fixed routes to the crusher with a
+/// load, or to the loading point without (the nearest open one if it is closed or has people), then manual dispatch as above.
+/// A loaded truck that is sent on goes to the crusher first.
 /// Deterministic: fixed rules, simulated time, ids from a counter in the state.
 /// </summary>
 public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
@@ -192,7 +196,7 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         var outputs = new List<AgentOutput>();
         foreach (var truck in state.Trucks.Values)
         {
-            if (truck is not { Type: TruckType.Autonomous, Status: TruckStatus.Idle } ||
+            if (truck is not { Type: TruckType.Autonomous, Status: TruckStatus.Idle, Loaded: false } ||
                 truck.LoadingPoint != zone ||
                 truck.Node == zone ||
                 state.Pending.ContainsKey(truck.TruckId) ||
@@ -222,7 +226,7 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
             return AgentStep<FleetDispatchState>.Unchanged(state);
         }
 
-        var destination = state.IsClosed(truck.LoadingPoint) || state.HasPeople(truck.LoadingPoint) ? NewDestination(state, truck.Node) : truck.LoadingPoint;
+        var destination = Destination(state, truck);
         if (destination == truck.Node)
         {
             return AgentStep<FleetDispatchState>.Unchanged(state); // already where it loads
@@ -239,7 +243,9 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         var plan = state.Pending.Values.FirstOrDefault(p => p.CommandId == verdict.CommandId);
         if (plan is null)
         {
-            return AgentStep<FleetDispatchState>.Unchanged(state);
+            return verdict.Approved || !verdict.CommandId.StartsWith(HaulCycle.Proposer + "-", StringComparison.Ordinal)
+                ? AgentStep<FleetDispatchState>.Unchanged(state)
+                : TakeOverLeg(state, verdict, verdictId);
         }
 
         if (verdict.Approved)
@@ -335,6 +341,40 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         var previous = plan.Rejections.IsEmpty ? "" : $" Earlier: {string.Join("; ", plan.Rejections)}.";
         return $"{Capitalise(truck.TruckId)} at {truck.Node} is re-planned because {plan.Trigger}. Next step: {step}.{previous} The safety envelope decides whether the route may be driven.";
     }
+
+    /// <summary>
+    /// The envelope rejected a haul-cycle leg (increment 26a): dispatch tries the other fixed routes of that leg, or a new loading
+    /// point when the truck's own is closed or has people, then gives up as usual.
+    /// </summary>
+    private AgentStep<FleetDispatchState> TakeOverLeg(FleetDispatchState state, EnvelopeVerdict verdict, string verdictId)
+    {
+        if (!state.Trucks.TryGetValue(verdict.TruckId, out var truck) || truck.Type != TruckType.Autonomous ||
+            state.Pending.ContainsKey(truck.TruckId) || state.Manual.Contains(truck.TruckId))
+        {
+            return AgentStep<FleetDispatchState>.Unchanged(state);
+        }
+
+        var stop = HaulCycle.NextStop(truck);
+        var destination = Destination(state, truck);
+        var reasons = string.Join("; ", verdict.Violations.Select(v => $"{v.Rule} {v.Detail}"));
+        var trigger = $"the safety envelope rejected {truck.TruckId}'s haul-cycle leg to {stop} ({reasons})";
+        var tried = HaulCycle.Leg(truck.Node, stop);
+        var routes = destination is null || destination == truck.Node
+            ? []
+            : MineLayout.Routes(truck.Node, destination).Where(r => destination != stop || !r.SequenceEqual(tried, StringComparer.Ordinal)).ToImmutableList();
+        var plan = new DispatchPlan(truck.TruckId, destination ?? "none", trigger, ImmutableList.Create(verdictId), 0, "", routes, []);
+        var (next, outputs) = Next(state, plan);
+        return new AgentStep<FleetDispatchState>(next, outputs);
+    }
+
+    /// <summary>
+    /// Where a truck that is sent on goes: the crusher with a load; otherwise its loading point, or the nearest open one when its
+    /// own is closed or has people (null when there is none).
+    /// </summary>
+    private static string? Destination(FleetDispatchState state, FleetState truck) =>
+        truck.Loaded ? MineLayout.Crusher
+        : state.IsClosed(truck.LoadingPoint) || state.HasPeople(truck.LoadingPoint) ? NewDestination(state, truck.Node)
+        : truck.LoadingPoint;
 
     /// <summary>The nearest open loading zone without crews, or null if there is none.</summary>
     private static string? NewDestination(FleetDispatchState state, string from) =>

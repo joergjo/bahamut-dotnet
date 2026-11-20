@@ -34,7 +34,7 @@ Each act answers part of it and has one key sentence, one visible consequence an
 | truck-a (autonomous) | The machine the agents may move | World |
 | truck-c (autonomous) | Waits at the crusher to load in section-3 after the blast; act 5's agent mistake is about it | World |
 | Survey report | Act 5's bad data: says section-3 is cleared when it is not | World |
-| truck-b (manned) | Background: normal production going on; no beat of its own, drawn quietly (every manned truck is drawn subdued) | World, subdued |
+| truck-b (manned) | Background: normal production going on, visibly: it loads in section-1, hauls to the crusher and comes back (increment 26a); no beat of its own, drawn quietly (every manned truck is drawn subdued) | World, subdued |
 
 ## Acts
 

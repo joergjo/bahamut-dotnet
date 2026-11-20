@@ -33,7 +33,7 @@ public static class RadioBaseline
     /// <summary>The baseline's components, in the kernel's order: world, safety layer, people on the radio.</summary>
     public static IReadOnlyList<IEventComponent> Components() =>
     [
-        new FleetSimulator(),
+        new FleetSimulator(judgedLegs: false), // no envelope: autonomous trucks drive their haul cycle unjudged
         new CrewSimulator(),
         new ExclusionZoneController(),
         new HeartbeatComponent(Heartbeat.SafetyLayer),
