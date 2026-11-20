@@ -23,6 +23,9 @@ namespace Bahamut.Presentation;
 /// <item>A chapter caption (<see cref="SimCaption.IsChapter"/>, increment 18g) holds itself and the outputs of the sources it
 /// names at its simulated time: they stay queued, while everything else flows past them, until <see cref="Release"/> (the
 /// presenter's Continue) or until an event from a later simulated time arrives. Then they are revealed like any moment.</item>
+/// <item>A shift roster comes before a maintenance window of the same moment, <see cref="Step"/> apart however few outputs the
+/// moment has (increment 22c): the window needs a person the roster may flag, so the audience sees the flag first (act 4).
+/// A window waits <see cref="Settle"/> after arriving for a roster that may still be on its way.</item>
 /// <item>A new run (<see cref="Feed.FirstScenarioEventId"/>) drops whatever the old run still had queued.</item>
 /// </list>
 /// Real time is passed in (milliseconds on any monotonic clock), so the model is deterministic; the web host drives it.
@@ -150,7 +153,7 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
                         m = new Moment(evt.SimTimeMs);
                     }
 
-                    moment = m with { Outputs = m.Outputs + (Counts(evt) ? 1 : 0), LastStepMs = nowMs };
+                    moment = m with { Outputs = m.Outputs + (Counts(evt) ? 1 : 0), LastStepMs = nowMs, Roster = m.Roster || evt.Subject == Subjects.ShiftRosterProposed };
                 }
 
                 due.Add(evt);
@@ -169,19 +172,33 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
         }
     }
 
-    // The first queued event that a held chapter does not hold back, or -1.
+    // The first queued event that a held chapter does not hold back, or -1; a roster of the same moment goes before a window.
     private int Next()
     {
         for (var i = 0; i < pending.Count; i++)
         {
-            if (chapter is not { } c || !c.Holds(pending[i].Event))
+            if (Free(i))
             {
+                var evt = pending[i].Event;
+                if (evt.Subject == Subjects.MaintenanceWindowProposed)
+                {
+                    for (var j = i + 1; j < pending.Count; j++)
+                    {
+                        if (Free(j) && pending[j].Event is { Subject: Subjects.ShiftRosterProposed } roster && roster.SimTimeMs == evt.SimTimeMs)
+                        {
+                            return j;
+                        }
+                    }
+                }
+
                 return i;
             }
         }
 
         return -1;
     }
+
+    private bool Free(int index) => chapter is not { } c || !c.Holds(pending[index].Event);
 
     // When the queued event at index may be revealed.
     private long DueAt(int index, long nowMs)
@@ -198,10 +215,13 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
         }
 
         var outputs = m.Outputs + pending.Count(p => p.Event.SimTimeMs == m.SimTimeMs && Counts(p.Event));
-        return outputs > Threshold && m.LastStepMs is { } last ? last + (long)Step.TotalMilliseconds : nowMs;
+        var window = head.Subject == Subjects.MaintenanceWindowProposed;
+        var paced = outputs > Threshold || (window && m.Roster);
+        var due = paced && m.LastStepMs is { } last ? last + (long)Step.TotalMilliseconds : nowMs;
+        return window && !m.Roster ? Math.Max(due, arrived + (long)Settle.TotalMilliseconds) : due;
     }
 
-    private sealed record Moment(long SimTimeMs, int Outputs = 0, long? LastStepMs = null);
+    private sealed record Moment(long SimTimeMs, int Outputs = 0, long? LastStepMs = null, bool Roster = false);
 
     private sealed record Chapter(string CaptionId, long SimTimeMs, IReadOnlySet<string> Sources)
     {

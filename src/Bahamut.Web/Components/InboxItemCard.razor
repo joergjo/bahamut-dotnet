@@ -20,7 +20,18 @@
         </header>
         <h3>@Item.Title</h3>
         <p class="why-line">@(Item.Why ?? Item.Summary)</p>
-        @if (Item.Flag is { } flag)
+        @if (Item.Person is { } person)
+        {
+            @* The person the card is about (increment 22c): the same chip on every card about them; its tooltip has the flag. *@
+            <div class="person-row">
+                <PersonChipView Chip="person" Focused="@(person.PersonId == FocusedPerson)" OnHover="OnPersonHover" OnSelect="OnPersonSelect" />
+                @if (Item.SamePerson is { } same)
+                {
+                    <span class="same-person">@same</span>
+                }
+            </div>
+        }
+        else if (Item.Flag is { } flag)
         {
             <p class="flag">@flag</p>
         }
@@ -208,6 +219,18 @@
     /// <summary>Raised with the item's event id when its header is clicked; the control room selects it.</summary>
     [Parameter]
     public EventCallback<string> OnSelect { get; set; }
+
+    /// <summary>The person focused in the control room (increment 22c): their chip on this card is highlighted.</summary>
+    [Parameter]
+    public string? FocusedPerson { get; set; }
+
+    /// <summary>Raised with a person id when the pointer enters this card's person chip, null when it leaves.</summary>
+    [Parameter]
+    public EventCallback<string?> OnPersonHover { get; set; }
+
+    /// <summary>Raised with a person id when this card's person chip is clicked.</summary>
+    [Parameter]
+    public EventCallback<string> OnPersonSelect { get; set; }
 
     /// <summary>Raised with a message when a decision could not be sent (the item is open again).</summary>
     [Parameter]

@@ -37,7 +37,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks, people geofence (E7, X6) | 3–5, 10a, 18g, 19 |
 | 0004 | Human decisions, crew withdrawal, shift planning, the second gate | 7, 8, 18e |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
-| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips, cards after the reveal, badge layout | 10, 11, 18b–18g, 19 |
+| 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips, cards after the reveal, badge layout, people on the map and person chips | 10, 11, 18b–18g, 19, 22a–22c |
 | 0007 | Rationale timing: template now, model in the background, cache check | 10b |
 | 0008 | Scripted vs. live decisions: actors, `--live-inbox` / `--live-panel`, gates, `sim.status`, inbox | 10c, 12 |
 | 0009 | Simulator control (`--live-panel`, `sim.control`) and run reset in hosts | 13 |
@@ -75,21 +75,9 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–22a | Finished | See "Finished increments" | – | – |
-| 22c | Same fitter, visible | The fitter both Shift Planning and Maintenance point at is one figure on the map and one chip on both cards; act 4 reveals roster, then maintenance | 22b (done) | 4 |
+| 0–22c | Finished | See "Finished increments" | – | – |
 
 ## Open increments
-
-### 22c · Same fitter, visible
-
-Goal: in act 4 the audience sees that Shift Planning's fatigue flag and Maintenance's repair concern the same fitter (user, 2026-11-20). Today the flag is text on two separate cards, and the fitter is not on the map. Storyboard first: `docs/storyboard.md`, act 4 and "On-screen language" (People).
-
-- **Figure on the map:** crew-a's badge gets a small fitter figure (from the crew roster: the member with qualification `fitter`); it moves with the crew. When a shift roster flags him, the figure gets a warning mark with the hours ("10 h 35 min"). Model in `Bahamut.Presentation` (`MineMap` / `MapCallouts`), drawn in the map component; no new bus events.
-- **Line from the fan:** the maintenance callout at fan-4b draws a dashed agent line to that figure, labelled "needs this fitter", from the moment the brought-forward window is revealed until it is decided. Reuse the evidence-line drawing of 18c.
-- **Same chip on both cards:** the roster card and the maintenance card show one person chip ("crew-a's fitter ⚠ 10 h 35 min"; plain name from `PlainText`, never the person id). The maintenance card adds "Same person, flagged by Shift Planning" (from today's `Conflicts` join in `Inbox`). Hovering or selecting a chip highlights the other chip and the figure (a shared "focused person" in the control room state, like the selected evidence).
-- **Reveal order at T+15:00:** the roster first (figure gets its mark), then the maintenance window (the line to the figure). Check that the reveal queue already keeps this order (roster before window in the golden log); if not, order the two steps in the presentation, not in the kernel.
-- **Ripple:** `scripts/stage-run.mjs` (checks the figure's mark and the line at gate 2), fallback video, `docs/rehearsal-checklist.md` (act 4: what to point at), README (control room, map, safety officer inbox), decision 0006 (implementation notes). Golden logs unchanged.
-- **Tests:** the figure follows crew-a to section-1; the mark appears with the roster; the line exists only while the window is open; the chip text is the same on both cards; no person id on screen.
 
 Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
@@ -97,6 +85,7 @@ Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; t
 
 Notes that hold for the next increments:
 
+- People (22c, decision 0006): a person an agent's output is about is a `PersonChip` on the card and, if `People.HasFigure`, a figure on the map; a new output that needs a person gets a `PersonLine`. Never show a person id. A new pair of outputs where one builds on the other's finding in the same moment may need an order in `RevealQueue` like roster before window.
 - UI goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages. Decide for every new control whether an act uses it (show mode) or it is for questions (Q&A mode, `ModeControls`; `docs/storyboard.md` "Q&A · after Show summary"), and extend `showModeOnly` in `stage-run.mjs` if it is a Q&A control. The header is full at 1920×1080 (presenter's controls, site-wide switches; increment 22 had to put the KPI strip over the map instead); check every addition there with a screenshot. Use the provenance look of 18c for anything new. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19).
 - Heartbeats (20, decision 0014): every agent that is switched on and the safety host (`safety-layer`) publish one per clock tick; the kernel does not log them. A test that runs only part of `DemoComponents` (like `PanelTests`) must host the rest as they are, heartbeat included, or run the world with `FleetSimulator(watchSafetyLayer: false)`; otherwise autonomous trucks stop `fail-safe` on the third tick.
 - People's commands (21, decision 0015): `human.command` counts only from a people's source (`HumanCommand.FromPerson`); a new component that reacts to one must use it. The envelope takes `zone.lock` and the fleet `fleet.halt.lifted` only from the exclusion zone controller.
@@ -145,6 +134,8 @@ Notes that hold for the next increments:
 | 21 | People start stop-work, evacuation and kill switches | 0015, README (guiding principles, projects, control room, mine map, presenter controls, safety envelope, control and resilience, known limitations, next steps), `docs/storyboard.md` (act 5, rules), `docs/rehearsal-checklist.md` |
 | 22 | KPI strip with radio baseline | 0016, README (guiding principles, projects, getting started, success measures and the radio baseline, control room, known limitations, next steps), `docs/storyboard.md` (end card), `docs/rehearsal-checklist.md` |
 | 22a | Show mode and Q&A mode | 0006, 0012 and 0015 (implementation notes), `docs/storyboard.md` (Q&A, on-screen language; written before the increment), README (control room, safety officer inbox, presenter controls, stage operation), `docs/rehearsal-checklist.md` (Q&A section) |
+| 22b | Hours and minutes in fatigue flags | 0006 (implementation notes) |
+| 22c | Same fitter, visible | 0006 (implementation notes), `docs/storyboard.md` (act 4, on-screen language; written before the increment), README (control room, mine map, safety officer inbox, next steps), `docs/rehearsal-checklist.md` (act 4) |
 
 ## Status
 
@@ -187,4 +178,4 @@ Notes that hold for the next increments:
 - [x] 22 KPI strip with radio baseline
 - [x] 22a Show mode and Q&A mode
 - [x] 22b Hours and minutes in fatigue flags
-- [ ] 22c Same fitter, visible
+- [x] 22c Same fitter, visible

@@ -69,6 +69,11 @@ public sealed record InboxEffect(bool ApproveHasEffect, string OnApprove, string
 /// flags on people with the required qualification in the crew that worked the window's zone. A join in the inbox, so it
 /// follows when the roster arrives after the window.
 /// </param>
+/// <param name="Person">
+/// The person the item is about (increment 22c): a roster's flagged member, or the flagged person a maintenance window needs.
+/// Both cards carry the same chip, so the audience sees two agents point at one person.
+/// </param>
+/// <param name="SamePerson">On a maintenance window: "Same person, flagged by Shift Planning", when <paramref name="Person"/> comes from another agent's flag.</param>
 public sealed record InboxItem(
     string Id,
     InboxItemKind Kind,
@@ -95,7 +100,9 @@ public sealed record InboxItem(
     string? RequiredQualification = null,
     IReadOnlyList<string>? Conflicts = null,
     string? Why = null,
-    string? Flag = null)
+    string? Flag = null,
+    PersonChip? Person = null,
+    string? SamePerson = null)
 {
     /// <summary>Flags from other agents on this item (see <c>Conflicts</c>); empty if none.</summary>
     public IReadOnlyList<string> ConflictFlags => Conflicts ?? [];
@@ -382,7 +389,8 @@ public sealed class Inbox
                     $"Until {SimClock.Format(roster.UntilSimTimeMs)}; {(roster.Violations.Count == 0 ? "no violations" : $"{roster.Violations.Count} flagged")}.",
                     null, roster.Violations, roster.Evidence, roster.Rationale,
                     Why: $"{roster.CrewId} was withdrawn from {roster.FromZone}",
-                    Flag: roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired ? PlainText.FatigueFlag(tired) : null), roster.DecisionType);
+                    Flag: roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } tired ? PlainText.FatigueFlag(tired) : null,
+                    Person: roster.Members.FirstOrDefault(m => m.FatigueViolation) is { } flaggedMember ? People.Chip(roster.CrewId, flaggedMember) : null), roster.DecisionType);
 
             case Subjects.HumanDecision:
                 var decision = evt.Read<HumanDecision>();
@@ -501,7 +509,15 @@ public sealed class Inbox
                 .Where(v => v.StartsWith(f.Member.PersonId + " ", StringComparison.Ordinal))
                 .Select(v => $"{Origins.AgentDisplayName(f.Roster.Agent)} flags {v}")),
         ];
-        return conflicts.Length == 0 ? item : item with { Conflicts = conflicts, Flag = PlainText.FatigueFlag(flagged[0].Member) };
+        return conflicts.Length == 0
+            ? item
+            : item with
+            {
+                Conflicts = conflicts,
+                Flag = PlainText.FatigueFlag(flagged[0].Member),
+                Person = People.Chip(flagged[0].Roster.CrewId, flagged[0].Member),
+                SamePerson = $"Same person, flagged by {Origins.AgentDisplayName(flagged[0].Roster.Agent)}",
+            };
     }
 
     /// <summary>"truck-a waits safely at the decline": where the truck is now (increment 22a).</summary>

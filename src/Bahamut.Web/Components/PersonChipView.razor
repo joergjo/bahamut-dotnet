@@ -1,0 +1,31 @@
+@* A person an agent's output is about (increment 22c): the same chip, with the same text, on every card about them.
+   Hovering it focuses the person (the other chip and the figure on the map light up); a click keeps the focus. *@
+
+<button type="button" class="person-chip @(Chip.Hours is not null ? "flagged" : "") @(Focused ? "focused" : "")" title="@(Chip.FlagText ?? Chip.Name)"
+        @onmouseenter="Enter" @onmouseleave="Leave" @onclick="Toggle" @onclick:stopPropagation="true">
+    <svg class="person-icon" viewBox="-8 -10 16 20" aria-hidden="true"><circle cy="-5" r="4" /><path d="M-6 9 V3 C-6 -1 6 -1 6 3 V9 Z" /></svg>
+    <span>@Chip.Text</span>
+</button>
+
+@code {
+    [Parameter, EditorRequired]
+    public PersonChip Chip { get; set; } = null!;
+
+    /// <summary>This person is focused (hovered or selected somewhere in the control room).</summary>
+    [Parameter]
+    public bool Focused { get; set; }
+
+    /// <summary>Raised with the person id on hover, and with null when the pointer leaves.</summary>
+    [Parameter]
+    public EventCallback<string?> OnHover { get; set; }
+
+    /// <summary>Raised with the person id on a click; the control room toggles the kept focus.</summary>
+    [Parameter]
+    public EventCallback<string> OnSelect { get; set; }
+
+    private Task Enter() => OnHover.InvokeAsync(Chip.PersonId);
+
+    private Task Leave() => OnHover.InvokeAsync(null);
+
+    private Task Toggle() => OnSelect.InvokeAsync(Chip.PersonId);
+}

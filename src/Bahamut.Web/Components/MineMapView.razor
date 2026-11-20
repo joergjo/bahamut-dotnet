@@ -120,6 +120,28 @@
             <circle r="12" />
             <text class="crew-count" y="5">@crew.Headcount</text>
             <text class="crew-name" x="-18" y="5">@crew.CrewId</text>
+            @* People that matter to the story stand next to their crew's name and walk with it (increment 22c); a flag on them
+               is a warning mark with the hours. *@
+            @foreach (var person in map.People.Where(p => p.CrewId == crewId))
+            {
+                var offset = MapLayout.FigureOffsetOf(person.Index);
+                <g @key="@($"person-{person.PersonId}")" class="person-figure @(person.Flag is not null ? "flagged" : "") @(person.PersonId == FocusedPerson ? "focused" : "")"
+                   transform="translate(@F(offset.X) @F(offset.Y))" @onmouseenter="() => PersonHovered(person.PersonId)" @onmouseleave="() => PersonHovered(null)"
+                   @onclick="() => PersonClicked(person.PersonId)">
+                    <title>@person.Name</title>
+                    <circle class="person-halo" r="15" />
+                    <circle class="person-head" cy="-6" r="4.5" />
+                    <path class="person-body" d="M-6.5 11 V4 C-6.5 -1 6.5 -1 6.5 4 V11 Z" />
+                    @if (person.Flag is { } hours)
+                    {
+                        @* Up and to the left: a second crew's name in the same zone sits above the badge. *@
+                        <g class="person-flag">
+                            <rect x="-98" y="-38" width="108" height="22" rx="11" />
+                            <text x="-44" y="-22">⚠ @hours</text>
+                        </g>
+                    }
+                </g>
+            }
         </g>
     }
 
@@ -190,6 +212,22 @@
         </g>
     }
 
+    @* An agent output that needs a person (increment 22c): a dashed agent line from its callout to the person's figure *@
+    @foreach (var line in map.PersonLines.Where(l => CalloutBoxes.ContainsKey(l.CalloutId) && FigurePoints.ContainsKey(l.PersonId)))
+    {
+        var (at, _) = CalloutBoxes[line.CalloutId];
+        var from = new MapPoint(at.X + (MapLayout.CalloutWidth / 2), at.Y);
+        var to = FigurePoints[line.PersonId];
+        var mid = new MapPoint((from.X + to.X) / 2, (from.Y + to.Y) / 2);
+        <g @key="@($"needs-{line.CalloutId}")" class="person-line @(line.PersonId == FocusedPerson ? "focused" : "")">
+            <line class="evidence-line" x1="@F(from.X)" y1="@F(from.Y)" x2="@F(to.X)" y2="@F(to.Y)" />
+            <g class="person-line-label" transform="translate(@F(mid.X) @F(mid.Y))">
+                <rect x="-62" y="-12" width="124" height="24" rx="12" />
+                <text y="5">@line.Label</text>
+            </g>
+        </g>
+    }
+
     @* The envelope's verdict on each proposed route, at the middle of its longest leg; hover the route to see an old one *@
     @foreach (var proposal in Proposals)
     {
@@ -253,6 +291,22 @@
     [Parameter]
     public string? SelectedZone { get; set; }
 
+    /// <summary>The person focused in the control room (increment 22c): their figure and the lines to it are highlighted.</summary>
+    [Parameter]
+    public string? FocusedPerson { get; set; }
+
+    /// <summary>Raised with a person id when the pointer enters their figure, null when it leaves.</summary>
+    [Parameter]
+    public EventCallback<string?> OnPersonHover { get; set; }
+
+    /// <summary>Raised with a person id when their figure is clicked.</summary>
+    [Parameter]
+    public EventCallback<string> OnPersonSelect { get; set; }
+
+    private Task PersonHovered(string? personId) => OnPersonHover.HasDelegate ? OnPersonHover.InvokeAsync(personId) : Task.CompletedTask;
+
+    private Task PersonClicked(string personId) => OnPersonSelect.HasDelegate ? OnPersonSelect.InvokeAsync(personId) : Task.CompletedTask;
+
     private MapSnapshot map => Map;
 
     private Task ZoneClicked(string zone) => OnZoneClick.HasDelegate ? OnZoneClick.InvokeAsync(zone) : Task.CompletedTask;
@@ -262,11 +316,13 @@
     // Callout boxes and badge places, computed once per render (increment 19: badges avoid each other and the callouts).
     private IReadOnlyDictionary<string, (MapPoint At, double Height)> CalloutBoxes = new Dictionary<string, (MapPoint, double)>();
     private IReadOnlyDictionary<string, MapPoint> BadgePoints = new Dictionary<string, MapPoint>();
+    private IReadOnlyDictionary<string, MapPoint> FigurePoints = new Dictionary<string, MapPoint>();
 
     protected override void OnParametersSet()
     {
         CalloutBoxes = MapLayout.CalloutBoxes(map);
         BadgePoints = MapLayout.BadgePoints(map);
+        FigurePoints = MapLayout.FigurePoints(map);
     }
 
     private bool IsFocused(string id) => Focus?.Contains(id) == true;

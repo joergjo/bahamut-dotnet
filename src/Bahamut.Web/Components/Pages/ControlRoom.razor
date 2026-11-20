@@ -43,7 +43,8 @@
 
     <div class="room-grid">
         <section class="room-map">
-            <MineMapView Map="map" Class="fill" Focus="focus" OnZoneClick="SelectZone" SelectedZone="@selectedZone" />
+            <MineMapView Map="map" Class="fill" Focus="focus" OnZoneClick="SelectZone" SelectedZone="@selectedZone"
+                         FocusedPerson="@FocusedPerson" OnPersonHover="HoverPerson" OnPersonSelect="SelectPerson" />
             @* The success measures over the map's top right (increment 22): the header has no room left at 1920x1080. *@
             <KpiStripView Snapshot="kpis" />
             @if (SelectedZoneView is not null && controls.ZoneCommands)
@@ -75,7 +76,8 @@
                             <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" Controls="controls" OnError="ShowError"
                                            ScriptedOutcome="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedOutcome : null)"
                                            ScriptedComment="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedComment : null)"
-                                           Selected="@(item.EventId == selected)" InChain="@chain.Contains(item.EventId)" OnSelect="Select" />
+                                           Selected="@(item.EventId == selected)" InChain="@chain.Contains(item.EventId)" OnSelect="Select"
+                                           FocusedPerson="@FocusedPerson" OnPersonHover="HoverPerson" OnPersonSelect="SelectPerson" />
                         }
                     </div>
                 }
@@ -163,6 +165,17 @@
             ? $"{line.Text}\nRule {rule}: {RuleText.Of(rule.Split(' ')[0]) ?? rule}. Click for the evidence chain."
             : $"{line.Text}\nClick for the evidence chain";
 
+    // The focused person (increment 22c), like the selected evidence: hovering a person chip or figure focuses them, a click
+    // keeps the focus until the next click. Every chip of that person and their figure on the map light up.
+    private string? hoveredPerson;
+    private string? selectedPerson;
+
+    private string? FocusedPerson => hoveredPerson ?? selectedPerson;
+
+    private void HoverPerson(string? personId) => hoveredPerson = personId;
+
+    private void SelectPerson(string personId) => selectedPerson = selectedPerson == personId ? null : personId;
+
     // The zone clicked on the map for a person's commands (increment 21); clicking it again closes them.
     private string? selectedZone;
 
@@ -239,6 +252,11 @@
         if (selected is not null && !feed.Entries.Any(e => e.Id == selected))
         {
             selected = null; // a new run cleared it
+        }
+
+        if (selectedPerson is not null && map.Person(selectedPerson) is null && !inbox.Open.Any(i => i.Person?.PersonId == selectedPerson))
+        {
+            selectedPerson = null; // nobody shows them any more (a new run)
         }
 
         chain = selected is null ? new HashSet<string>() : FeedFocus.ChainOf(feed.Entries, selected);

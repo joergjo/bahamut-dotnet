@@ -68,8 +68,12 @@ public class StorylineTests
     {
         var revealed = Reveal(Logs[Seismic]);
 
-        // Nothing is lost, reordered or duplicated.
-        Assert.Equal(Logs[Seismic].Select(e => e.Id), revealed.Select(r => r.Id));
+        // Nothing is lost or duplicated, and only act 4's roster moves ahead of the window (increment 22c).
+        var expected = Logs[Seismic].Select(e => e.Id).ToList();
+        var window = expected.IndexOf("maintenance-0002");
+        expected.RemoveAt(expected.IndexOf("shift-planning-0001"));
+        expected.Insert(window, "shift-planning-0001");
+        Assert.Equal(expected, revealed.Select(r => r.Id));
 
         // T+12:00 arrives at 34 s (17 simulated minutes at 30x after T-05:00). The sensor shows after the settle time, then one
         // step every 1.5 s; the approved stop and the truck's new state ride along with the verdict that approved them.
@@ -103,8 +107,10 @@ public class StorylineTests
         // T+00:00: the blast, its lock and the yellow level (two outputs) together, 0.3 s after they arrived (10 s).
         Assert.All(["sim-0005", "exclusion-zone-0001", "safety-risk-0001"], id => Assert.Equal(10_300L, at[id]));
 
-        // T+15:00, act 4: the decision and the two agents that follow it up (two outputs) together.
-        Assert.All(["sim-0008", "crew-sim-0001", "maintenance-0002", "shift-planning-0001"], id => Assert.Equal(at["sim-0008"], at[id]));
+        // T+15:00, act 4: the decision, the crew's walk and Shift Planning's roster together; the window that needs the fitter the
+        // roster flags one step later (increment 22c).
+        Assert.All(["sim-0008", "crew-sim-0001", "shift-planning-0001"], id => Assert.Equal(at["sim-0008"], at[id]));
+        Assert.Equal(at["shift-planning-0001"] + (long)RevealQueue.DefaultStep.TotalMilliseconds, at["maintenance-0002"]);
     }
 
     [Fact]
