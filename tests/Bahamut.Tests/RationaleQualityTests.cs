@@ -15,7 +15,7 @@ public class RationaleQualityTests
     {
         ["safety-risk/v2"] = "sha256:f92668838a9d0c29186bdb01b310de3bc39577bb38e957cac0cdfd218de71270",
         ["fleet-dispatch/v1"] = "sha256:1cb48227089a21571d862f0e1dcb606a8591c76282c3b0b9573f4a7480f60225",
-        ["maintenance/v3"] = "sha256:05aa2f6f0c744cb64ec37ce8fc9649782c5848ca48575a448f35ca83c711a303",
+        ["maintenance/v4"] = "sha256:8dd72129ea8e57a5f112b42662e398a06e1048b194a590846f1c5568efbd9e08",
         ["shift-planning/v1"] = "sha256:7292a6d77a3103666d8e4f981dfd7e8731cf538d0c8bff36f22a22149ead941f",
         ["ask/v1"] = "sha256:3c7ab1feb4ad51207163cf969c7cc1cd8e1e365d6d94dd68b062283b8d60ca63",
     };
@@ -99,7 +99,7 @@ public class RationaleQualityTests
         Assert.True(
             pinned == Hashing.Sha256(template.Text),
             $"The text of {template.Id} changed (now {Hashing.Sha256(template.Text)}). Bump the version in Prompts/maintenance.prompt.txt and pin the new hash.");
-        Assert.Equal(["fan", "zone", "window", "qualification", "situation"], template.Placeholders);
+        Assert.Equal(["fan", "zone", "window", "qualification", "situation", "decision"], template.Placeholders);
     }
 
     [Fact]

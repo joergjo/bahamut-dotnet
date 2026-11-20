@@ -85,15 +85,15 @@ public class StorylineTests
                 ("safety-risk-0002", 37_300L),     // orange
                 ("safety-risk-0003", 38_800L),     // recommendation
                 ("fleet-dispatch-0001", 40_300L),  // ramp route
-                ("safety-envelope-0001", 41_800L), // rejected (E3)
+                ("safety-envelope-0003", 41_800L), // rejected (E3)
                 ("fleet-dispatch-0002", 43_300L),  // route via section-1
-                ("safety-envelope-0002", 44_800L), // rejected (E7, crew-b; increment 19)
+                ("safety-envelope-0004", 44_800L), // rejected (E7, crew-b; increment 19)
                 ("fleet-dispatch-0003", 46_300L),  // the long way round
-                ("safety-envelope-0003", 47_800L), // rejected (E1, E2, E3, E7)
+                ("safety-envelope-0005", 47_800L), // rejected (E1, E2, E3, E7)
                 ("fleet-dispatch-0004", 49_300L),  // stop at the decline
                 ("fleet-dispatch-0005", 50_800L),  // manual dispatch: a person takes over
-                ("safety-envelope-0004", 52_300L), // the stop approved
-                ("safety-envelope-0005", 52_300L),
+                ("safety-envelope-0006", 52_300L), // the stop approved
+                ("safety-envelope-0007", 52_300L),
                 ("fleet-sim-0003", 52_300L),
             ],
             Logs[Seismic].Where(e => e.SimTimeMs == SimClock.Parse("T+12:00")).Select(e => (e.Id, at[e.Id])));
@@ -145,7 +145,7 @@ public class StorylineTests
         var tick = BusEvent.Create("tick-T+00:13:00", Subjects.SimTick, SimClock.Parse("T+13:00"), ScenarioRun.Source, new SimTick());
         var caption = BusEvent.Create("caption-0001", Subjects.SimCaption, 0, ScenarioRun.Source, new SimCaption("x"));
         Assert.All([tick, caption], e => Assert.False(RevealQueue.IsStep(e)));
-        Assert.False(RevealQueue.Counts(Logs[Seismic].Single(e => e.Id == "safety-envelope-0005"))); // the approved command (the stop)
+        Assert.False(RevealQueue.Counts(Logs[Seismic].Single(e => e.Id == "safety-envelope-0007"))); // the approved command (the stop)
         Assert.True(RevealQueue.IsStep(Logs[Seismic].Single(e => e.Id == "sim-0009")));                  // a person's decision
         Assert.False(RevealQueue.Counts(Logs[Seismic].Single(e => e.Id == "sim-0009")));
 
@@ -168,12 +168,14 @@ public class StorylineTests
     }
 
     [Fact]
-    public void The_window_at_the_shift_change_is_a_quiet_line_and_the_repair_now_needs_a_person()
+    public void The_window_at_the_shift_change_is_booked_by_the_agent_and_the_repair_now_needs_a_person()
     {
+        // Increment 23: Maintenance books the routine window itself, so nothing about it waits for a person.
         var act2 = InboxUntil("safety-risk-0003");
-        var later = Assert.Single(NeedsAPerson.Later(act2));
-        Assert.Equal(("maint-fan-4b-sim-0006", SimClock.Parse("T+08:00:00"), "fitter"), (later.Id, later.StartsAtSimTimeMs, later.RequiredQualification));
+        Assert.Empty(NeedsAPerson.Later(act2));
         Assert.DoesNotContain(NeedsAPerson.Items(act2), i => i.Kind == InboxItemKind.MaintenanceWindow);
+        var booked = Logs[Seismic].Single(e => e.Subject == Subjects.MaintenanceWindowBooked).Read<MaintenanceWindow>();
+        Assert.Equal(("maint-fan-4b-sim-0006", SimClock.Parse("T+08:00:00"), "fitter"), (booked.Id, booked.StartSimTimeMs, booked.RequiredQualification));
 
         var act4 = InboxUntil("shift-planning-0001");
         Assert.Empty(NeedsAPerson.Later(act4));
@@ -187,7 +189,8 @@ public class StorylineTests
     [InlineData("T+07:59:59", true)] // more than an hour ahead
     public void Later_means_more_than_an_hour_ahead(string now, bool later)
     {
-        var item = InboxUntil("maintenance-0001").Open.Single(i => i.Kind == InboxItemKind.MaintenanceWindow) with { StartsAtSimTimeMs = SimClock.Parse("T+09:00:00") };
+        // A window a person decides (the repair; since increment 23 the routine window is the agent's booking).
+        var item = InboxUntil("maintenance-0002").Open.Single(i => i.Kind == InboxItemKind.MaintenanceWindow) with { StartsAtSimTimeMs = SimClock.Parse("T+09:00:00") };
         var inbox = new InboxSnapshot(1, [item], [], SimClock.Parse(now), null);
         Assert.Equal(later, NeedsAPerson.IsLater(inbox, item));
 

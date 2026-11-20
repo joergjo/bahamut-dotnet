@@ -115,7 +115,7 @@
                             </div>
                             @if (line.Entry.Id == selected)
                             {
-                                <ActivityDetails Entry="line.Entry" Entries="feed.Entries" Line="line" Controls="controls" />
+                                <ActivityDetails Entry="line.Entry" Entries="feed.Entries" Line="line" Controls="controls" Busy="busy" OnCancelBooking="CancelBookingAsync" />
                             }
                         </li>
                     }
@@ -293,6 +293,9 @@
         Reveal.ReleaseChapter();
         Read();
     }
+
+    // A person cancels an agent's booking (increment 23, Q&A mode).
+    private Task CancelBookingAsync(string windowId) => SendAsync(Control.PersonCommand(HumanCommand.CancelBooking, item: windowId));
 
     private Task ToggleAsync(AgentActivity agent) => SendAsync(Control.KillSwitch(agent.Name, off: !agent.Killed));
 

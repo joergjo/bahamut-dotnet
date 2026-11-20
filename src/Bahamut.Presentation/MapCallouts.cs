@@ -182,6 +182,20 @@ internal static class Callouts
                 var fused = risk.Evidence.Where(marks.ContainsKey).Select(id => marks[id].Label);
                 return new MapCallout(evt.Id, CalloutKind.Risk, evt.Source, risk.Zone, [title, .. MapCallout.Wrap("from: ", fused)], [.. risk.Evidence], evt.SimTimeMs, risk.Level >= TarpLevel.Orange);
 
+            // A booking (increment 23) gets its callout once the envelope has booked it; the agent's proposal alone draws none.
+            case Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>().DecisionType == DecisionType.Autonomous:
+                return null;
+
+            case Subjects.MaintenanceWindowBooked:
+                var booked = evt.Read<MaintenanceWindow>();
+                string[] booking =
+                [
+                    $"{Origins.AgentDisplayName(booked.Agent)} · {booked.Equipment}",
+                    $"booked for {PlainText.When(booked.StartSimTimeMs)[3..]}",
+                    $"{SimClock.Format(booked.StartSimTimeMs)} to {SimClock.Format(booked.EndSimTimeMs)}",
+                ];
+                return new MapCallout(evt.Id, CalloutKind.Maintenance, booked.Agent, booked.Zone, booking, [.. booked.Evidence], evt.SimTimeMs, Alert: false);
+
             case Subjects.MaintenanceWindowProposed:
                 var window = evt.Read<MaintenanceWindow>();
                 string[] maintenance =
@@ -226,6 +240,19 @@ internal static class Callouts
         var by = decision.Role.Replace('-', ' ');
         string[] lines = [$"{Origins.AgentDisplayName(agent)} · {window.Equipment}", $"{what} {outcome}", $"by the {by}"];
         return new MapCallout(decisionEvent.Id, CalloutKind.Maintenance, agent, window.Zone, lines, [window.Id], decisionEvent.SimTimeMs, Alert: false);
+    }
+
+    /// <summary>
+    /// The maintenance callout after a person cancelled an agent's booking (increment 23): "booking cancelled by the safety
+    /// officer". It replaces the booking's callout and carries the command's event id.
+    /// </summary>
+    public static MapCallout Cancelled(BusEvent commandEvent, MaintenanceWindow window, string agent)
+    {
+        ArgumentNullException.ThrowIfNull(commandEvent);
+        ArgumentNullException.ThrowIfNull(window);
+        var by = commandEvent.Read<HumanCommand>().Role.Replace('-', ' ');
+        string[] lines = [$"{Origins.AgentDisplayName(agent)} · {window.Equipment}", "booking cancelled", $"by the {by}"];
+        return new MapCallout(commandEvent.Id, CalloutKind.Maintenance, agent, window.Zone, lines, [window.Id], commandEvent.SimTimeMs, Alert: false);
     }
 
     public static bool IsZone(string zone) => MineLayout.Zones.Contains(zone);

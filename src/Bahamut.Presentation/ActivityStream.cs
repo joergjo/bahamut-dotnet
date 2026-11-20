@@ -10,8 +10,8 @@ namespace Bahamut.Presentation;
 /// decisions (inbox approvals and rejections, dispatch by hand), kill switches, and survey reports (increment 18g: the
 /// report an agent acts on in act 5, so the audience sees where the bad data came from).</item>
 /// <item>Out: sensor readings, fleet telemetry, world events (blast, crew positions; the map shows them), the
-/// simulator's status and commands, and the approved command the envelope publishes next to its verdict (the
-/// verdict already says "approved").</item>
+/// simulator's status and commands, and the approved command or booked window the envelope publishes next to its verdict
+/// (the verdict already says "approved" or "booked", increment 23).</item>
 /// </list>
 /// </summary>
 public static class ActivityStream
@@ -20,6 +20,7 @@ public static class ActivityStream
     public const int DefaultLimit = 40;
 
     private static readonly string ApprovedCommand = EventText.ShortSubject(Subjects.FleetCommandApproved);
+    private static readonly string BookedWindow = EventText.ShortSubject(Subjects.MaintenanceWindowBooked);
     private static readonly string KillSwitchPrefix = EventText.ShortSubject(Subjects.KillSwitchPrefix);
     private static readonly string SurveyReport = EventText.ShortSubject(Subjects.SurveyReport);
 
@@ -30,7 +31,7 @@ public static class ActivityStream
         return entry.Category switch
         {
             FeedCategory.Agent or FeedCategory.Decision => true,
-            FeedCategory.Safety => entry.Subject != ApprovedCommand,
+            FeedCategory.Safety => entry.Subject != ApprovedCommand && entry.Subject != BookedWindow,
             FeedCategory.Control => entry.Subject.StartsWith(KillSwitchPrefix, StringComparison.Ordinal),
             FeedCategory.World => entry.Subject == SurveyReport,
             _ => false,
@@ -45,8 +46,9 @@ public static class ActivityStream
         return [.. entries.Where(Shows).OrderByDescending(e => e.Sequence).Take(limit)];
     }
 
-    private static readonly string Proposal = EventText.ShortSubject(Subjects.FleetCommandProposed);
-    private static readonly string Verdict = EventText.ShortSubject(Subjects.EnvelopeVerdict);
+    // A route proposal and its verdict, or a booking and its verdict (increment 23): one line each, matched by command or window id.
+    private static readonly HashSet<string> Proposals = [EventText.ShortSubject(Subjects.FleetCommandProposed), EventText.ShortSubject(Subjects.MaintenanceWindowProposed)];
+    private static readonly HashSet<string> Verdicts = [EventText.ShortSubject(Subjects.EnvelopeVerdict), EventText.ShortSubject(Subjects.MaintenanceVerdict)];
 
     /// <summary>
     /// The column's lines (increment 18f): one plain line per entry, newest first, at most <paramref name="limit"/>. A route
@@ -59,18 +61,18 @@ public static class ActivityStream
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         var shown = entries.Where(Shows).ToList();
-        var proposals = shown.Where(e => e.Subject == Proposal && e.CommandId is not null).Select(e => e.CommandId!).ToHashSet(StringComparer.Ordinal);
+        var proposals = shown.Where(e => Proposals.Contains(e.Subject) && e.CommandId is not null).Select(e => e.CommandId!).ToHashSet(StringComparer.Ordinal);
         var verdicts = shown
-            .Where(e => e.Subject == Verdict && e.CommandId is not null && proposals.Contains(e.CommandId))
+            .Where(e => Verdicts.Contains(e.Subject) && e.CommandId is not null && proposals.Contains(e.CommandId))
             .GroupBy(e => e.CommandId!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
         return
         [
             .. shown
-                .Where(e => !(e.Subject == Verdict && e.CommandId is not null && verdicts.ContainsKey(e.CommandId)))
+                .Where(e => !(Verdicts.Contains(e.Subject) && e.CommandId is not null && verdicts.ContainsKey(e.CommandId)))
                 .OrderByDescending(e => e.Sequence)
                 .Take(limit)
-                .Select(e => e.Subject == Proposal && e.CommandId is not null && verdicts.TryGetValue(e.CommandId, out var verdict)
+                .Select(e => Proposals.Contains(e.Subject) && e.CommandId is not null && verdicts.TryGetValue(e.CommandId, out var verdict)
                     ? new ActivityLine(e, verdict.Plain, verdict)
                     : new ActivityLine(e, e.Plain, null)),
         ];

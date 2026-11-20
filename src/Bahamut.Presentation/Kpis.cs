@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Bahamut.Contracts;
+using Bahamut.Safety.Envelope;
 using Bahamut.Safety.ExclusionZone;
 
 namespace Bahamut.Presentation;
@@ -17,7 +18,12 @@ namespace Bahamut.Presentation;
 /// <param name="StoppedMinutes">Autonomous truck-minutes halted, in manual dispatch or stopped fail-safe.</param>
 /// <param name="ExposureMinutes">Person-minutes in a zone the safety layer has closed (locked, or halted by the exclusion zone
 /// controller): the hazard reference both runs share, with or without agents.</param>
-/// <param name="FanDowntimeMinutes">Minutes of approved maintenance windows (a fan out of service); none are approved yet.</param>
+/// <param name="FanDowntimeMinutes">
+/// Minutes a fan is out of service, booked or expected (increment 23): planned windows (booked by an agent or approved by a
+/// person) in full, or, for a fan nobody planned in time, the expected unplanned failure (<see cref="KpiMeter.FanRepair"/>).
+/// Over the fan's own horizon, not up to <paramref name="UntilSimTimeMs"/>: a window at the next shift change lies hours after
+/// the show.
+/// </param>
 public sealed record KpiValues(
     long UntilSimTimeMs,
     int Trips,
@@ -31,7 +37,7 @@ public sealed record KpiValues(
     /// <summary>One line for the kernel's console and the tests, e.g. "13.6 t/truck-h · autonomy 29% · ...".</summary>
     public string Line() => string.Create(
         CultureInfo.InvariantCulture,
-        $"{TonnesPerTruckHour:0.0} t/truck-h ({Trips} loads, {TruckHours:0.00} truck-h) · autonomy {AutonomousUtilization:0%} · stopped or manual {StoppedMinutes:0} truck-min · exposure {ExposureMinutes:0} person-min · fan out of service {FanDowntimeMinutes:0} min");
+        $"{TonnesPerTruckHour:0.0} t/truck-h ({Trips} loads, {TruckHours:0.00} truck-h) · autonomy {AutonomousUtilization:0%} · stopped or manual {StoppedMinutes:0} truck-min · exposure {ExposureMinutes:0} person-min · fan out of service, booked or expected {FanDowntimeMinutes:0} min");
 }
 
 /// <summary>
@@ -42,8 +48,11 @@ public sealed record KpiValues(
 /// <item>A load is a truck arriving at its loading point (<c>fleet.state</c> idle at it, after being en route).</item>
 /// <item>A zone is closed while locked (<c>zone.lock</c>) or halted (<c>fleet.halt</c> until <c>fleet.halt.lifted</c>), both only
 /// from the exclusion zone controller, as in the envelope and the fleet.</item>
-/// <item>A maintenance window counts as fan downtime once a person approves it (<c>human.decision</c>), for the part of it that
-/// lies within the run so far.</item>
+/// <item>Fan downtime, planned against unplanned (increment 23; one rule for both runs, demo values): a fan with rising
+/// vibration fails <see cref="FanFailsAfter"/> after its first rising reading and is then out for <see cref="FanRepair"/>, unless a
+/// planned window for it starts before that. A planned window is one the envelope booked for an agent (<c>maint.window.booked</c>)
+/// or a person approved (<c>human.decision</c>); it counts its whole length. An approved window that supersedes a booking
+/// replaces it; a person's cancel-booking removes it. The radio baseline has no Maintenance, so its fan is expected to fail.</item>
 /// </list>
 /// </summary>
 public sealed class KpiMeter
@@ -51,12 +60,19 @@ public sealed class KpiMeter
     /// <summary>Tonnes per load (demo value; a fixed load per trip).</summary>
     public const double TonnesPerTrip = 60;
 
+    /// <summary>How long after its first rising vibration reading a fan nobody serviced fails (demo value, increment 23).</summary>
+    public static readonly long FanFailsAfter = SimClock.Minutes(10 * 60);
+
+    /// <summary>How long a failed fan is out of service (demo value, increment 23): twice a planned window.</summary>
+    public static readonly long FanRepair = SimClock.Minutes(4 * 60);
+
     private const double MsPerMinute = 60_000;
 
     private ImmutableSortedDictionary<string, FleetState> trucks = ImmutableSortedDictionary.Create<string, FleetState>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, CrewPosition> crews = ImmutableSortedDictionary.Create<string, CrewPosition>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, MaintenanceWindow> proposed = ImmutableSortedDictionary.Create<string, MaintenanceWindow>(StringComparer.Ordinal);
-    private ImmutableList<MaintenanceWindow> approved = [];
+    private ImmutableSortedDictionary<string, MaintenanceWindow> planned = ImmutableSortedDictionary.Create<string, MaintenanceWindow>(StringComparer.Ordinal);
+    private ImmutableSortedDictionary<string, long> rising = ImmutableSortedDictionary.Create<string, long>(StringComparer.Ordinal);
     private ImmutableSortedSet<string> locked = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
     private ImmutableSortedSet<string> halted = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
     private long? start;
@@ -135,19 +151,37 @@ public sealed class KpiMeter
                 halted = halted.Remove(evt.Read<FleetHaltLifted>().Zone);
                 break;
 
+            case Subjects.SensorVentVibration when evt.Read<VentVibration>() is { Trend: "rising" } vent && !rising.ContainsKey(vent.Fan):
+                rising = rising.Add(vent.Fan, evt.SimTimeMs);
+                break;
+
             case Subjects.MaintenanceWindowProposed:
                 var window = evt.Read<MaintenanceWindow>();
                 proposed = proposed.SetItem(window.Id, window);
                 break;
 
+            case Subjects.MaintenanceWindowBooked when evt.Source == SafetyEnvelope.ComponentName:
+                var booking = evt.Read<MaintenanceWindow>();
+                planned = planned.SetItem(booking.Id, booking);
+                break;
+
             case Subjects.HumanDecision:
                 var decision = evt.Read<HumanDecision>();
-                if (decision.Outcome == DecisionOutcome.Approved && proposed.TryGetValue(decision.RecommendationId, out var booked))
+                if (decision.Outcome == DecisionOutcome.Approved && proposed.TryGetValue(decision.RecommendationId, out var approvedWindow))
                 {
-                    approved = approved.Add(booked);
+                    planned = planned.SetItem(approvedWindow.Id, approvedWindow);
+                    if (approvedWindow.Supersedes is { } replaced)
+                    {
+                        planned = planned.Remove(replaced);
+                    }
+
                     proposed = proposed.Remove(decision.RecommendationId);
                 }
 
+                break;
+
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.CancelBooking, Item: { } cancelled }:
+                planned = planned.Remove(cancelled);
                 break;
         }
     }
@@ -161,8 +195,6 @@ public sealed class KpiMeter
         var truckHours = (truckMs + (truck * span)) / (60 * MsPerMinute);
         var autonomousTotal = autonomousMs + (autonomous * span);
         var stoppedTotal = stoppedMs + (stopped * span);
-        var from = start ?? until;
-        var fanMs = approved.Sum(w => (double)Math.Max(0, Math.Min(w.EndSimTimeMs, until) - Math.Max(w.StartSimTimeMs, from)));
 
         return new KpiValues(
             until,
@@ -172,7 +204,28 @@ public sealed class KpiMeter
             autonomousTotal > 0 ? 1 - (stoppedTotal / autonomousTotal) : 1,
             stoppedTotal / MsPerMinute,
             (exposureMs + (exposure * span)) / MsPerMinute,
-            fanMs / MsPerMinute);
+            FanDowntimeMs() / MsPerMinute);
+    }
+
+    // Planned windows in full; for a failing fan with no planned window before its failure, the expected repair instead.
+    private double FanDowntimeMs()
+    {
+        var total = 0.0;
+        foreach (var fan in rising.Keys.Union(planned.Values.Select(w => w.Equipment), StringComparer.Ordinal))
+        {
+            var windows = planned.Values.Where(w => w.Equipment == fan).ToList();
+            if (rising.TryGetValue(fan, out var first))
+            {
+                var inTime = windows.Where(w => w.StartSimTimeMs < first + FanFailsAfter).ToList();
+                total += inTime.Count > 0 ? inTime.Sum(w => (double)(w.EndSimTimeMs - w.StartSimTimeMs)) : FanRepair;
+            }
+            else
+            {
+                total += windows.Sum(w => (double)(w.EndSimTimeMs - w.StartSimTimeMs));
+            }
+        }
+
+        return total;
     }
 
     /// <summary>How many trucks, autonomous trucks, stopped autonomous trucks and people in closed zones there are right now.</summary>

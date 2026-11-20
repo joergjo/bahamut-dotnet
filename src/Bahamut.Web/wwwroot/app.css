@@ -609,3 +609,8 @@ h1:focus { outline: none; }
 @keyframes ask-spin { to { transform: rotate(360deg); } }
 .ask-answer .ask-question { margin: 0 0 0.15rem; font-size: 0.75rem; color: var(--muted); }
 .ask-answer.not-grounded .model-label { color: var(--warning); }
+
+/* Cancel booking (increment 23, Q&A mode): on an agent's booking in the activity column. */
+.cancel-booking { margin-top: 0.4rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.8rem; cursor: default; }
+.cancel-booking-button { font-size: 0.8rem; padding: 0.15rem 0.5rem; }
+.booking-cancelled { margin: 0.3rem 0 0; font-size: 0.8rem; }

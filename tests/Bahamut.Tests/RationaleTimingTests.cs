@@ -48,7 +48,7 @@ public class RationaleTimingTests
             var texts = second.Where(e => e.Payload.TryGetProperty("rationale", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.Object)
                 .Select(e => e.Payload.GetProperty("rationale").GetProperty("text").GetString())
                 .ToList();
-            Assert.Equal(16, texts.Count); // fourteen rationales; the envelope copies two onto fleet.cmd.approved (the stops in acts 3 and 5)
+            Assert.Equal(17, texts.Count); // fourteen rationales; the envelope copies two onto fleet.cmd.approved (the stops in acts 3 and 5) and one onto maint.window.booked (act 2, increment 23)
             Assert.All(texts, t => Assert.Equal("From the model.", t));
         });
     }

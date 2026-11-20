@@ -123,6 +123,10 @@ public static class Origins
                 ? "E1–E6"
                 : string.Join(' ', v.Violations.Select(x => x.Rule).Distinct(StringComparer.Ordinal)),
             Subjects.FleetCommandApproved => "E1–E6",
+            Subjects.MaintenanceVerdict when evt.Read<MaintenanceVerdict>() is var v => v.Approved
+                ? RuleText.BookingChecks
+                : string.Join(' ', v.Violations.Select(x => x.Rule).Distinct(StringComparer.Ordinal)),
+            Subjects.MaintenanceWindowBooked => RuleText.BookingChecks,
             _ => null,
         };
     }

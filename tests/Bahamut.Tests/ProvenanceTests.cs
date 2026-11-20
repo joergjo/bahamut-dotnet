@@ -68,6 +68,8 @@ public class ProvenanceTests
             ["fleet.halt.lifted"] = Provenance.SafetyLayer,
             ["envelope.verdict"] = Provenance.SafetyLayer,
             ["fleet.cmd.approved"] = Provenance.SafetyLayer,
+            ["envelope.maint.verdict"] = Provenance.SafetyLayer,
+            ["maint.window.booked"] = Provenance.SafetyLayer,
             ["risk.zone"] = Provenance.Agent,
             ["risk.recommendation"] = Provenance.Agent,
             ["fleet.cmd.proposed"] = Provenance.Agent,
@@ -97,25 +99,29 @@ public class ProvenanceTests
         Assert.Equal(
             [
                 "exclusion-zone-0001 X1", // blast lock on section-3
+                "safety-envelope-0001 E8–E10", // act 2: Maintenance's booking passes the maintenance rules (increment 23)
+                "safety-envelope-0002 E8–E10",
                 "exclusion-zone-0002 X2", // seismic halt in section-4
-                "safety-envelope-0001 E3", // act 3: the ramp route
-                "safety-envelope-0002 E7", // via section-1, where crew-b works (increment 19)
-                "safety-envelope-0003 E1 E2 E3 E7", // the long way through section-4 and section-3
-                "safety-envelope-0004 E1–E6", // the stop at the decline
-                "safety-envelope-0005 E1–E6",
-                "safety-envelope-0006 E1 E2 E3", // act 5: truck-c's routes into locked section-3
-                "safety-envelope-0007 E1 E3",
-                "safety-envelope-0008 E1 E3 E7",
-                "safety-envelope-0009 E1–E6", // the stop at the crusher
-                "safety-envelope-0010 E1–E6",
+                "safety-envelope-0003 E3", // act 3: the ramp route
+                "safety-envelope-0004 E7", // via section-1, where crew-b works (increment 19)
+                "safety-envelope-0005 E1 E2 E3 E7", // the long way through section-4 and section-3
+                "safety-envelope-0006 E1–E6", // the stop at the decline
+                "safety-envelope-0007 E1–E6",
+                "safety-envelope-0008 E1 E2 E3", // act 5: truck-c's routes into locked section-3
+                "safety-envelope-0009 E1 E3",
+                "safety-envelope-0010 E1 E3 E7",
+                "safety-envelope-0011 E1–E6", // the stop at the crusher
+                "safety-envelope-0012 E1–E6",
                 "exclusion-zone-0003 X1", // re-entry window elapsed
                 "exclusion-zone-0004 X5", // seismic halt lifted
             ],
             Rules(Seismic));
         Assert.Equal(
             [
-                "safety-envelope-0001 E1–E6",
-                "safety-envelope-0002 E1–E6",
+                "safety-envelope-0001 E8–E10", // fan-2a's window booked (increment 23)
+                "safety-envelope-0002 E8–E10",
+                "safety-envelope-0003 E1–E6",
+                "safety-envelope-0004 E1–E6",
                 "exclusion-zone-0001 X4", // gas lock
                 "exclusion-zone-0002 X4", // gas halt
                 "exclusion-zone-0003 X4", // gas lock released
@@ -182,7 +188,7 @@ public class ProvenanceTests
 
         Assert.Equal(" + 4", Of("safety-risk-0002")); // fused seismic, fan, blast and crew
         Assert.Equal("Safety Risk safety-risk-0002 + 0", Of("fleet-dispatch-0001"));
-        Assert.Equal("Safety Risk safety-risk-0002, Safety layer safety-envelope-0001 + 0", Of("fleet-dispatch-0002"));
+        Assert.Equal("Safety Risk safety-risk-0002, Safety layer safety-envelope-0003 + 0", Of("fleet-dispatch-0002"));
         Assert.Equal("Safety Risk safety-risk-0002 + 2", Of("shift-planning-0001"));
         Assert.Equal(" + 0", Of("exclusion-zone-0002"));
     }
@@ -205,7 +211,7 @@ public class ProvenanceTests
         // (E3, E7, E1), and dispatch stops truck-a at the decline (increment 19).
         Assert.Equal(
             [
-                "maintenance-0001 Maintenance section-4 fresh: Maintenance · fan-4b / later: at the next shift change / T+08:00:00 to T+10:00:00",
+                "safety-envelope-0002 Maintenance section-4 fresh: Maintenance · fan-4b / booked for the shift change / T+08:00:00 to T+10:00:00",
                 "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange / from: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
                 "fleet-dispatch-0001 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
                 "fleet-dispatch-0002 Fleet Dispatch decline>section-1>section-2 fresh: ✗ into zone with people",
@@ -254,7 +260,7 @@ public class ProvenanceTests
         Assert.Empty(Describe(MapAt(Methane, "T+00:00")));
         Assert.Equal(
             [
-                "maintenance-0001 Maintenance section-2 fresh: Maintenance · fan-2a / later: at the next shift change / T+08:00:00 to T+10:00:00",
+                "safety-envelope-0002 Maintenance section-2 fresh: Maintenance · fan-2a / booked for the shift change / T+08:00:00 to T+10:00:00",
                 "safety-risk-0002 Risk section-2 fresh: Safety Risk · orange / from: fan-2a vibration, / methane 0.6%, crew-c (3)",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: ✓ approved",
             ],
@@ -282,7 +288,7 @@ public class ProvenanceTests
     {
         var events = Logs[Seismic];
         var map = new MineMap();
-        foreach (var evt in events.TakeWhile(e => e.Id != "safety-envelope-0001"))
+        foreach (var evt in events.TakeWhile(e => e.Id != "safety-envelope-0003"))
         {
             map.Add(evt);
         }
@@ -290,9 +296,9 @@ public class ProvenanceTests
         var pending = Assert.Single(map.Snapshot.Proposals);
         Assert.Equal((RouteVerdict.Pending, (string?)null, "waiting for the safety layer", Provenance.Agent), (pending.Verdict, pending.VerdictEventId, pending.VerdictText, pending.Provenance));
 
-        map.Add(events.Single(e => e.Id == "safety-envelope-0001"));
+        map.Add(events.Single(e => e.Id == "safety-envelope-0003"));
         var rejected = Assert.Single(map.Snapshot.Proposals);
-        Assert.Equal((RouteVerdict.Rejected, "safety-envelope-0001", "✗ next to orange zone"), (rejected.Verdict, rejected.VerdictEventId, rejected.VerdictText));
+        Assert.Equal((RouteVerdict.Rejected, "safety-envelope-0003", "✗ next to orange zone"), (rejected.Verdict, rejected.VerdictEventId, rejected.VerdictText));
         Assert.Equal(["E3"], rejected.Rules);
     }
 

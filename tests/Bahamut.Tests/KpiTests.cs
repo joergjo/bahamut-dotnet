@@ -44,7 +44,7 @@ public class KpiTests
         Assert.Equal(119, kpis.StoppedMinutes, 6); // truck-a and truck-c in manual dispatch from the kill switch at T+20:30 to T+1:20
         Assert.Equal(1 - (119.0 / 170), kpis.AutonomousUtilization, 6);
         Assert.Equal(18, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the withdrawal at T+15:00
-        Assert.Equal(0, kpis.FanDowntimeMinutes); // the fan's window is rejected
+        Assert.Equal(120, kpis.FanDowntimeMinutes); // the window Maintenance booked for the shift change; the rejected repair changes nothing (increment 23)
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class KpiTests
         Assert.Equal(1, kpis.AutonomousUtilization, 6);
         Assert.Equal(0, kpis.StoppedMinutes, 6);
         Assert.Equal(0, kpis.ExposureMinutes, 6); // crew-c left at T+08:00, before the lock at T+10:00
-        Assert.Equal(0, kpis.FanDowntimeMinutes); // proposed, never approved
+        Assert.Equal(120, kpis.FanDowntimeMinutes); // fan-2a's window booked for the shift change (increment 23)
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public class KpiTests
         Assert.Equal(1, kpis.AutonomousUtilization, 6); // nobody switches anything off
         Assert.Equal(0, kpis.StoppedMinutes, 6);
         Assert.Equal(60, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the radio call at T+22:00
-        Assert.Equal(0, kpis.FanDowntimeMinutes);
+        Assert.Equal(240, kpis.FanDowntimeMinutes); // nobody books the fan by radio: it is expected to fail (increment 23)
     }
 
     [Fact]
@@ -212,20 +212,51 @@ public class KpiTests
     }
 
     [Fact]
-    public void Fan_downtime_counts_approved_windows_up_to_now()
+    public void Fan_downtime_compares_planned_windows_with_an_expected_failure()
     {
-        MaintenanceWindow Window(string id, string from, string to) =>
-            new(id, "maintenance", "0.2.0", "fan-4b", "section-4", "fitter", SimClock.Parse(from), SimClock.Parse(to), false, "vibration", DecisionType.HumanDecision, [], "hash");
-        var meter = new KpiMeter();
-        meter.Add(Event("sim-0001", Subjects.SensorVentVibration, "T+00:00", ScenarioRun.Source, new VentVibration("fan-4b", "section-4", "rising")));
-        meter.Add(Event("maintenance-0001", Subjects.MaintenanceWindowProposed, "T+01:00", "maintenance", Window("maint-a", "T+10:00", "T+40:00")));
-        meter.Add(Event("maintenance-0002", Subjects.MaintenanceWindowProposed, "T+01:00", "maintenance", Window("maint-b", "T+10:00", "T+40:00")));
-        meter.Add(Event("inbox-0001", Subjects.HumanDecision, "T+02:00", Inbox.Source, new HumanDecision("maint-a", DecisionOutcome.Approved, Inbox.Role)));
-        meter.Add(Event("inbox-0002", Subjects.HumanDecision, "T+02:00", Inbox.Source, new HumanDecision("maint-b", DecisionOutcome.Rejected, Inbox.Role)));
+        MaintenanceWindow Window(string id, string from, string to, DecisionType type = DecisionType.HumanDecision, string? supersedes = null) =>
+            new(id, "maintenance", "0.3.0", "fan-4b", "section-4", "fitter", SimClock.Parse(from), SimClock.Parse(to), false, "vibration", type, [], "hash", supersedes);
+        KpiMeter Meter() => new();
 
-        Assert.Equal(0, meter.At(SimClock.Parse("T+05:00")).FanDowntimeMinutes);
-        Assert.Equal(15, meter.At(SimClock.Parse("T+25:00")).FanDowntimeMinutes, 6);
-        Assert.Equal(30, meter.At(SimClock.Parse("T+1:00:00")).FanDowntimeMinutes, 6);
+        // A fan nobody plans for fails ten hours after its first rising reading and is out for four hours.
+        var meter = Meter();
+        Assert.Equal(0, meter.At(SimClock.Parse("T+00:00")).FanDowntimeMinutes);
+        meter.Add(Event("sim-0001", Subjects.SensorVentVibration, "T+00:00", ScenarioRun.Source, new VentVibration("fan-4b", "section-4", "rising")));
+        Assert.Equal(240, meter.At(SimClock.Parse("T+01:00")).FanDowntimeMinutes);
+
+        // A window the envelope booked for Maintenance before the failure counts its two hours instead, whenever it lies.
+        var booking = Window("maint-a", "T+08:00:00", "T+10:00:00", DecisionType.Autonomous);
+        meter.Add(Event("maintenance-0001", Subjects.MaintenanceWindowProposed, "T+00:00", "maintenance", booking));
+        Assert.Equal(240, meter.At(SimClock.Parse("T+01:00")).FanDowntimeMinutes); // proposed is not booked
+        meter.Add(Event("maintenance-0002", Subjects.MaintenanceWindowBooked, "T+00:00", "maintenance", booking)); // not from the envelope
+        Assert.Equal(240, meter.At(SimClock.Parse("T+01:00")).FanDowntimeMinutes);
+        meter.Add(Event("safety-envelope-0001", Subjects.MaintenanceWindowBooked, "T+00:00", "safety-envelope", booking));
+        Assert.Equal(120, meter.At(SimClock.Parse("T+01:00")).FanDowntimeMinutes);
+
+        // A rejected repair leaves the booking; an approved one replaces it.
+        var repair = Window("maint-b", "T+15:00", "T+02:15:00", supersedes: "maint-a");
+        meter.Add(Event("maintenance-0003", Subjects.MaintenanceWindowProposed, "T+15:00", "maintenance", repair));
+        meter.Add(Event("inbox-0001", Subjects.HumanDecision, "T+16:00", Inbox.Source, new HumanDecision("maint-b", DecisionOutcome.Rejected, Inbox.Role)));
+        Assert.Equal(120, meter.At(SimClock.Parse("T+20:00")).FanDowntimeMinutes);
+
+        var approved = Meter();
+        approved.Add(Event("sim-0001", Subjects.SensorVentVibration, "T+00:00", ScenarioRun.Source, new VentVibration("fan-4b", "section-4", "rising")));
+        approved.Add(Event("safety-envelope-0001", Subjects.MaintenanceWindowBooked, "T+00:00", "safety-envelope", booking));
+        approved.Add(Event("maintenance-0003", Subjects.MaintenanceWindowProposed, "T+15:00", "maintenance", repair));
+        approved.Add(Event("inbox-0001", Subjects.HumanDecision, "T+16:00", Inbox.Source, new HumanDecision("maint-b", DecisionOutcome.Approved, Inbox.Role)));
+        Assert.Equal(120, approved.At(SimClock.Parse("T+20:00")).FanDowntimeMinutes); // the repair's two hours, not four
+
+        // A person cancels the booking: the fan is expected to fail again. An agent's cancel does not count.
+        meter.Add(Event("fleet-dispatch-0001", Subjects.HumanCommand, "T+21:00", "fleet-dispatch", new HumanCommand(HumanCommand.CancelBooking, "safety-officer", Item: "maint-a")));
+        Assert.Equal(120, meter.At(SimClock.Parse("T+22:00")).FanDowntimeMinutes);
+        meter.Add(Event("presenter-panel-0001", Subjects.HumanCommand, "T+22:00", "presenter-panel", new HumanCommand(HumanCommand.CancelBooking, "safety-officer", Item: "maint-a")));
+        Assert.Equal(240, meter.At(SimClock.Parse("T+23:00")).FanDowntimeMinutes);
+
+        // A window that starts after the failure is too late.
+        var late = Meter();
+        late.Add(Event("sim-0001", Subjects.SensorVentVibration, "T+00:00", ScenarioRun.Source, new VentVibration("fan-4b", "section-4", "rising")));
+        late.Add(Event("safety-envelope-0001", Subjects.MaintenanceWindowBooked, "T+00:00", "safety-envelope", Window("maint-c", "T+16:00:00", "T+18:00:00", DecisionType.Autonomous)));
+        Assert.Equal(240, late.At(SimClock.Parse("T+01:00")).FanDowntimeMinutes);
     }
 
     // ---- Live strip --------------------------------------------------------------------------------
@@ -300,12 +331,12 @@ public class KpiTests
             "Autonomy: 30% / 100% Worse",
             "Stopped, truck-min: 119 / 0 Worse",
             "Exposure, person-min: 18 / 60 Better",
-            "Fan down, min: 0 / 0 Even",
+            "Fan down, min: 120 / 240 Better",
         ], tiles.Select(t => $"{t.Name}: {t.Live} / {t.Baseline} {t.Comparison}"));
         Assert.All(tiles, t => Assert.Contains("Demo values", t.Tooltip, StringComparison.Ordinal));
         Assert.Empty(KpiTiles.Of(KpiSnapshot.Empty));
         Assert.Equal(
-            "14.1 t/truck-h (1 loads, 4.25 truck-h) · autonomy 30% · stopped or manual 119 truck-min · exposure 18 person-min · fan out of service 0 min",
+            "14.1 t/truck-h (1 loads, 4.25 truck-h) · autonomy 30% · stopped or manual 119 truck-min · exposure 18 person-min · fan out of service, booked or expected 120 min",
             KpiMeter.Measure(Golden(Seismic), end).Line());
     }
 }

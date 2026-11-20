@@ -132,7 +132,7 @@ public static class KpiTiles
             Tile("Exposure, person-min", live.ExposureMinutes, radio?.ExposureMinutes, "0", higherIsBetter: false,
                 "Person-minutes in a zone the safety layer has closed (locked or halted). The radio baseline has no agents: people act on the radio after fixed delays."),
             Tile("Fan down, min", live.FanDowntimeMinutes, radio?.FanDowntimeMinutes, "0", higherIsBetter: false,
-                "Minutes a fan is out of service for an approved maintenance window."),
+                "Minutes a failing fan is out of service, booked or expected: a window planned in time (booked by Maintenance or approved by a person) counts its two hours; a fan nobody planned for is expected to fail and be out for four. Over the fan's horizon, hours past the show."),
         ];
     }
 

@@ -28,16 +28,16 @@ public class ActivityStreamTests
                 "exclusion-zone-0004",  // T+42:00 halt on section-4 lifted (X5)
                 "exclusion-zone-0003",  // T+30:00 section-3 released
                 "sim-0011",             // T+20:30 kill switch for fleet-dispatch
-                "safety-envelope-0009", "fleet-dispatch-0010", "fleet-dispatch-0009", // T+20:00 truck-c stopped, handed to a person
-                "safety-envelope-0008", "fleet-dispatch-0008", "safety-envelope-0007", "fleet-dispatch-0007", "safety-envelope-0006", "fleet-dispatch-0006",
+                "safety-envelope-0011", "fleet-dispatch-0010", "fleet-dispatch-0009", // T+20:00 truck-c stopped, handed to a person
+                "safety-envelope-0010", "fleet-dispatch-0008", "safety-envelope-0009", "fleet-dispatch-0007", "safety-envelope-0008", "fleet-dispatch-0006",
                 "sim-0010",             // T+20:00 the wrong survey report
                 "sim-0009",             // T+16:00 the safety officer rejects the repair
                 "shift-planning-0001", "maintenance-0002",
                 "sim-0008",             // T+15:00 the safety officer's approval
-                "safety-envelope-0004", "fleet-dispatch-0005", "fleet-dispatch-0004", // T+12:00 truck-a stopped, handed to a person (increment 19)
-                "safety-envelope-0003", "fleet-dispatch-0003", "safety-envelope-0002", "fleet-dispatch-0002", "safety-envelope-0001", "fleet-dispatch-0001",
+                "safety-envelope-0006", "fleet-dispatch-0005", "fleet-dispatch-0004", // T+12:00 truck-a stopped, handed to a person (increment 19)
+                "safety-envelope-0005", "fleet-dispatch-0003", "safety-envelope-0004", "fleet-dispatch-0002", "safety-envelope-0003", "fleet-dispatch-0001",
                 "safety-risk-0003", "safety-risk-0002", "exclusion-zone-0002",
-                "maintenance-0001",
+                "safety-envelope-0001", "maintenance-0001", // T+11:30 Maintenance books fan-4b's window, the envelope checks it (increment 23)
                 "safety-risk-0001", "exclusion-zone-0001",
             ],
             activity.Select(e => e.Id));
@@ -53,11 +53,12 @@ public class ActivityStreamTests
 
         Assert.NotEmpty(activity);
         Assert.DoesNotContain(activity, e => e.Category is FeedCategory.Sensor or FeedCategory.Telemetry || (e.Category == FeedCategory.World && e.Subject != "survey.report"));
-        Assert.DoesNotContain(activity, e => e.Subject is "fleet.cmd.approved" or "sim.status" or "sim.control");
+        Assert.DoesNotContain(activity, e => e.Subject is "fleet.cmd.approved" or "maint.window.booked" or "sim.status" or "sim.control");
 
-        // Everything an agent, the safety layer or a person published is shown, apart from the approved command.
+        // Everything an agent, the safety layer or a person published is shown, apart from the envelope's copies of an approved
+        // command or a booked window (increment 23).
         Assert.All(
-            entries.Where(e => e.Category is FeedCategory.Agent or FeedCategory.Decision || (e.Category == FeedCategory.Safety && e.Subject != "fleet.cmd.approved")),
+            entries.Where(e => e.Category is FeedCategory.Agent or FeedCategory.Decision || (e.Category == FeedCategory.Safety && e.Subject is not "fleet.cmd.approved" and not "maint.window.booked")),
             e => Assert.Contains(e, activity));
         Assert.Equal(activity.OrderByDescending(e => e.Sequence), activity);
     }
@@ -112,30 +113,28 @@ public class ActivityStreamTests
     [Fact]
     public void Needs_a_person_lists_the_awaited_item_first_then_newest_first()
     {
-        // The pause at T+12:00: the withdrawal and, since increment 19, truck-a's hand-over (act 3); the maintenance window at
-        // the shift change (T+08:00) can wait, so it is a quiet line under "later" (increment 18e). No gate yet.
+        // The pause at T+12:00: the withdrawal and, since increment 19, truck-a's hand-over (act 3). The maintenance window at
+        // the shift change (T+08:00) is Maintenance's own booking since increment 23: no card and no "later" line. No gate yet.
         var paused = GoldenInbox(e => e.Id == "sim-0008");
         Assert.Null(NeedsAPerson.AwaitedItem(paused));
-        Assert.Equal(["rec-section-4-orange-sim-0007", "rec-truck-a-manual-safety-envelope-0003"], NeedsAPerson.Items(paused).Select(i => i.Id));
+        Assert.Equal(["rec-section-4-orange-sim-0007", "rec-truck-a-manual-safety-envelope-0005"], NeedsAPerson.Items(paused).Select(i => i.Id));
+        Assert.Empty(NeedsAPerson.Later(paused));
 
         // While act 3 is held back by the reveal, its hand-over card waits too (increment 19): only what the reveal showed.
         HashSet<string> act2 = ["safety-risk-0003", "maintenance-0001"];
         Assert.Equal(["rec-section-4-orange-sim-0007"], NeedsAPerson.Items(paused, act2).Select(i => i.Id));
-        Assert.Equal(["maint-fan-4b-sim-0006"], NeedsAPerson.Later(paused, act2).Select(i => i.Id));
-        Assert.Empty(NeedsAPerson.Later(paused, new HashSet<string>()));
-        Assert.Equal(["maint-fan-4b-sim-0006"], NeedsAPerson.Later(paused).Select(i => i.Id));
 
         // A gate on the older item puts it first.
         var gate = BusEvent.Create("sim-status-9", Subjects.SimStatus, SimClock.Parse("T+15:00"), "simulator",
-            new SimStatus(SimState.Waiting, null, "safety-officer", "maint-fan-4b-sim-0006"));
+            new SimStatus(SimState.Waiting, null, "safety-officer", "rec-truck-a-manual-safety-envelope-0005"));
         var waiting = GoldenInbox(e => e.Id == "sim-0008", gate);
-        Assert.Equal("maint-fan-4b-sim-0006", NeedsAPerson.AwaitedItem(waiting));
-        Assert.Equal(["maint-fan-4b-sim-0006", "rec-section-4-orange-sim-0007", "rec-truck-a-manual-safety-envelope-0003"], NeedsAPerson.Items(waiting).Select(i => i.Id));
-        Assert.Equal(["maint-fan-4b-sim-0006"], NeedsAPerson.Items(waiting, new HashSet<string>()).Select(i => i.Id)); // a gate always shows
+        Assert.Equal("rec-truck-a-manual-safety-envelope-0005", NeedsAPerson.AwaitedItem(waiting));
+        Assert.Equal(["rec-truck-a-manual-safety-envelope-0005", "rec-section-4-orange-sim-0007"], NeedsAPerson.Items(waiting).Select(i => i.Id));
+        Assert.Equal(["rec-truck-a-manual-safety-envelope-0005"], NeedsAPerson.Items(waiting, new HashSet<string>()).Select(i => i.Id)); // a gate always shows
 
         // Act 5 before the kill: Fleet Dispatch hands truck-c over to a person (T+20:00).
         var act5 = GoldenInbox(e => e.Id == "sim-0011");
-        Assert.Equal("rec-truck-c-manual-safety-envelope-0008", NeedsAPerson.Items(act5)[0].Id);
+        Assert.Equal("rec-truck-c-manual-safety-envelope-0010", NeedsAPerson.Items(act5)[0].Id);
 
         // The end: the dispatch items for truck-a and truck-c (T+20:30) first, then the roster (T+15:00). The hand-over
         // recommendations for truck-a and truck-c are superseded by their dispatch items (increments 18g, 19); the repair was

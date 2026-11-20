@@ -40,3 +40,7 @@ Three of the plan's assumptions did not hold against the simulator, and the user
 - On stage, at the end of the show, the strip reads 41.4 / 41.4 t per truck-hour, 88 % / 100 % autonomy, 7 / 0 stopped minutes and 18 / 60 exposure. The clock has not run its hour yet.
 - The numbers depend on demo assumptions, and the tooltips and the README say so. The simulator has no haul cycle (a truck drives once to its loading point), so loads are few and tonnes per truck-hour hardly differ. The radio delays decide the baseline's exposure: a 3-minute withdrawal would equal the run with agents (pinned by a test). Lost-time injuries are not modelled; exposure stands in for them.
 - The stage run passed twice in a row with the strip.
+
+## Implementation notes (increment 23)
+
+- Fan downtime now has a source (decision 0017): planned windows (booked by the envelope for Maintenance, or approved by a person) count their whole length; a fan nobody planned for in time is expected to fail 10 h after its first rising reading and be out for 4 h. Counted over the fan's horizon, not up to the measured time, and labelled "booked or expected". Both scenarios: 120 / 240 min. The other measures are unchanged.

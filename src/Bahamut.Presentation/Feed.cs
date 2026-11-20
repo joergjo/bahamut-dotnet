@@ -333,7 +333,12 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             CommandOf(evt))
         {
             ItemId = ItemIdOf(evt),
-            Decides = evt.Subject == Subjects.HumanDecision ? evt.Read<HumanDecision>().RecommendationId : null,
+            Decides = evt.Subject switch
+            {
+                Subjects.HumanDecision => evt.Read<HumanDecision>().RecommendationId,
+                Subjects.HumanCommand => evt.Read<HumanCommand>().Item, // a cancelled booking (increment 23)
+                _ => null,
+            },
             Comment = evt.Subject == Subjects.HumanDecision ? evt.Read<HumanDecision>().Comment : null,
         };
     }
@@ -360,6 +365,8 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
         {
             Subjects.FleetCommandProposed or Subjects.FleetCommandApproved => evt.Read<FleetCommand>().Id,
             Subjects.EnvelopeVerdict => evt.Read<EnvelopeVerdict>().CommandId,
+            Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is { DecisionType: DecisionType.Autonomous } booking => booking.Id,
+            Subjects.MaintenanceVerdict => evt.Read<MaintenanceVerdict>().WindowId,
             _ => null,
         };
     }
@@ -397,6 +404,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             },
             Subjects.RiskRecommendation => FeedTone.Alert,
             Subjects.EnvelopeVerdict => evt.Read<EnvelopeVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
+            Subjects.MaintenanceVerdict => evt.Read<MaintenanceVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
             Subjects.FleetRecommendation => FeedTone.Warning,
             Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,
             Subjects.FleetState => evt.Read<FleetState>().Status is TruckStatus.Halted or TruckStatus.ManualDispatch or TruckStatus.FailSafe ? FeedTone.Warning : FeedTone.Normal,

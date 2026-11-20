@@ -1,12 +1,13 @@
 # Rationale prompt of the Maintenance agent. Bump the version whenever anything below the
 # --- line changes; the version is part of the rationale cache key.
-# Placeholders: fan, zone, window, qualification, situation.
+# Placeholders: fan, zone, window, qualification, situation, decision.
 name: maintenance
-version: 3
+version: 4
 ---
-Explain to the maintenance planner, in at most two sentences of plain text, why this maintenance window is proposed for ventilation fan {{fan}} in {{zone}} and why it falls when it does. Use only the facts given; do not add events, numbers, places or actions. A person approves the window.
+Explain to the maintenance planner, in at most two sentences of plain text, why this maintenance window is proposed for ventilation fan {{fan}} in {{zone}} and why it falls when it does. Use only the facts given; do not add events, numbers, places or actions, and say who decides as the facts state it.
 
 Fan: {{fan}} in {{zone}}
 Proposed window: {{window}}
 Work needs: a {{qualification}}
 Situation: {{situation}}
+Who decides: {{decision}}

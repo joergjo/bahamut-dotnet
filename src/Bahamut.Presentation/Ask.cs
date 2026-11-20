@@ -80,6 +80,9 @@ public static class Ask
         return entry.Subject switch
         {
             var s when s == RiskZone => ["Why this level?", WhatIsThisBasedOn],
+            var s when s == MaintenanceWindow && IsBooking(line) => line.Verdict is { Tone: FeedTone.Warning }
+                ? ["Why was this not booked?", WhatIsThisBasedOn]
+                : ["Why did the agent book this?", WhatIsThisBasedOn, "What happens if a person cancels it?"],
             var s when s == RiskRecommendation || s == MaintenanceWindow || s == Roster => [WhyWasThisNeeded, WhatIsThisBasedOn, WhatIfApproved],
             var s when s == FleetRecommendation => ["Why does a person take over?", WhatIsThisBasedOn, WhatIfApproved],
             var s when s == Proposal => [line.Verdict is { Tone: FeedTone.Warning } ? "Why was this rejected?" : WhyWasThisNeeded, WhatIsThisBasedOn],
@@ -87,6 +90,16 @@ public static class Ask
             _ when entry.Provenance == Provenance.SafetyLayer => ["Why did the safety layer do this?", WhatIsThisBasedOn],
             _ => [],
         };
+    }
+
+    /// <summary>
+    /// The line is an agent's booking (increment 23): a maintenance window nobody needs to approve. Its verdict line says whether the
+    /// envelope booked it.
+    /// </summary>
+    public static bool IsBooking(ActivityLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.Entry.Subject == MaintenanceWindow && !line.Entry.NeedsDecision;
     }
 
     /// <summary>The question as it keys the cache: trimmed, single spaces, lower case.</summary>
@@ -177,6 +190,8 @@ public static class Ask
                 "If a person approves, every crew in the zone walks to its muster zone; if they reject, it is logged and Safety Risk does not recommend it again for this zone at this level.",
             var s when s == FleetRecommendation =>
                 "If a person approves, the truck waits for a person to dispatch it by hand; if they reject, the truck stays where Fleet Dispatch stopped it.",
+            var s when s == MaintenanceWindow && !entry.NeedsDecision =>
+                "Nobody needs to approve it: the agent books it once the safety layer has checked it. A person can cancel the booking; the fan is then not serviced at the shift change, and Maintenance books nothing more for it.",
             var s when s == MaintenanceWindow => "Approving or rejecting it is only logged: the demo does not schedule maintenance.",
             var s when s == Roster => "Approving or rejecting it is only logged: the crew is not reassigned, and the flags stay on record.",
             _ => null,
