@@ -1,10 +1,13 @@
+using Bahamut.Contracts;
 using Bahamut.Demo.Kernel;
+using Bahamut.Presentation;
 using Bahamut.Scenario;
 
-// Usage: dotnet run --project src/Bahamut.Demo.Kernel -- [scenario] [--jsonl]
+// Usage: dotnet run --project src/Bahamut.Demo.Kernel -- [scenario] [--jsonl] [--baseline]
 //        dotnet run --project src/Bahamut.Demo.Kernel -- [scenario] --check-cache [--cache=dir] [--model=tag]
 //   scenario       built-in scenario name (default: seismic-after-blast)
 //   --jsonl        print the JSON Lines event log (the golden-log format) instead of the table
+//   --baseline     play the radio baseline instead (no agents, people on the radio with fixed delays)
 //   --check-cache  check that the rationale cache holds every text the scenario needs; exit code 0 if
 //                  complete, 2 if entries are missing. Cache directory: --cache=, else
 //                  BAHAMUT_RATIONALE_CACHE, else rationale-cache. Model tag: --model=, else Llm__Model,
@@ -34,8 +37,10 @@ if (args.Contains("--check-cache"))
     return report.Complete ? 0 : 2;
 }
 
-var kernel = new DemoKernel(DemoComponents.Create());
-var events = await kernel.RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.ByName(name)), CancellationToken.None);
+var scenario = BuiltInScenarios.ByName(name);
+var baseline = args.Contains("--baseline");
+var kernel = new DemoKernel(baseline ? RadioBaseline.Components() : DemoComponents.Create());
+var events = await kernel.RunAsync(baseline ? RadioBaseline.Schedule(scenario) : ScenarioCompiler.Schedule(scenario), CancellationToken.None);
 
 if (args.Contains("--jsonl"))
 {
@@ -43,11 +48,22 @@ if (args.Contains("--jsonl"))
     return 0;
 }
 
-Console.WriteLine($"Scenario '{name}' - components: {string.Join(", ", kernel.ComponentNames)} - rationales: template text");
+Console.WriteLine(baseline
+    ? $"Scenario '{name}', radio baseline - components: {string.Join(", ", kernel.ComponentNames)} - no agents"
+    : $"Scenario '{name}' - components: {string.Join(", ", kernel.ComponentNames)} - rationales: template text");
 Console.WriteLine();
 Console.Write(EventLog.ToTable(events));
 Console.WriteLine();
 Console.WriteLine($"{events.Count} events.");
+
+// The success measures (increment 22), demo values: this run and the other one, over the same time.
+var end = RadioBaseline.End(scenario);
+var agents = KpiMeter.Measure(baseline ? await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Schedule(scenario), CancellationToken.None) : events, end);
+var radio = KpiMeter.Measure(baseline ? events : RadioBaseline.Run(scenario), end);
+Console.WriteLine();
+Console.WriteLine($"Success measures, {SimClock.Format(events[0].SimTimeMs)} to {SimClock.Format(end)} (demo values):");
+Console.WriteLine($"  with agents     {agents.Line()}");
+Console.WriteLine($"  radio baseline  {radio.Line()}");
 return 0;
 
 string? Option(string prefix) =>

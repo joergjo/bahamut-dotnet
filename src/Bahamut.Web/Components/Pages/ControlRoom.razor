@@ -4,6 +4,7 @@
 @inject MineMap MineMap
 @inject Inbox Inbox
 @inject LiveControl Control
+@inject KpiStrip Kpis
 @inject BusPublisher Publisher
 @inject RevealPump Reveal
 
@@ -38,6 +39,8 @@
     <div class="room-grid">
         <section class="room-map">
             <MineMapView Map="map" Class="fill" Focus="focus" OnZoneClick="SelectZone" SelectedZone="@selectedZone" />
+            @* The success measures over the map's top right (increment 22): the header has no room left at 1920x1080. *@
+            <KpiStripView Snapshot="kpis" />
             @if (SelectedZoneView is not null)
             {
                 <ZoneActions Zone="SelectedZoneView" People="PeopleInSelectedZone" CanSend="panel.CanReset" Busy="busy" OnSend="SendAsync" OnClose="CloseZone" />
@@ -121,6 +124,7 @@
     private MapSnapshot map = null!;
     private InboxSnapshot inbox = null!;
     private PanelSnapshot panel = null!;
+    private KpiSnapshot kpis = KpiSnapshot.Empty;
     private IReadOnlyList<ActivityLine> activity = [];
     private bool busy;
     private bool chapterHeld;
@@ -208,6 +212,7 @@
         map = MineMap.Snapshot;
         inbox = Inbox.Snapshot;
         panel = Control.Snapshot;
+        kpis = Kpis.Snapshot; // no event of its own: the panel changes with every event, ticks included
         chapterHeld = Reveal.ChapterHeld;
         revealed = feed.Entries.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         activity = ActivityStream.Lines(feed.Entries);

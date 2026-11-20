@@ -47,6 +47,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0013 | Simulated clock: compiled ticks, kernel and live alike, an hour after the script | 18 |
 | 0014 | Fail-safe on stale or missing safety inputs: heartbeats, untrusted risk levels (E4), fail-safe stop in the fleet | 20 |
 | 0015 | People's commands: stop-work (X7), evacuate, autonomy off/on, all agents off/on; only people's sources, locks and lifts only from the safety layer | 21 |
+| 0016 | KPI strip and radio baseline: success measures from the event stream, exposure against the safety layer's closed zones, people on the radio with fixed delays | 22 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -56,6 +57,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 - **New component:** implement `IEventComponent` (safety layer, world) or `IAgent<T>` in `Bahamut.Agents` (wrapped by `AgentComponent<T>`), register it in `DemoComponents` in the right group (world → safety → agents), add a live host (`ComponentHost` / `AgentHosting.RunAsync`), and describe its subjects in `EventText.Describe` (`Bahamut.Presentation`; used by the kernel table and the web feed). A new agent also goes into `Feed.AgentNames` and `Origins` (display name); a new node or zone needs a position in `MapLayout`. A new safety-layer event needs its rule in `Origins.SafetyRuleOf` (pinned in `ProvenanceTests`; reasons that name a person, rule X7, are recognised by `Origins.ByPerson`); an agent output with a place on the map gets a callout in `Callouts.CalloutOf`, a world event agents cite as evidence a mark in `Callouts.MarkOf` (decision 0006, 18c); a world event that should animate on the map a case in `MineMap.Animate`, a CSS animation and a test in `LivingMapTests` (18d).
 - **Storyline (18e, 18g):** the main scenario follows `docs/storyboard.md`; change the storyboard first. Every caption is an act's key sentence; acts 2 and 3 share one pause at T+12:00, act 3 being a chapter (`caption:` with `holds:` right after the pause) that the control room's first Continue reveals while the simulator stays paused; a stage-run step after it must check the simulator is still paused, and the second Continue resumes. A moment with more than three agent or safety outputs is revealed step by step in the web UI (`RevealQueue`, `RevealPump`); a stage-run step that waits for an agent output must wait for its reveal, not just its arrival. Live gates carry the scripted outcome and comment (`SimStatus`); `stage-run.mjs` decides with `decideAtGate(label, 'approve'|'reject')` on the pulsing button. Scripted events after T+16:00 renumber the kill switch (`sim-0011` since the survey report at T+20:00, 18g). A truck added to a scenario without moving `sim-` ids: `parked: true` (own id sequence, `parked-0001`).
+- **Success measures (22, decision 0016):** `KpiMeter` folds them from the event stream; `KpiTests` pins them against both golden logs and the radio baseline (`RadioBaseline`, `RadioPeople`), so a change to a scenario or a golden log changes those numbers too: check them and update the README's table. A new world event that takes equipment out of service, or a new way trucks stop, belongs in `KpiMeter`. The baseline has no agents and no envelope; a new safety-layer component joins `RadioBaseline.Components`, a new agent does not.
 - **Plain language (18f):** new control room text goes through `PlainText.Short` / `RuleText` (no ids, rule ids or scores; the regex test in `PlainLanguageTests` checks both golden logs); a new rule needs its catalogue text. Technical detail goes to `EventText.Describe` (log) and tooltips.
 - **Control room renders:** a click lambda in `ControlRoom.razor` that captured a pattern variable made every render re-create the header's components, and the circuit died in `PresenterControls` (18e, decision 0006). Put such markup in its own component; if the stage run hangs, look for "Unhandled exception in circuit" in `.demo/logs/Bahamut.Web.log`.
 - **Scenario captions:** a pause's `note` and a `caption:` step become `sim.caption` events, published only by the live simulator (`Schedule(..., captions: true)`); the kernel, golden logs and hosted components never see them (decision 0006, 18d). Keep captions at 70 characters or less (`MapLayout.CaptionMaxLength`, tested); a new act moment without a pause gets a `caption:` step in the YAML only (`BuiltInScenarios` carries none).
@@ -73,27 +75,18 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–21 | Finished | See "Finished increments" | – | – |
-| 22 | KPI strip with radio baseline | Success measures on screen, before/after against a baseline run | 21 (done) | 2–5 |
+| 0–22 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
-Sources: `docs/storyboard.md` (storyline review, 2026-11-19: increment 18e, done; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19: increments 18a–18d, all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`: increments 19–22, 19 to 21 done). Items 23–31 of the improvement plan are the backlog after 22; move one here when it is picked.
+None. Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 23–31 of the improvement plan are the backlog; move one here when it is picked, with the user.
 
-UI for 22 goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages: the KPI strip in the header, which already holds the presenter's controls and the site-wide switches (21, `SiteSwitches`); check it still fits at 1920×1080. Use the provenance look of 18c for anything new. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19).
+Notes that hold for the next increments:
 
-Heartbeats (20, decision 0014): every agent that is switched on and the safety host (`safety-layer`) publish one per clock tick; the kernel does not log them. A test that runs only part of `DemoComponents` (like `PanelTests`) must host the rest as they are, heartbeat included, or run the world with `FleetSimulator(watchSafetyLayer: false)`; otherwise autonomous trucks stop `fail-safe` on the third tick.
-
-People's commands (21, decision 0015): `human.command` counts only from a people's source (`HumanCommand.FromPerson`); a new component that reacts to one must use it. The envelope takes `zone.lock` and the fleet `fleet.halt.lifted` only from the exclusion zone controller. The radio baseline (22) can model a person's dispatch and withdrawal with these commands and `controller` dispatch commands inserted at fixed delays, as `PeopleCommandTests` inserts them at gates.
-
-### 22 · KPI strip with radio baseline
-
-Goal: the capstone's success measures on screen, as demo values.
-
-- Deterministic metrics from the event stream, package-free in `Bahamut.Presentation`: tonnes per truck-hour (fixed load per trip), autonomous utilization, minutes halted or in manual dispatch, people's exposure minutes in a zone at orange or above, fan downtime.
-- Shown in the control room header (18b) and in the kernel table.
-- A "radio baseline" run of the same scenario (no agents, fixed delays for people's dispatch and withdrawal) gives the before/after comparison; label everything as demo values.
-- Tests: metrics pinned against both golden logs.
+- UI goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages. The header is full at 1920×1080 (presenter's controls, site-wide switches; increment 22 had to put the KPI strip over the map instead); check every addition there with a screenshot. Use the provenance look of 18c for anything new. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19).
+- Heartbeats (20, decision 0014): every agent that is switched on and the safety host (`safety-layer`) publish one per clock tick; the kernel does not log them. A test that runs only part of `DemoComponents` (like `PanelTests`) must host the rest as they are, heartbeat included, or run the world with `FleetSimulator(watchSafetyLayer: false)`; otherwise autonomous trucks stop `fail-safe` on the third tick.
+- People's commands (21, decision 0015): `human.command` counts only from a people's source (`HumanCommand.FromPerson`); a new component that reacts to one must use it. The envelope takes `zone.lock` and the fleet `fleet.halt.lifted` only from the exclusion zone controller.
+- Fan downtime (22, decision 0016) counts approved maintenance windows; improvement item 23 (booked windows) is what makes it non-zero.
 
 ## Finished increments
 
@@ -135,6 +128,7 @@ Goal: the capstone's success measures on screen, as demo values.
 | 19 | People geofence (E7, X6) | 0003 and 0006 (implementation notes), `docs/storyboard.md` (act 3, act 5 optional step, rules), README (projects, pre-generating rationales, control room, mine map, safety officer inbox, safety envelope, fleet dispatch, expected flow, known limitations, next steps), `docs/rehearsal-checklist.md` |
 | 20 | Fail-safe on stale or missing safety inputs | 0014, README (guiding principles, getting started, safety envelope, control and resilience, known limitations, next steps), `docs/storyboard.md` (act 5 optional step, rules), `docs/rehearsal-checklist.md` |
 | 21 | People start stop-work, evacuation and kill switches | 0015, README (guiding principles, projects, control room, mine map, presenter controls, safety envelope, control and resilience, known limitations, next steps), `docs/storyboard.md` (act 5, rules), `docs/rehearsal-checklist.md` |
+| 22 | KPI strip with radio baseline | 0016, README (guiding principles, projects, getting started, success measures and the radio baseline, control room, known limitations, next steps), `docs/storyboard.md` (end card), `docs/rehearsal-checklist.md` |
 
 ## Status
 
@@ -174,4 +168,4 @@ Goal: the capstone's success measures on screen, as demo values.
 - [x] 19 People geofence
 - [x] 20 Fail-safe on stale or missing safety inputs
 - [x] 21 People start stop-work, evacuation and kill switches
-- [ ] 22 KPI strip with radio baseline
+- [x] 22 KPI strip with radio baseline

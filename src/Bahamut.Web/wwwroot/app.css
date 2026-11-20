@@ -545,6 +545,14 @@ h1:focus { outline: none; }
 .presenter-controls button.summary.expected { box-shadow: 0 0 0 3px var(--accent); animation: badge-pulse 1.4s ease-in-out infinite; }
 
 /* People's commands (increment 21): site-wide switches in the header, zone actions over the map. */
+/* KPI strip (increment 22): live value / radio baseline, demo values; over the map's top right (zone actions take the top left). */
+.kpi-strip { position: absolute; top: 0.6rem; right: 0.6rem; z-index: 4; display: flex; align-items: center; gap: 1rem; padding: 0.45rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: rgba(11, 16, 22, 0.88); font-size: 0.85rem; line-height: 1.2; }
+.kpi-strip .kpi-label { color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.68rem; }
+.kpi-strip .kpi { display: flex; flex-direction: column; white-space: nowrap; }
+.kpi-strip .kpi-name { color: var(--muted); font-size: 0.7rem; }
+.kpi-strip .kpi-values b { font-size: 1.15rem; }
+.kpi-strip .kpi-better b { color: var(--ok); }
+.kpi-strip .kpi-worse b { color: var(--alert); }
 .site-switches { display: flex; align-items: center; gap: 0.45rem; flex: none; margin-left: 0.6rem; padding-left: 0.6rem; border-left: 1px solid var(--line); }
 .site-switches .confirm-text, .zone-actions .confirm-text { color: var(--alert); font-weight: 700; }
 .site-switches button, .zone-actions button { padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid var(--muted); background: transparent; color: inherit; cursor: pointer; font: inherit; }

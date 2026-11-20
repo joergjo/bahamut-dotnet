@@ -16,6 +16,7 @@ builder.Services.AddSingleton<Feed>();
 builder.Services.AddSingleton<MineMap>();
 builder.Services.AddSingleton<Inbox>();
 builder.Services.AddSingleton<LiveControl>();
+builder.Services.AddSingleton<KpiStrip>();
 builder.Services.AddSingleton<RevealQueue>(_ => new RevealQueue());
 builder.Services.AddSingleton<RevealPump>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RevealPump>());
