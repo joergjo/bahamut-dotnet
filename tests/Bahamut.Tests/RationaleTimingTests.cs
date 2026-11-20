@@ -36,7 +36,7 @@ public class RationaleTimingTests
             client.Release();
             Assert.Empty(await rationale.DrainAsync(TimeSpan.FromSeconds(10)));
             Assert.Equal(14, Directory.EnumerateFiles(dir).Count());
-            Assert.True((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Complete);
+            Assert.Empty(Rationales((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Missing));
 
             // The next run (the show) plays the model's text from the cache; decisions are unchanged.
             var callsBefore = client.Calls;
@@ -152,10 +152,10 @@ public class RationaleTimingTests
             var report = await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, TestContext.Current.CancellationToken);
 
             Assert.False(report.Complete);
-            Assert.Equal(14, report.Missing.Count);
+            Assert.Equal(14, Rationales(report.Missing).Count);
             Assert.Equal(
                 [("fleet-dispatch", 10), ("maintenance", 2), ("safety-risk", 1), ("shift-planning", 1)],
-                report.Entries.GroupBy(e => e.PromptVersion.Split('/', '_', '@')[0]).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
+                Rationales(report.Entries).GroupBy(e => e.PromptVersion.Split('/', '_', '@')[0]).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
             Assert.All(report.Entries, e => Assert.StartsWith(Path.Combine(dir, "gemma4_26b-"), e.File, StringComparison.Ordinal));
         });
     }
@@ -166,20 +166,20 @@ public class RationaleTimingTests
         var ct = TestContext.Current.CancellationToken;
         await WithCacheDirectory(async dir =>
         {
-            var entries = (await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Entries;
+            var entries = Rationales((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Entries);
             Directory.CreateDirectory(dir);
             foreach (var entry in entries)
             {
                 await File.WriteAllTextAsync(entry.File, """{"text":"Cached.","model":"gemma4:26b","promptHash":"sha256:x"}""", ct);
             }
 
-            Assert.True((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Complete);
-            Assert.False((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, "llama3.2", ct)).Complete);
+            Assert.Empty(Rationales((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Missing));
+            Assert.NotEmpty(Rationales((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, "llama3.2", ct)).Missing));
 
             await File.WriteAllTextAsync(entries[0].File, "not json", ct);
             await File.WriteAllTextAsync(entries[1].File, """{"text":" ","model":"gemma4:26b","promptHash":"sha256:x"}""", ct);
             var report = await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct);
-            Assert.Equal([entries[0].File, entries[1].File], report.Missing.Select(e => e.File));
+            Assert.Equal([entries[0].File, entries[1].File], Rationales(report.Missing).Select(e => e.File));
         });
     }
 
@@ -195,6 +195,9 @@ public class RationaleTimingTests
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------
+
+    // The agents' rationales; since increment 27 the check also lists the preset answers (AskTests).
+    private static List<RationaleCacheEntry> Rationales(IEnumerable<RationaleCacheEntry> entries) => [.. entries.Where(e => !e.IsAnswer)];
 
     private static BackgroundRationaleProvider Background(string dir, IChatClient client, TextWriter? log = null)
     {

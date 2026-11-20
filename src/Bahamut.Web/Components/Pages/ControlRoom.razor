@@ -115,7 +115,7 @@
                             </div>
                             @if (line.Entry.Id == selected)
                             {
-                                <ActivityDetails Entry="line.Entry" Entries="feed.Entries" />
+                                <ActivityDetails Entry="line.Entry" Entries="feed.Entries" Line="line" Controls="controls" />
                             }
                         </li>
                     }

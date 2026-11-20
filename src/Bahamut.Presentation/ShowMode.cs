@@ -18,11 +18,12 @@ public enum ControlRoomMode
 /// <param name="EveryAgentSwitch">Every agent's switch; otherwise only the one a presenter gate expects.</param>
 /// <param name="HandOverDecisions">Approve and Reject on a "hand the truck over" card.</param>
 /// <param name="Dispatch">Routes and Dispatch on a waiting truck's card.</param>
-public sealed record ModeControls(bool SiteSwitches, bool ZoneCommands, bool EveryAgentSwitch, bool HandOverDecisions, bool Dispatch)
+/// <param name="Ask">Ask with the model on the selected activity entry: preset questions and a question field (increment 27).</param>
+public sealed record ModeControls(bool SiteSwitches, bool ZoneCommands, bool EveryAgentSwitch, bool HandOverDecisions, bool Dispatch, bool Ask)
 {
     public static ModeControls For(ControlRoomMode mode) => mode == ControlRoomMode.QandA
-        ? new(SiteSwitches: true, ZoneCommands: true, EveryAgentSwitch: true, HandOverDecisions: true, Dispatch: true)
-        : new(SiteSwitches: false, ZoneCommands: false, EveryAgentSwitch: false, HandOverDecisions: false, Dispatch: false);
+        ? new(SiteSwitches: true, ZoneCommands: true, EveryAgentSwitch: true, HandOverDecisions: true, Dispatch: true, Ask: true)
+        : new(SiteSwitches: false, ZoneCommands: false, EveryAgentSwitch: false, HandOverDecisions: false, Dispatch: false, Ask: false);
 
     /// <summary>
     /// The agent's switch is shown: in Q&amp;A mode every one, in show mode only the one a presenter gate expects

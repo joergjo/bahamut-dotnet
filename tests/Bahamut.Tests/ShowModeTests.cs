@@ -48,13 +48,13 @@ public class ShowModeTests
     public void Show_mode_offers_only_what_an_act_uses()
     {
         var show = ModeControls.For(ControlRoomMode.Show);
-        Assert.Equal((false, false, false, false, false), (show.SiteSwitches, show.ZoneCommands, show.EveryAgentSwitch, show.HandOverDecisions, show.Dispatch));
+        Assert.Equal((false, false, false, false, false, false), (show.SiteSwitches, show.ZoneCommands, show.EveryAgentSwitch, show.HandOverDecisions, show.Dispatch, show.Ask));
         Assert.False(show.ShowsSwitchOf("fleet-dispatch", null));
         Assert.True(show.ShowsSwitchOf("fleet-dispatch", "kill fleet-dispatch")); // act 5's gate
         Assert.False(show.ShowsSwitchOf("safety-risk", "kill fleet-dispatch"));
 
         var qa = ModeControls.For(ControlRoomMode.QandA);
-        Assert.Equal((true, true, true, true, true), (qa.SiteSwitches, qa.ZoneCommands, qa.EveryAgentSwitch, qa.HandOverDecisions, qa.Dispatch));
+        Assert.Equal((true, true, true, true, true, true), (qa.SiteSwitches, qa.ZoneCommands, qa.EveryAgentSwitch, qa.HandOverDecisions, qa.Dispatch, qa.Ask));
         Assert.True(qa.ShowsSwitchOf("safety-risk", null));
     }
 

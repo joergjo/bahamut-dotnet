@@ -6,4 +6,7 @@
     <ProjectReference Include="..\Bahamut.Safety.ExclusionZone\Bahamut.Safety.ExclusionZone.csproj" />
     <ProjectReference Include="..\Bahamut.Scenario\Bahamut.Scenario.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Prompts\*.prompt.txt" />
+  </ItemGroup>
 </Project>

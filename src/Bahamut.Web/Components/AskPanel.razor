@@ -1,0 +1,73 @@
+@* Ask with the model (increment 27, Q&A mode only): preset questions for the selected output and one free question. The
+   local model answers from the output's evidence chain only; the answer is labelled model text or template, and changes
+   nothing: no bus event, no decision. Clicks stay inside the panel, so asking does not clear the selection. *@
+@implements IDisposable
+@inject AskService Asker
+
+<div class="ask-panel" @onclick:stopPropagation="true">
+    <div class="ask-questions">
+        @foreach (var preset in presets)
+        {
+            <button @key="preset" class="ask-preset" disabled="@asking" @onclick="() => AskAsync(preset)">@preset</button>
+        }
+    </div>
+    <form class="ask-free" @onsubmit="AskFreeAsync" @onsubmit:preventDefault="true">
+        <input type="text" class="ask-input" placeholder="Ask about this..." maxlength="@Ask.MaxQuestionLength" @bind="question" disabled="@asking" />
+        <button type="submit" class="ask-send" disabled="@(asking || string.IsNullOrWhiteSpace(question))">Ask</button>
+    </form>
+    @if (asking)
+    {
+        <p class="ask-pending"><span class="spinner"></span> Asking the model...</p>
+    }
+    else if (answer is not null)
+    {
+        <blockquote class="model-text ask-answer @(answer.IsModelText ? "" : "template") @(answer.Source == AnswerSource.NotGrounded ? "not-grounded" : "")">
+            <p class="ask-question">@answer.Question</p>
+            <p class="model-quote">@answer.Text</p>
+            <footer class="model-label">@answer.Label</footer>
+        </blockquote>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource stopping = new();
+    private IReadOnlyList<string> presets = [];
+    private string? question;
+    private bool asking;
+    private AskAnswer? answer;
+
+    /// <summary>The selected activity line.</summary>
+    [Parameter, EditorRequired]
+    public ActivityLine Line { get; set; } = null!;
+
+    /// <summary>The feed's entries, for the line's evidence chain.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<FeedEntry> Entries { get; set; } = [];
+
+    protected override void OnParametersSet() => presets = Ask.PresetsFor(Line);
+
+    private Task AskFreeAsync() => string.IsNullOrWhiteSpace(question) ? Task.CompletedTask : AskAsync(question.Trim());
+
+    private async Task AskAsync(string text)
+    {
+        asking = true;
+        try
+        {
+            answer = await Asker.AskAsync(Ask.Build(Entries, Line, text), stopping.Token);
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            // the selection changed or the page closed
+        }
+        finally
+        {
+            asking = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        stopping.Cancel();
+        stopping.Dispose();
+    }
+}

@@ -17,6 +17,7 @@ public class RationaleQualityTests
         ["fleet-dispatch/v1"] = "sha256:1cb48227089a21571d862f0e1dcb606a8591c76282c3b0b9573f4a7480f60225",
         ["maintenance/v2"] = "sha256:949221fcb4c7cc250c93581f796c38828db352c7785cb06cddc382c86f82ad9b",
         ["shift-planning/v1"] = "sha256:7292a6d77a3103666d8e4f981dfd7e8731cf538d0c8bff36f22a22149ead941f",
+        ["ask/v1"] = "sha256:3c7ab1feb4ad51207163cf969c7cc1cd8e1e365d6d94dd68b062283b8d60ca63",
     };
 
     /// <summary>
@@ -60,6 +61,19 @@ public class RationaleQualityTests
             pinned == Hashing.Sha256(template.Text),
             $"The text of {template.Id} changed. Bump the version in Prompts/safety-risk.prompt.txt and pin the new hash.");
         Assert.Equal(["zone", "level", "tarpId", "score", "signals", "recommendation"], template.Placeholders);
+    }
+
+    [Fact]
+    public void Ask_prompt_is_a_versioned_template_whose_text_is_pinned()
+    {
+        var template = Bahamut.Presentation.Ask.Prompt;
+
+        Assert.Equal("ask", template.Name);
+        Assert.True(PinnedPromptHashes.TryGetValue(template.Id, out var pinned), $"Prompt version {template.Id} has no pinned hash.");
+        Assert.True(
+            pinned == Hashing.Sha256(template.Text),
+            $"The text of {template.Id} changed (now {Hashing.Sha256(template.Text)}). Bump the version in Prompts/ask.prompt.txt and pin the new hash.");
+        Assert.Equal(["question", "output", "rationale", "effect", "evidence"], template.Placeholders);
     }
 
     [Fact]

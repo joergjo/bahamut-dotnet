@@ -1,5 +1,5 @@
 @* The details of the selected activity line (increments 18c, 18f): the agent's rationale as model text and what the entry
-   builds on. Only the selected line shows them, so every other entry stays one line. *@
+   builds on; in Q&A mode also Ask (increment 27). Only the selected line shows them, so every other entry stays one line. *@
 
 @if (Entry.Rationale is { } rationale)
 {
@@ -19,6 +19,11 @@
         }
     </p>
 }
+@* Ask with the model (increment 27): a Q&A control, after Show summary. *@
+@if (Line is not null && Controls?.Ask == true)
+{
+    <AskPanel Line="Line" Entries="Entries" />
+}
 
 @code {
     private IReadOnlyList<FeedEntry> outputs = [];
@@ -30,6 +35,14 @@
     /// <summary>The feed's entries, to look up what the entry names as evidence.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<FeedEntry> Entries { get; set; } = [];
+
+    /// <summary>The entry's activity line (a proposal with its verdict), for Ask.</summary>
+    [Parameter]
+    public ActivityLine? Line { get; set; }
+
+    /// <summary>Which controls the mode offers; Ask only in Q&amp;A mode.</summary>
+    [Parameter]
+    public ModeControls? Controls { get; set; }
 
     protected override void OnParametersSet() => (outputs, world) = ActivityStream.BuildsOn(Entries, Entry);
 }

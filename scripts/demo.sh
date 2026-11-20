@@ -4,12 +4,14 @@
 #   scripts/demo.sh start     NATS, safety layer, four agents, web UI, then the simulator in panel mode
 #                             (--live-panel --live-inbox). Checks the rationale cache first and warns if incomplete.
 #   scripts/demo.sh prerun    fills the rationale cache: one scripted run at normal pace with the model, the agents
-#                             wait for their model calls, then the cache check. Needs Ollama with the model.
-#   scripts/demo.sh check     the rationale cache check only (exit code 0: complete, 2: entries missing)
+#                             wait for their model calls, then the preset answers of Ask (Bahamut.Web --fill-answers),
+#                             then the cache check. Needs Ollama with the model.
+#   scripts/demo.sh check     the rationale cache check only, rationales and preset answers (exit code 0: complete,
+#                             2: entries missing)
 #   scripts/demo.sh status    which demo processes run, and whether NATS, the web UI and Ollama answer
 #   scripts/demo.sh stop      stops the processes this script started (NATS keeps running; add --nats to stop it)
 #
-# Options for start: --no-llm (template text only), --no-build, --open (open the control room in the browser).
+# Options for start: --no-llm (template text and template answers only), --no-build, --open (open the control room in the browser).
 # Options for start, prerun and check: --scenario=<name> plays scenarios/<name>.yaml (default seismic-after-blast;
 # the reserve scenario is methane-section-2). Each scenario needs its own prerun; both share the cache directory.
 # Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
@@ -205,7 +207,8 @@ cmd_start() {
 
     local pid
     # Development: static web assets come from the build output (decision 0006); the content root is the project.
-    pid="$(launch Bahamut.Web --urls "$WEB_URL" --environment Development --contentRoot "$ROOT/src/Bahamut.Web")"
+    # --no-llm also makes Ask answer with the template (increment 27).
+    pid="$(launch Bahamut.Web --urls "$WEB_URL" --environment Development --contentRoot "$ROOT/src/Bahamut.Web" $no_llm)"
     local i=0
     until web_up; do
         alive "$pid" || { tail -n 20 "$LOGS/Bahamut.Web.log" >&2; fail "the web UI exited during start-up (log: $LOGS/Bahamut.Web.log)"; }
@@ -258,6 +261,10 @@ cmd_prerun() {
     say "scenario done; letting the agents finish their model calls"
     stop_ours
     grep -h "not written\|not cached\|Failed\|failed" "$LOGS"/Bahamut.Agents.*.log 2>/dev/null || true
+
+    # The preset answers of Ask (increment 27): their keys follow the rationale texts just cached, so they come second.
+    say "writing the preset answers of Ask with the model"
+    (cd "$ROOT" && "$(binary Bahamut.Web)" --fill-answers "--scenario=$SCENARIO_NAME") || warn "some preset answers are not cached (above): they show the template answer on stage"
 
     say "checking the rationale cache"
     check_cache

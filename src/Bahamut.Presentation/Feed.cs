@@ -89,6 +89,15 @@ public sealed record FeedEntry(
 
     /// <summary>The entry can be expanded to show a rationale or evidence.</summary>
     public bool HasDetails => Rationale is not null || Evidence.Count > 0;
+
+    /// <summary>The id of the recommendation or proposal the event carries, which a person's decision names (increment 27).</summary>
+    public string? ItemId { get; init; }
+
+    /// <summary>On a person's decision: the id of the recommendation or proposal decided (increment 27).</summary>
+    public string? Decides { get; init; }
+
+    /// <summary>On a person's decision: the comment, the person's own reason (increment 27).</summary>
+    public string? Comment { get; init; }
 }
 
 /// <summary>What an agent did last. <paramref name="Killed"/> follows its kill switch.</summary>
@@ -321,7 +330,26 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             evt.Subject == Subjects.EnvelopeVerdict && evt.Read<EnvelopeVerdict>() is var verdict && proposalOf?.Invoke(verdict.CommandId) is { } proposal
                 ? PlainText.WithVerdict(proposal, verdict)
                 : PlainText.Short(evt, subjectOf),
-            CommandOf(evt));
+            CommandOf(evt))
+        {
+            ItemId = ItemIdOf(evt),
+            Decides = evt.Subject == Subjects.HumanDecision ? evt.Read<HumanDecision>().RecommendationId : null,
+            Comment = evt.Subject == Subjects.HumanDecision ? evt.Read<HumanDecision>().Comment : null,
+        };
+    }
+
+    /// <summary>The recommendation or proposal id an event carries (the id a person's decision names); null otherwise.</summary>
+    public static string? ItemIdOf(BusEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return evt.Subject switch
+        {
+            Subjects.RiskRecommendation => evt.Read<RiskRecommendation>().Id,
+            Subjects.FleetRecommendation => evt.Read<FleetRecommendation>().Id,
+            Subjects.MaintenanceWindowProposed => evt.Read<MaintenanceWindow>().Id,
+            Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Id,
+            _ => null,
+        };
     }
 
     /// <summary>The fleet command an event is about: a proposal's or approval's id, a verdict's command; null otherwise.</summary>
