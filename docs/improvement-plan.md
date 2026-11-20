@@ -14,13 +14,13 @@ The **business case** is the weak spot, and it is what the executive sponsor (th
 2. **Dispatch does not coordinate the manned fleet or assign loads** (item 26). The capstone's business challenge is explicitly the manual, radio-based coordination with manned equipment; truck-b is background only. Without load assignment the productivity tile cannot say anything.
 3. **The people geofence acts only once a truck is among people** (rule X6 is same-zone only; see observation 2).
 
-Two P2 items are still open besides the P3 items: **25 (proximity)** and **26 (load assignment, manned trucks)**.
+One P2 item is still open besides the P3 items and 34: **26 (load assignment, manned trucks)**. Item 25 (proximity) is done.
 
 ## Capstone coverage
 
 | Capstone element | Status | Where |
 | --- | --- | --- |
-| Safety Risk Agent, L2: fuses gas, seismic, ventilation, proximity; alarms human-triggered | Mostly. Seismic, blast, fan vibration, methane and crew presence feed a TARP score; withdrawal is a person's decision. **No proximity data** (item 25); methane is the only gas. | `SafetyRiskAgent`, `MethaneTarp`, 0004, 0011 |
+| Safety Risk Agent, L2: fuses gas, seismic, ventilation, proximity; alarms human-triggered | Mostly. Seismic, blast, fan vibration, methane and crew presence feed a TARP score; withdrawal is a person's decision. Proximity alerts count as near misses since item 25 (reserve scenario); methane is the only gas. | `SafetyRiskAgent`, `MethaneTarp`, 0004, 0011 |
 | Fleet Dispatch Agent, L3: assigns autonomous **and manned** trucks to loads, sequences routes | Partly. It re-plans autonomous trucks away from danger within the envelope (E1–E7) and hands them to a person after three rejections. **No load assignment, no manned trucks, no sequencing** (item 26). | `FleetDispatchAgent`, 0003 |
 | Exclusion Zone Agent, L4: geofences autonomous equipment around people and blasting | Yes, with one gap. Blast, seismic, gas, people (X6) and a person's stop-work (X7) lock or halt autonomously, with lifting (X5); E7 keeps new routes out of zones with people. X6 halts only when truck and people are **in the same zone** (observation 2). | `ExclusionZoneRules`, `EnvelopeRules`, 0003, 0015 |
 | Maintenance Trigger Agent, L3: predicts failures, books windows | Yes. Maintenance books the routine window itself, the envelope checks it (E8–E10), and a person can cancel it; re-entry into an orange zone stays a person's decision. "Predicts" is a rising-trend threshold, which is fine for a demo. A booking is checked only once (observation 4). | `MaintenanceAgent`, 0017 |
@@ -56,7 +56,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Done since the first review
 
-19 people geofence (E7, X6) · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model · 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck. How they work is in the decision records (0003, 0014–0017, 0004, 0001; 32 in 0016).
+19 people geofence (E7, X6) · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model · 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal. How they work is in the decision records (0003, 0014–0017, 0004, 0001; 32 in 0016; 25 in 0003 and 0011).
 
 ### P1: the business case and the geofence
 
@@ -82,7 +82,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 - Deterministic optimisation, for example earliest finish with fixed tie-breaks. No LLM.
 - This is the logic behind "haulage productivity" in item 32 and the capstone's "coordination with manned equipment".
 
-**25 · Proximity signal.**
+**25 · Proximity signal.** *Done (increment 25, decisions 0003 and 0011): both alerts in the reserve scenario (manned truck-b near crew-b, autonomous truck-a on the ramp); X6 halts the autonomous truck by its id for 5 quiet minutes; a near miss alone is yellow (+0.30, 15 min); Fleet Dispatch sends a truck on after a lifted halt (user, 2026-11-20). Done before 26, by the user's choice.*
 
 - New world event `sensor.proximity` (a vehicle–person alert from the collision avoidance system), also for manned trucks.
 - Safety Risk scores near misses; X6 uses a proximity alert as an immediate halt trigger.
@@ -138,3 +138,4 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 - 2026-11-19: a usability review added increments 18a–18d before 19 (`docs/ux-plan.md`); UI for 19–22 goes into the control room. Item 28 dropped.
 - 2026-11-20: this review. Items 32–35 added; open: the design fork in item 32 and the order of 26 against 32/33. Ask the user about both before starting any of these items.
 - 2026-11-20: item 32 picked by the user. The fork was first decided as "the baseline replays the kill switch"; once the new autonomy rule showed the kill hits only idle trucks, the user chose "no credit near danger" (driving towards a closed zone does not count) and no replay. Item 35 went with it.
+- 2026-11-20: item 25 picked by the user before 26. Decided with the user: both alerts in the reserve scenario, X6 halts the autonomous truck by its id and lifts it after 5 quiet minutes, a near miss alone is yellow, and Fleet Dispatch sends a truck on after a lifted halt.

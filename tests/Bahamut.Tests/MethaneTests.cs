@@ -233,7 +233,7 @@ public class MethaneTests
         Assert.Equal(
             [("T+00:10:00", true, ExclusionZoneRules.FlammableGas), ("T+00:14:00", false, "methane 0.4%, below 0.5%")],
             log.Where(e => e.Subject == Subjects.ZoneLock).Select(e => (At(e), e.Read<ZoneLock>().Locked, e.Read<ZoneLock>().Reason)));
-        Assert.Equal("T+00:10:00", At(Assert.Single(log, e => e.Subject == Subjects.FleetHalt)));
+        Assert.Equal("T+00:10:00", At(Assert.Single(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>().TruckId is null)));
 
         // truck-a was re-planned away from section-2 before the lock, so it never enters it.
         Assert.DoesNotContain(
@@ -241,6 +241,6 @@ public class MethaneTests
             f => f.TruckId == "truck-a" && f.Route.Contains("section-2") && f.Status == TruckStatus.EnRoute && f.CommandId is not null);
         Assert.Equal(
             [TarpLevel.Yellow, TarpLevel.Orange, TarpLevel.Yellow, TarpLevel.Orange, TarpLevel.Green],
-            log.Where(e => e.Subject == Subjects.RiskZone).Select(e => e.Read<RiskZone>().Level));
+            log.Where(e => e.Subject == Subjects.RiskZone && e.Read<RiskZone>().Zone == "section-2").Select(e => e.Read<RiskZone>().Level));
     }
 }

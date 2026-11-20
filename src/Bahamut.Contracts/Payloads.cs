@@ -54,6 +54,14 @@ public sealed record SurveyReport(string Zone, string Status)
     public const string Cleared = "cleared";
 }
 
+/// <summary>
+/// The collision avoidance system's alert (increment 25): a person within <paramref name="Metres"/> of truck
+/// <paramref name="TruckId"/> in <paramref name="Zone"/>, manned or autonomous. It sees people the crews' positions do not
+/// show (a surveyor on foot, a crew member off its section). Safety Risk scores it as a near miss; for an autonomous truck the
+/// exclusion zone controller halts that truck at once (rule X6).
+/// </summary>
+public sealed record ProximityAlert(string TruckId, string Zone, double Metres);
+
 /// <summary>One person in a crew. <paramref name="HoursWorked"/>: hours worked in the current shift at the scenario start.</summary>
 public sealed record CrewMember(string Id, string Qualification, double HoursWorked);
 
@@ -157,8 +165,8 @@ public sealed record ZoneLock(string Zone, bool Locked, string Reason, long? Unt
 
 /// <summary>
 /// Stop all autonomous vehicles in <paramref name="Zone"/> now. Issued only by the deterministic safety layer. With
-/// <paramref name="TruckId"/> (rule X6 ahead, increment 33) it stops only that truck, at the node it is at
-/// (<paramref name="Zone"/>, which may be the decline or the crusher); the zone itself is not closed.
+/// <paramref name="TruckId"/> (rule X6 ahead, increment 33; a proximity alert, increment 25) it stops only that truck, at the
+/// node it is at (<paramref name="Zone"/>, which may be the decline or the crusher); the zone itself is not closed.
 /// </summary>
 public sealed record FleetHalt(
     string Zone,
@@ -167,7 +175,7 @@ public sealed record FleetHalt(
 
 /// <summary>
 /// Every cause of the halt in <paramref name="Zone"/> has cleared (rule X5). Issued only by the deterministic safety layer.
-/// With <paramref name="TruckId"/>, it lifts that one truck's halt (rule X6 ahead, increment 33).
+/// With <paramref name="TruckId"/>, it lifts that one truck's halt (rule X6 ahead, increment 33; a proximity alert, increment 25).
 /// </summary>
 public sealed record FleetHaltLifted(
     string Zone,

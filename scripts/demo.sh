@@ -3,7 +3,7 @@
 #
 #   scripts/demo.sh start     NATS, safety layer, four agents, web UI, then the simulator in panel mode
 #                             (--live-panel --live-inbox). Checks the rationale cache first and warns if incomplete.
-#   scripts/demo.sh prerun    fills the rationale cache: one scripted run at normal pace with the model, the agents
+#   scripts/demo.sh prerun    fills the rationale cache: one scripted run at normal pace with the model (and the hour after it), the agents
 #                             wait for their model calls, then the preset answers of Ask (Bahamut.Web --fill-answers),
 #                             then the cache check. Needs Ollama with the model.
 #   scripts/demo.sh check     the rationale cache check only, rationales and preset answers (exit code 0: complete,
@@ -250,10 +250,11 @@ cmd_prerun() {
     start_backend ""
 
     # A scripted run at normal pace (not --fast, which outruns the agents); --no-pause because nobody presses
-    # Enter. The scripted run exits when the scenario ends.
-    say "playing $SCENARIO_NAME once with the model (about a minute)"
+    # Enter; --run-on lets the clock run an hour past the script, as the cache check's kernel run does (increment 25).
+    # The scripted run exits after that hour.
+    say "playing $SCENARIO_NAME once with the model (about three minutes)"
     local pid
-    pid="$(launch Bahamut.Simulator "$scenario" --no-pause)"
+    pid="$(launch Bahamut.Simulator "$scenario" --no-pause --run-on)"
     while alive "$pid"; do sleep 0.5; done
     wait "$pid" 2>/dev/null || true
 

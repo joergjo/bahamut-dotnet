@@ -97,3 +97,23 @@ steps:
     zone: section-2
     gas: methane
     percent: 0.4
+
+  # Proximity alerts from the collision avoidance system (increment 25). First a near miss with the manned truck-b in
+  # section-1, where crew-b works: Safety Risk scores it (yellow), and the driver keeps control.
+  - at: "T+16:00"
+    caption: "Near miss: a person close to the manned truck-b in section-1"
+  - at: "T+16:00"
+    event: sensor.proximity
+    truck: truck-b
+    zone: section-1
+    metres: 4
+
+  # Then a person on foot on the ramp, whom no crew position shows, close to the autonomous truck-a: the exclusion zone
+  # controller halts truck-a at once (X6) and lifts the halt after 5 min without another alert (X5).
+  - at: "T+27:00"
+    caption: "A person on the ramp near truck-a: the safety layer stops it"
+  - at: "T+27:00"
+    event: sensor.proximity
+    truck: truck-a
+    zone: section-5-ramp
+    metres: 6

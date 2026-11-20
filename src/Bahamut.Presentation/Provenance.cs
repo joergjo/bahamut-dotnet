@@ -96,7 +96,7 @@ public static class Origins
 
     /// <summary>
     /// The safety rule behind a safety-layer event: X1 blast lock and its release, X2 seismic halt, X4 gas lock, halt
-    /// and release, X5 lifting a halt, X6 people next to an autonomous truck, X7 a person's stop-work lock, halt and release, and the envelope's broken rules ("E3") or "E1–E6" for an approval. Null for any
+    /// and release, X5 lifting a halt, X6 people next to an autonomous truck (also ahead of it, or close to it by a proximity alert), X7 a person's stop-work lock, halt and release, and the envelope's broken rules ("E3") or "E1–E6" for an approval. Null for any
     /// other event. Locks and halts carry no rule id on the bus, so it is read from their reasons (pinned against
     /// both golden logs).
     /// </summary>
@@ -117,6 +117,7 @@ public static class Origins
                 var r when r.StartsWith("seismic", StringComparison.Ordinal) => "X2",
                 var r when r.StartsWith(ExclusionZoneRules.PeopleAndTruck, StringComparison.Ordinal) => "X6",
                 var r when ExclusionZoneRules.ZoneAhead(r) is not null => "X6",
+                var r when ExclusionZoneRules.IsProximity(r) => "X6",
                 _ => "X4",
             },
             Subjects.FleetHaltLifted => "X5",

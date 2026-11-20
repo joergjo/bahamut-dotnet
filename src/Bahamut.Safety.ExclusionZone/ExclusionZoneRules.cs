@@ -28,6 +28,9 @@ public sealed record ExclusionZoneState(
     /// <summary>Trucks halted because people are in the zone ahead of them (truck id to the halt, rule X6 ahead, increment 33).</summary>
     public ImmutableSortedDictionary<string, AheadHalt> HaltedAhead { get; init; } = ImmutableSortedDictionary.Create<string, AheadHalt>(StringComparer.Ordinal);
 
+    /// <summary>Trucks halted by a proximity alert (truck id to the halt, rule X6, increment 25), until its quiet window ends.</summary>
+    public ImmutableSortedDictionary<string, ProximityHalt> HaltedNear { get; init; } = ImmutableSortedDictionary.Create<string, ProximityHalt>(StringComparer.Ordinal);
+
     /// <summary>Zones a person stopped work in (zone to the person's role, rule X7); only a person's resume-work releases them.</summary>
     public ImmutableSortedDictionary<string, string> StoppedBy { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
 
@@ -49,6 +52,12 @@ public sealed record HaltCauses(long? SeismicUntil, bool Gas, bool People = fals
 
 /// <summary>A truck halted at <paramref name="Node"/> because people are in <paramref name="Zone"/>, the next zone on its route (rule X6 ahead).</summary>
 public sealed record AheadHalt(string Node, string Zone);
+
+/// <summary>
+/// A truck halted in <paramref name="Zone"/> because the collision avoidance system saw a person close to it (rule X6,
+/// increment 25); it holds until <paramref name="UntilSimTimeMs"/>, the end of the quiet window after the latest alert.
+/// </summary>
+public sealed record ProximityHalt(string Zone, long UntilSimTimeMs);
 
 /// <summary>Something the controller publishes: a subject and its payload.</summary>
 public sealed record SafetyOutput(string Subject, object Payload);
@@ -79,7 +88,11 @@ public sealed record SafetyOutput(string Subject, object Payload);
 /// <b>Ahead</b> (increment 33): when the next node on an autonomous truck's route is a zone with people, or a crew enters
 /// that zone while the truck is on its way, halt that truck at the node it last passed (<c>fleet.halt</c> with its truck id;
 /// the zone is not closed), once; it holds until the zone ahead has no people any more, then that truck's halt is lifted
-/// (X5). So no autonomous truck enters a zone with people, also on a start plan the envelope never judged.</item>
+/// (X5). So no autonomous truck enters a zone with people, also on a start plan the envelope never judged.
+/// <b>Proximity</b> (increment 25): a proximity alert (<c>sensor.proximity</c>) on an autonomous truck halts that truck where it
+/// is, at once (<c>fleet.halt</c> with its truck id); a further alert on it extends the halt. It holds for
+/// <see cref="ProximityQuietWindow"/> after the latest alert, then that truck's halt is lifted (X5), unless the truck is also
+/// halted ahead. An alert on a manned truck halts nothing: its driver decides, and Safety Risk scores the near miss.</item>
 /// <item>X7 (increment 21): a person's stop-work locks the zone ("stop-work by safety-officer") and halts autonomous vehicles
 /// there, once; only a person's resume-work releases the lock (unless another lock holds) and clears that cause of the halt
 /// (X5 lifts it when no other cause holds). Nothing else releases it: not the end of a re-entry window, not the methane
@@ -96,6 +109,9 @@ public static class ExclusionZoneRules
 
     /// <summary>X5: a seismic halt is lifted after this long without another seismic event of <see cref="HaltMagnitude"/> or more in its zone.</summary>
     public static readonly long SeismicQuietWindow = SimClock.Minutes(30);
+
+    /// <summary>X6 proximity: a truck's proximity halt is lifted after this long without another alert on it (increment 25).</summary>
+    public static readonly long ProximityQuietWindow = SimClock.Minutes(5);
 
     /// <summary>X4: methane in percent by volume from which a zone is locked (the methane TARP's orange level).</summary>
     public const double GasLockPercent = MethaneTarp.Orange;
@@ -115,6 +131,12 @@ public static class ExclusionZoneRules
     /// <summary>Start of an X6 ahead halt's reason ("people ahead in section-4", increment 33).</summary>
     public const string PeopleAhead = "people ahead in";
 
+    /// <summary>Start of an X6 proximity halt's reason ("proximity alert: person within 6 m", increment 25).</summary>
+    public const string PersonWithin = "proximity alert: person within";
+
+    /// <summary>Start of an X6 proximity halt's lift reason ("no proximity alert for 5 min").</summary>
+    public const string NoProximityAlert = "no proximity alert for";
+
     /// <summary>Start of an X6 halt's lift reason ("no people in section-1 any more").</summary>
     public const string NoPeople = "no people in";
 
@@ -131,6 +153,7 @@ public static class ExclusionZoneRules
         Subjects.SensorSeismic,
         Subjects.SensorVentVibration,
         Subjects.SensorGas,
+        Subjects.SensorProximity,
         Subjects.CrewPosition,
         Subjects.FleetState,
         Subjects.SimTick,
@@ -152,6 +175,7 @@ public static class ExclusionZoneRules
         var methane = evt.Subject == Subjects.SensorGas && evt.Read<GasReading>() is { Gas: GasReading.Methane } reading ? reading : null;
         var seismic = evt.Subject == Subjects.SensorSeismic ? evt.Read<SeismicEvent>() : null;
         var haltingZone = seismic is { Magnitude: >= HaltMagnitude } ? seismic.NearZone : null;
+        var proximity = evt.Subject == Subjects.SensorProximity ? evt.Read<ProximityAlert>() : null;
         var next = state;
         var outputs = new List<SafetyOutput>();
 
@@ -269,7 +293,10 @@ public static class ExclusionZoneRules
             if (!next.HasPeople(halt.Zone))
             {
                 next = next with { HaltedAhead = next.HaltedAhead.Remove(truckId) };
-                outputs.Add(new SafetyOutput(Subjects.FleetHaltLifted, new FleetHaltLifted(halt.Node, $"{NoPeople} {halt.Zone} any more", truckId)));
+                if (!next.HaltedNear.ContainsKey(truckId))
+                {
+                    outputs.Add(new SafetyOutput(Subjects.FleetHaltLifted, new FleetHaltLifted(halt.Node, $"{NoPeople} {halt.Zone} any more", truckId)));
+                }
             }
         }
 
@@ -279,6 +306,32 @@ public static class ExclusionZoneRules
             {
                 next = next with { HaltedAhead = next.HaltedAhead.SetItem(truckId, new AheadHalt(truck.Node, ahead)) };
                 outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(truck.Node, $"{PeopleAhead} {ahead}", truckId)));
+            }
+        }
+
+        // X6 proximity: a truck's quiet window has ended (except for a truck alerted again right now); lift its halt unless it
+        // is also halted ahead. Then a new alert on an autonomous truck halts it, or extends its halt.
+        foreach (var (truckId, halt) in state.HaltedNear)
+        {
+            if (halt.UntilSimTimeMs <= now && truckId != proximity?.TruckId)
+            {
+                next = next with { HaltedNear = next.HaltedNear.Remove(truckId) };
+                if (!next.HaltedAhead.ContainsKey(truckId))
+                {
+                    var minutes = ProximityQuietWindow / 60_000;
+                    outputs.Add(new SafetyOutput(Subjects.FleetHaltLifted, new FleetHaltLifted(halt.Zone, $"{NoProximityAlert} {minutes} min", truckId)));
+                }
+            }
+        }
+
+        if (proximity is not null && next.Autonomous.ContainsKey(proximity.TruckId))
+        {
+            var held = next.HaltedNear.ContainsKey(proximity.TruckId);
+            var zone = held ? next.HaltedNear[proximity.TruckId].Zone : proximity.Zone;
+            next = next with { HaltedNear = next.HaltedNear.SetItem(proximity.TruckId, new ProximityHalt(zone, now + ProximityQuietWindow)) };
+            if (!held)
+            {
+                outputs.Add(new SafetyOutput(Subjects.FleetHalt, new FleetHalt(proximity.Zone, Inv($"{PersonWithin} {proximity.Metres:0.#} m"), proximity.TruckId)));
             }
         }
 
@@ -312,6 +365,13 @@ public static class ExclusionZoneRules
     {
         ArgumentNullException.ThrowIfNull(reason);
         return reason.StartsWith(PeopleAhead + " ", StringComparison.Ordinal) ? reason[(PeopleAhead.Length + 1)..] : null;
+    }
+
+    /// <summary>True for an X6 proximity halt's reason ("proximity alert: person within 6 m", increment 25).</summary>
+    public static bool IsProximity(string reason)
+    {
+        ArgumentNullException.ThrowIfNull(reason);
+        return reason.StartsWith(PersonWithin, StringComparison.Ordinal);
     }
 
     /// <summary>The next node on an autonomous truck's route, if the truck is driving and that node is a zone.</summary>

@@ -61,3 +61,8 @@ Fair success measures (improvement plan, item 32). The autonomy and stopped tile
 
 - The people geofence ahead of the truck (decision 0003) changes the methane baseline: truck-a waits on the ramp before crew-c's section-2 and loads nothing. Methane, with agents / radio: 45.6 / 22.8 t per truck-hour, autonomy 43 % / 20 %, stopped 45 / 63 truck-min, exposure 0 / 12 person-min (section-2 locked T+10:00 to T+14:00; no X6 halt in section-2 any more). The main scenario's values are unchanged.
 - A truck's own halt (`FleetHalt.TruckId`) closes no zone, so `KpiMeter` and `RadioPeople` ignore it; the truck counts as stopped by its status.
+
+## Implementation notes (increment 25)
+
+- The methane script now ends at T+27:00, so its runs measure until T+1:27:00 (92 min per truck). The proximity alert halts truck-a on the ramp from T+27:00 to T+32:00 with agents; dispatch then sends it on, and it loads in section-4 at T+35:00. Methane, with agents / radio: 39.1 / 19.6 t per truck-hour, autonomy 38 % / 17 %, stopped 57 / 76 truck-min, exposure 0 / 12 person-min, fan downtime 120 / 240 min. In the baseline the alert halts truck-a again where the people geofence already holds it, which changes nothing. The main scenario's values are unchanged.
+- A proximity halt is a truck's own halt (`FleetHalt.TruckId`): it closes no zone, so `KpiMeter` and `RadioPeople` ignore it, and the truck counts as stopped by its status.

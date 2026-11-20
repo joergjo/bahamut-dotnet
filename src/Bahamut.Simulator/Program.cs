@@ -3,9 +3,11 @@ using Bahamut.Contracts.Messaging;
 using Bahamut.Scenario;
 using Bahamut.Simulator;
 
-// Usage: dotnet run --project src/Bahamut.Simulator -- [scenario.yaml] [--fast] [--no-pause] [--live-inbox] [--live-panel]
+// Usage: dotnet run --project src/Bahamut.Simulator -- [scenario.yaml] [--fast] [--no-pause] [--run-on] [--live-inbox] [--live-panel]
 //   --fast        publish everything without waiting (outruns the agents; not for live runs; no heartbeat fail-safe)
 //   --no-pause    ignore presenter pauses
+//   --run-on      let the clock run for an hour after the script, as in panel mode and in the kernel (demo.sh prerun:
+//                 outputs after the script's last step, such as a truck sent on after a lifted halt, get their rationales)
 //   --live-inbox  the safety officer decides in the web inbox: scripted decision steps are not published
 //                 but become gates the simulator waits at (Enter skips a gate; decision 0008)
 //   --live-panel  the presenter panel drives the simulator: it stays up, plays a run on the panel's start,
@@ -15,6 +17,7 @@ var path = args.FirstOrDefault(a => !a.StartsWith("--")) ?? "scenarios/seismic-a
 var fast = args.Contains("--fast");
 var noPause = args.Contains("--no-pause") || fast;
 var livePanel = args.Contains("--live-panel");
+var runOn = args.Contains("--run-on") || livePanel;
 StepActor[] handedOver =
 [
     .. args.Contains("--live-inbox") ? [StepActor.SafetyOfficer] : Array.Empty<StepActor>(),
@@ -24,8 +27,8 @@ var natsUrl = Environment.GetEnvironmentVariable("NATS_URL") ?? "nats://localhos
 
 var scenario = ScenarioLoader.Load(path);
 // The simulated clock ticks every minute (decision 0013). In panel mode it runs on for an hour after the script, so a
-// truck dispatched by hand arrives and locks are released; a scripted run stops with its script and exits.
-var items = ScenarioCompiler.Schedule(scenario, afterEnd: livePanel ? null : 0, captions: true);
+// truck dispatched by hand arrives and locks are released; a scripted run stops with its script and exits, unless --run-on.
+var items = ScenarioCompiler.Schedule(scenario, afterEnd: runOn ? null : 0, captions: true);
 Console.WriteLine($"Scenario '{scenario.Scenario}' (seed {scenario.Seed}, x{scenario.TimeScale}): {items.Count(i => !ClockTicks.IsTick(i) && !i.IsCaption)} steps, clock ticks every minute");
 if (handedOver.Length > 0)
 {

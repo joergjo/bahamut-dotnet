@@ -13,7 +13,7 @@ namespace Bahamut.Presentation;
 /// <summary>Who or what an event comes from, as the feed groups it.</summary>
 public enum FeedCategory
 {
-    /// <summary>Sensor readings (seismic, vibration, gas).</summary>
+    /// <summary>Sensor readings (seismic, vibration, gas, proximity).</summary>
     Sensor,
 
     /// <summary>Routine fleet positions (<c>fleet.state</c>).</summary>
@@ -411,6 +411,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.HumanDecision => FeedTone.Notice,
             Subjects.HumanCommand => evt.Read<HumanCommand>().Restricts ? FeedTone.Alert : FeedTone.Notice,
             Subjects.SurveyReport => FeedTone.Notice,
+            Subjects.SensorProximity => FeedTone.Warning,
             Subjects.SimStatus => evt.Read<SimStatus>().State == SimState.Waiting ? FeedTone.Notice : FeedTone.Normal,
             var subject when Subjects.IsKillSwitch(subject, out _) => evt.Read<ControlCommand>().SwitchesOff ? FeedTone.Alert : FeedTone.Notice,
             _ => FeedTone.Normal,

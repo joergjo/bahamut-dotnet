@@ -130,6 +130,8 @@ public static class BuiltInScenarios
             new() { At = "T+10:00", Event = "sensor.gas", Sensor = "gas-2", Zone = "section-2", Gas = GasReading.Methane, Percent = 1.3 },
             new() { At = "T+10:00", Pause = true, Note = "Methane over the limit" },
             new() { At = "T+14:00", Event = "sensor.gas", Sensor = "gas-2", Zone = "section-2", Gas = GasReading.Methane, Percent = 0.4 },
+            new() { At = "T+16:00", Event = "sensor.proximity", Truck = "truck-b", Zone = "section-1", Metres = 4 },
+            new() { At = "T+27:00", Event = "sensor.proximity", Truck = "truck-a", Zone = "section-5-ramp", Metres = 6 },
         ],
     };
 }

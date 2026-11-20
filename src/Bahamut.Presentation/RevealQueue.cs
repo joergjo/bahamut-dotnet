@@ -106,7 +106,7 @@ public sealed class RevealQueue(TimeSpan step, TimeSpan settle, int threshold)
     {
         ArgumentNullException.ThrowIfNull(evt);
         return Counts(evt) ||
-               evt.Subject is Subjects.BlastFired or Subjects.HumanDecision or Subjects.HumanCommand or Subjects.SensorSeismic or Subjects.SensorVentVibration or Subjects.SensorGas;
+               evt.Subject is Subjects.BlastFired or Subjects.HumanDecision or Subjects.HumanCommand or Subjects.SensorSeismic or Subjects.SensorVentVibration or Subjects.SensorGas or Subjects.SensorProximity;
     }
 
     /// <summary>Queues an event that arrived at <paramref name="nowMs"/>.</summary>
