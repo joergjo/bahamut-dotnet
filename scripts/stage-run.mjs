@@ -2,7 +2,7 @@
 // checks that every rationale in the log and in "Needs a person" is the model's text from the cache, and can record the
 // run as a fallback video. The show never leaves the control room; the rationale check reads /log after it.
 //
-//   node scripts/stage-run.mjs [--scenario=<name>] [--record=<file.mp4|file.webm>] [--hold=<seconds>] [--shots=<dir>] [--allow-template]
+//   node scripts/stage-run.mjs [--scenario=<name>] [--record=<file.mp4|file.webm>] [--hold=<seconds>] [--shots=<dir>] [--allow-template] [--qa-dispatch]
 //
 // Needs the demo started with scripts/demo.sh start (panel mode, live inbox) for the same scenario, and Google Chrome.
 // No npm packages: Node 24 talks to headless Chrome over the DevTools protocol.
@@ -12,6 +12,10 @@
 //   --hold     seconds to stay at the pauses and gates, as narration time in the video (default 0; 8 with --record)
 //   --shots    screenshots of the control room at the pauses, the gates and the end
 //   --allow-template  do not fail when a rationale is template text (rehearsal with --no-llm)
+//   --qa-dispatch     after Show summary (Q&A mode, increment 22a), dispatch truck-a by hand back to the crusher
+//
+// The show runs in show mode (increment 22a): no site-wide switches, no zone commands, agent switches only at a gate, no
+// buttons on a waiting truck's card. Show summary switches to Q&A mode; the run checks that those controls appear then.
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile, appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,6 +27,7 @@ const hold = Number(option('hold') ?? (record ? 8 : 0)) * 1000;
 const shots = option('shots');
 const scenario = option('scenario') ?? 'seismic-after-blast';
 const allowTemplate = process.argv.includes('--allow-template');
+const qaDispatch = process.argv.includes('--qa-dispatch');
 const web = `http://localhost:${process.env.BAHAMUT_WEB_PORT ?? 5080}`;
 const chromePath = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const port = 9300 + Math.floor(Math.random() * 500);
@@ -148,7 +153,7 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor('the recommendation, the last step of act 2', activity('Withdraw everyone from section-4'), 30);
     await sleep(2000);
     if (await evaluate("!!document.querySelector('.proposal')")) throw new Error('act 3 showed before the presenter continued');
-    const handOver = "[...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('Hand truck-a over to a person'))";
+    const handOver = "[...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('truck-a waits safely at the decline'))";
     if (await evaluate(handOver)) throw new Error("act 3's hand-over card showed before the presenter continued");
     await scene('act2');
 
@@ -161,6 +166,7 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor('the route through crew-b rejected', activity('Route via section-1: rejected, enters section-1, where people work'), 30);
     await waitFor("truck-a's hand-over under Needs a person, the last step of act 3", handOver, 30);
     if (await evaluate(`${state} !== 'paused'`)) throw new Error('the first Continue resumed the simulator instead of revealing act 3');
+    await showModeOnly(evaluate, 'act 3');
     await scene('act3');
     await click('Continue');
 
@@ -180,6 +186,7 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor('the act 5 caption on the map', `${caption}.startsWith('Act 5')`, 10);
     await waitFor('the rejection warning on the Fleet Dispatch chip', "(document.querySelector('.agent-chip.warning .agent-warning')?.textContent ?? '').includes('3 proposals rejected in a row')", 60);
     await waitFor('the kill-switch gate', "!!document.querySelector('.agent-chip .kill-switch.expected')", 120);
+    if (await evaluate("document.querySelectorAll('.agent-chip .kill-switch').length") !== 1) throw new Error('show mode: act 5 offers more than the expected switch');
     await scene('act5');
     await evaluate("document.querySelector('.agent-chip .kill-switch.expected').click(); true");
 
@@ -187,8 +194,32 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor('Show summary in the header', "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Show summary')", 60);
     if (await evaluate("!!document.querySelector('.end-card')")) throw new Error('the end card showed before the presenter asked for it');
     await scene('act5-end');
+    await showModeOnly(evaluate, 'the end of act 5');
     await click('Show summary');
     await waitFor('the end card', "document.querySelectorAll('.end-card li').length === 5", 10);
+
+    // Q&A mode (increment 22a): the summary unlocks every control for questions.
+    await waitFor('Q&A mode: the site-wide switches', "!!document.querySelector('.site-switches')", 10);
+    await waitFor('Q&A mode: every agent switch', "document.querySelectorAll('.agent-chip .kill-switch').length === 4", 10);
+    await waitFor("Q&A mode: truck-a's dispatch, back to the crusher first", "[...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('truck-a waits safely') && i.querySelector('select option:checked')?.textContent.startsWith('to the crusher'))", 10);
+    await waitFor("Q&A mode: no safe route for truck-c", "[...document.querySelectorAll('.inbox-item .no-route')].some(p => p.textContent.includes('truck-c'))", 10);
+    await scene('qa');
+    if (qaDispatch) {
+        await evaluate("[...document.querySelectorAll('.inbox-item')].find(i => i.textContent.includes('truck-a waits safely')).querySelector('button.dispatch').click(); true");
+        await waitFor('truck-a dispatched by hand to the crusher', activity('Route to crusher: approved'), 30);
+    }
+}
+
+// Show mode (increment 22a): during the acts only the controls an act uses.
+async function showModeOnly(evaluate, when) {
+    const extras = await evaluate(`({
+        siteSwitches: !!document.querySelector('.site-switches'),
+        switches: [...document.querySelectorAll('.agent-chip .kill-switch')].filter(b => !b.classList.contains('expected')).length,
+        truckButtons: [...document.querySelectorAll('.inbox-item')].filter(i => / waits safely /.test(i.querySelector('h3')?.textContent ?? '')).flatMap(i => [...i.querySelectorAll('button, select')]).length,
+    })`);
+    if (extras.siteSwitches || extras.switches > 0 || extras.truckButtons > 0) {
+        throw new Error(`show mode offers Q&A controls at ${when}: ${JSON.stringify(extras)}`);
+    }
 }
 
 // The reserve scenario (decision 0011): fused orange at T+06:00, withdrawal at the T+08:00 gate, the gas lock at T+10:00.

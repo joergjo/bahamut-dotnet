@@ -1,6 +1,7 @@
 @* One open inbox item with its decision in place (increments 12, 16, 18b): Approve or Reject, or Dispatch on a chosen
    route. Used by the control room ("Needs a person") and /inbox. It sends the decision itself; a failure re-opens the
-   item and is reported through OnError. *@
+   item and is reported through OnError. In the control room's show mode (increment 22a) a waiting truck's card has no
+   controls: the hand-over's Approve and Reject and the dispatch by hand are Q&A controls. *@
 @implements IDisposable
 @inject Inbox Inbox
 @inject BusPublisher Publisher
@@ -96,20 +97,37 @@
     }
     @if (Item.Kind == InboxItemKind.DispatchTruck)
     {
-        <div class="decide">
-            <select aria-label="Route" @onchange="SelectRoute" disabled="@(Item.State != InboxItemState.Open)">
-                @for (var r = 0; r < Item.DispatchRoutes.Count; r++)
+        @if (!ShowsDispatch)
+        {
+            @* Show mode: the truck waits; dispatch is for questions afterwards. *@
+        }
+        else if (Item.NoSafeRoute && Item.State == InboxItemState.Open)
+        {
+            <p class="no-route">No safe route right now: @Item.TruckId waits</p>
+        }
+        else
+        {
+            @* One route per destination, judged in advance (increment 22a): allowed first and preselected, blocked ones greyed
+               with the reason. The envelope still judges the command. *@
+            <div class="decide">
+                <select aria-label="Route" @onchange="SelectRoute" disabled="@(Item.State != InboxItemState.Open)">
+                    @foreach (var option in Item.DispatchRoutes)
+                    {
+                        <option value="@option.Destination" selected="@(option.Destination == Chosen?.Destination)" disabled="@(!option.Allowed)"
+                                class="@(option.Allowed ? "" : "blocked")">@(option.Allowed ? option.Text : $"{option.Text}: {option.Blocked}")</option>
+                    }
+                </select>
+                <button class="approve dispatch" @onclick="DispatchAsync" disabled="@(Item.State != InboxItemState.Open || Chosen is null)">Dispatch</button>
+                @if (Item.State == InboxItemState.Sent)
                 {
-                    var index = r;
-                    <option value="@index" selected="@(route == index)">@Item.DispatchRoutes[index].Text</option>
+                    <span class="muted">Sent @Item.Comment, waiting for the safety envelope...</span>
                 }
-            </select>
-            <button class="approve dispatch" @onclick="DispatchAsync" disabled="@(Item.State != InboxItemState.Open || Item.DispatchRoutes.Count == 0)">Dispatch</button>
-            @if (Item.State == InboxItemState.Sent)
-            {
-                <span class="muted">Sent @Item.Comment, waiting for the safety envelope...</span>
-            }
-        </div>
+            </div>
+        }
+    }
+    else if (Item.Kind == InboxItemKind.ManualDispatch && !(Controls?.HandOverDecisions ?? true))
+    {
+        @* Show mode: the hand-over needs no decision during the acts (the truck waits safely). *@
     }
     else
     {
@@ -136,7 +154,7 @@
 @code {
     private readonly CancellationTokenSource stopping = new();
     private string comment = string.Empty;
-    private int route;
+    private string? chosenDestination;
     private string? offered;
 
     // Offer the script's comment once per gate; whatever the person types afterwards stays.
@@ -164,6 +182,17 @@
     [Parameter]
     public string? ScriptedComment { get; set; }
 
+    /// <summary>The control room's mode (increment 22a); null (for /inbox) shows every control.</summary>
+    [Parameter]
+    public ModeControls? Controls { get; set; }
+
+    private bool ShowsDispatch => Controls?.Dispatch ?? true;
+
+    // The route the person picked while it is still allowed, else the first allowed one (the routes are re-judged as the
+    // mine changes).
+    private DispatchRoute? Chosen =>
+        Item.DispatchRoutes.FirstOrDefault(r => r.Allowed && r.Destination == chosenDestination) ?? Item.DispatchRoutes.FirstOrDefault(r => r.Allowed);
+
     /// <summary>For the control room: no comment field (except at a gate), no evidence links, no item id.</summary>
     [Parameter]
     public bool Compact { get; set; }
@@ -187,10 +216,10 @@
     public static string KindText(InboxItemKind kind) => kind switch
     {
         InboxItemKind.WithdrawCrew => "Withdraw crew",
-        InboxItemKind.ManualDispatch => "Manual dispatch",
+        InboxItemKind.ManualDispatch => "Hand over to a person",
         InboxItemKind.MaintenanceWindow => "Maintenance window",
         InboxItemKind.ShiftRoster => "Shift roster",
-        InboxItemKind.DispatchTruck => "Dispatch truck",
+        InboxItemKind.DispatchTruck => "Dispatch by hand",
         _ => kind.ToString(),
     };
 
@@ -217,12 +246,11 @@
         }
     }
 
-    private void SelectRoute(ChangeEventArgs e) =>
-        route = int.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var index) ? index : 0;
+    private void SelectRoute(ChangeEventArgs e) => chosenDestination = e.Value?.ToString();
 
     private async Task DispatchAsync()
     {
-        if (route >= Item.DispatchRoutes.Count || Inbox.Dispatch(Item.Id, Item.DispatchRoutes[route].Nodes) is not { } command)
+        if (Chosen is not { } route || Inbox.Dispatch(Item.Id, route.Nodes) is not { } command)
         {
             return; // already sent, e.g. from another browser
         }

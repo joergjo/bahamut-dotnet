@@ -19,7 +19,7 @@
             {
                 <span class="agent-warning">⚠ @warning</span>
             }
-            @if (OnToggle.HasDelegate)
+            @if (OnToggle.HasDelegate && (Controls?.ShowsSwitchOf(agent.Name, ExpectedAction) ?? true))
             {
                 <button class="kill-switch @(agent.Killed ? "resume" : "") @(Expected(agent) ? "expected" : "")" disabled="@(Busy || agent.SiteOff)" title="@(agent.SiteOff ? "All agents are switched off: switch them on in the header" : null)" @onclick="() => OnToggle.InvokeAsync(agent)">@(agent.Killed ? "Switch on" : "Switch off")</button>
             }
@@ -45,6 +45,10 @@
     /// <summary>The simulated time now: a rejection warning fades after <see cref="AgentActivity.WarningFreshMs"/> (increment 19).</summary>
     [Parameter]
     public long? Now { get; set; }
+
+    /// <summary>The control room's mode (increment 22a): in show mode only the switch a gate expects; null shows every switch.</summary>
+    [Parameter]
+    public ModeControls? Controls { get; set; }
 
     /// <summary>A command is being sent; the switches are disabled meanwhile.</summary>
     [Parameter]

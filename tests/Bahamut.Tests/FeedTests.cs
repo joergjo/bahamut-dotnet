@@ -289,7 +289,7 @@ public class FeedTests
             ++attempts == 1 ? throw new InvalidOperationException("no bus yet") : Task.FromResult<IEventBus>(new NonDisposingBus(bus));
 
         using var reveal = new RevealPump(new RevealQueue(), feed, map, TimeProvider.System);
-        using var listener = new FeedListener(feed, reveal, inbox, panel, new KpiStrip(), Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
+        using var listener = new FeedListener(feed, reveal, inbox, panel, new KpiStrip(), new ShowMode(), Connect, NullLogger<FeedListener>.Instance, TimeProvider.System);
         await reveal.StartAsync(ct);
         await listener.StartAsync(ct);
 
