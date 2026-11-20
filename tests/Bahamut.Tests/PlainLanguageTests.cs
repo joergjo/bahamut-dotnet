@@ -182,7 +182,7 @@ public partial class PlainLanguageTests
             (items["roster-crew-a-crew-sim-0001"].Title, items["roster-crew-a-crew-sim-0001"].Flag));
         Assert.Equal(
             ("truck-a waits safely at the decline", "No agent drives it; a person dispatches it by hand", "Fleet Dispatch"),
-            (items["dispatch-truck-a-fleet-sim-0006"].Title, items["dispatch-truck-a-fleet-sim-0006"].Why, items["dispatch-truck-a-fleet-sim-0006"].By));
+            (items["dispatch-truck-a-fleet-sim-0007"].Title, items["dispatch-truck-a-fleet-sim-0007"].Why, items["dispatch-truck-a-fleet-sim-0007"].By));
         Assert.Equal(
             ("truck-c waits safely at the crusher", "Fleet Dispatch found no safe route for truck-c"),
             (items["rec-truck-c-manual-safety-envelope-0010"].Title, items["rec-truck-c-manual-safety-envelope-0010"].Why));

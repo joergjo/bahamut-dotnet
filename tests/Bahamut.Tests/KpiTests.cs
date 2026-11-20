@@ -38,7 +38,7 @@ public class KpiTests
         var kpis = KpiMeter.Measure(Golden(Seismic), End(Seismic));
 
         Assert.Equal(SimClock.Parse("T+1:20:00"), kpis.UntilSimTimeMs); // the last clock tick: the script ends at T+20:30, an hour after
-        Assert.Equal(1, kpis.Trips); // truck-b reaches section-1; truck-a stops at the decline, truck-c never leaves the crusher
+        Assert.Equal(1, kpis.Trips); // truck-b dumps its first load at T+41:00 (increment 26a); truck-a stops at the decline, truck-c never leaves the crusher
         Assert.Equal(4.25, kpis.TruckHours, 6); // 3 trucks x 85 min
         Assert.Equal(60 / 4.25, kpis.TonnesPerTruckHour, 6);
         // Increment 32: only driving to work counts. truck-a drives from T-05:00 until it stops at the decline at T+12:00 (17 min);
@@ -55,12 +55,13 @@ public class KpiTests
         var kpis = KpiMeter.Measure(Golden(Methane), End(Methane));
 
         Assert.Equal(SimClock.Parse("T+1:27:00"), kpis.UntilSimTimeMs); // the script ends with the proximity alert at T+27:00 (increment 25)
-        Assert.Equal(2, kpis.Trips); // truck-b in section-1, truck-a in section-4 (re-planned)
+        // Increment 26a: loads dumped at the crusher. truck-b at T+41:00 and T+1:27:00; truck-a, re-planned to section-4, at T+1:04:00.
+        Assert.Equal(3, kpis.Trips);
         Assert.Equal(2 * 92 / 60.0, kpis.TruckHours, 6);
-        // truck-a drives from T-05:00 until a proximity alert halts it on the ramp at T+27:00 (32 min), and again from the lift
-        // at T+32:00 until it reaches section-4 at T+35:00 (3 min).
-        Assert.Equal(92 - 35, kpis.StoppedMinutes, 6);
-        Assert.Equal(35.0 / 92, kpis.AutonomousUtilization, 6);
+        // truck-a works all the time (driving, loading in section-4 from T+35:00, hauling, dumping, driving back) except while a
+        // proximity alert halts it on the ramp, T+27:00 to T+32:00 (increment 25).
+        Assert.Equal(5, kpis.StoppedMinutes, 6);
+        Assert.Equal(87.0 / 92, kpis.AutonomousUtilization, 6);
         Assert.Equal(0, kpis.ExposureMinutes, 6); // crew-c left at T+08:00, before the lock at T+10:00
         Assert.Equal(120, kpis.FanDowntimeMinutes); // fan-2a's window booked for the shift change (increment 23)
     }
@@ -106,11 +107,12 @@ public class KpiTests
 
         // Increment 33: section-2 opened again at T+14:00, so no radio call is made. truck-a reaches the ramp at T+15:00 with
         // crew-c still in section-2 ahead, and the people geofence halts it there (before, it drove in among them at T+18:00).
-        // Nobody calls crew-c out and nobody re-plans the truck: it waits on the ramp and loads nothing.
+        // Nobody calls crew-c out and nobody re-plans the truck: it waits on the ramp and loads nothing. truck-b works its haul
+        // cycle as with agents (increment 26a).
         Assert.Empty(RadioCalls(log));
         Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
         Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-a", Node: "section-2" });
-        Assert.Equal(1, kpis.Trips); // truck-b only
+        Assert.Equal(2, kpis.Trips); // truck-b only, at T+41:00 and T+1:27:00
         // truck-a drives to work T-05:00 to T+10:00 and T+14:00 to T+15:00 (16 min): section-2 is locked in between.
         // Increment 25: the proximity alert at T+27:00 halts it again where it stands; that halt changes nothing.
         Assert.Equal(92 - 16, kpis.StoppedMinutes, 6);
@@ -188,24 +190,28 @@ public class KpiTests
     // ---- Meter -----------------------------------------------------------------------------------------
 
     [Fact]
-    public void A_load_is_a_truck_arriving_at_its_loading_point_and_time_runs_between_events()
+    public void A_load_is_a_load_dumped_at_the_crusher_and_loading_and_dumping_are_work()
     {
         var meter = new KpiMeter();
-        FleetState Truck(string node, TruckStatus status) => new("truck-a", TruckType.Autonomous, node, status, "section-1", status == TruckStatus.EnRoute ? ["decline", "section-1"] : []);
+        FleetState Truck(string node, TruckStatus status, bool loaded = false) =>
+            new("truck-a", TruckType.Autonomous, node, status, "section-1", status == TruckStatus.EnRoute ? ["section-1", "decline", "crusher"] : [], Loaded: loaded);
 
-        meter.Add(Event("sim-0001", Subjects.FleetState, "T+00:00", ScenarioRun.Source, Truck("section-1", TruckStatus.Idle))); // starts there: no load
-        meter.Add(Event("fleet-sim-0001", Subjects.FleetState, "T+10:00", "fleet-sim", Truck("decline", TruckStatus.EnRoute)));
-        meter.Add(Event("fleet-sim-0002", Subjects.FleetState, "T+15:00", "fleet-sim", Truck("section-1", TruckStatus.Idle)));
-        meter.Add(Event("fleet-sim-0003", Subjects.FleetState, "T+20:00", "fleet-sim", Truck("section-1", TruckStatus.Halted)));
+        meter.Add(Event("sim-0001", Subjects.FleetState, "T+00:00", ScenarioRun.Source, Truck("section-1", TruckStatus.Idle))); // no task yet
+        meter.Add(Event("fleet-sim-0001", Subjects.FleetState, "T+10:00", "fleet-sim", Truck("section-1", TruckStatus.Loading)));
+        meter.Add(Event("fleet-sim-0002", Subjects.FleetState, "T+14:00", "fleet-sim", Truck("section-1", TruckStatus.EnRoute, loaded: true)));
+        meter.Add(Event("fleet-sim-0003", Subjects.FleetState, "T+20:00", "fleet-sim", Truck("crusher", TruckStatus.Dumping, loaded: true)));
+        Assert.Equal(0, meter.At(SimClock.Parse("T+20:00")).Trips); // arriving loaded is no load yet
+        meter.Add(Event("fleet-sim-0004", Subjects.FleetState, "T+22:00", "fleet-sim", Truck("crusher", TruckStatus.Idle)));
+        meter.Add(Event("fleet-sim-0005", Subjects.FleetState, "T+25:00", "fleet-sim", Truck("crusher", TruckStatus.Halted)));
 
         var kpis = meter.At(SimClock.Parse("T+30:00"));
         Assert.Equal(1, kpis.Trips);
         Assert.Equal(0.5, kpis.TruckHours, 6);
         Assert.Equal(120, kpis.TonnesPerTruckHour, 6);
-        Assert.Equal(25, kpis.StoppedMinutes, 6); // idle T+00:00 to T+10:00 and T+15:00 to T+20:00, halted T+20:00 to T+30:00
-        Assert.Equal(1.0 / 6, kpis.AutonomousUtilization, 6);
-        Assert.Equal(SimClock.Parse("T+20:00"), meter.LatestSimTimeMs);
-        Assert.Equal(1.0 / 3, meter.At(0).TruckHours, 6); // never before the latest event (T+20:00)
+        Assert.Equal(18, kpis.StoppedMinutes, 6); // idle T+00:00 to T+10:00 and T+22:00 to T+25:00, halted T+25:00 to T+30:00
+        Assert.Equal(12.0 / 30, kpis.AutonomousUtilization, 6); // loading, hauling and dumping count as work
+        Assert.Equal(SimClock.Parse("T+25:00"), meter.LatestSimTimeMs);
+        Assert.Equal(25.0 / 60, meter.At(0).TruckHours, 6); // never before the latest event (T+25:00)
     }
 
     [Fact]
@@ -326,8 +332,9 @@ public class KpiTests
         Assert.Equal(RadioBaseline.At(Seismic, SimClock.Parse("T+15:00")), snapshot.Baseline);
         Assert.Equal(18, snapshot.Live!.ExposureMinutes, 6);
         Assert.Equal(18, snapshot.Baseline!.ExposureMinutes, 6); // the radio has not called crew-a out yet: the difference comes later
-        Assert.Equal(0, snapshot.Baseline.Trips); // truck-b reaches section-1 at T+15:00: it counts from the next moment, as live at a gate
-        Assert.Equal(1, RadioBaseline.At(Seismic, SimClock.Parse("T+15:01")).Trips);
+        Assert.Equal(0, snapshot.Baseline.Trips); // truck-b dumps its first load at T+41:00 (increment 26a): it counts from the next moment, as live at a gate
+        Assert.Equal(0, RadioBaseline.At(Seismic, SimClock.Parse("T+41:00")).Trips);
+        Assert.Equal(1, RadioBaseline.At(Seismic, SimClock.Parse("T+41:01")).Trips);
 
         strip.Add(Event("presenter-0001", Subjects.SimStatus, "T+15:00", ScenarioRun.Source, new SimStatus(SimState.Ready)));
         Assert.Same(KpiSnapshot.Empty, strip.Snapshot);

@@ -183,7 +183,7 @@ public class DispatchAndHaltTests
 
         // truck-a waits at the decline, where act 3 stopped it (increment 19). One route per destination, the shortest, judged
         // in advance (increment 22a): only the way back to the crusher is allowed, the blocked ones follow, shortest first.
-        Assert.Equal(("truck-a", "fleet-sim-0006", "T+00:20:30"), (item.TruckId, item.EventId, item.SimTime));
+        Assert.Equal(("truck-a", "fleet-sim-0007", "T+00:20:30"), (item.TruckId, item.EventId, item.SimTime));
         Assert.Equal(
         [
             "to the crusher via decline > crusher (3,000 m)",

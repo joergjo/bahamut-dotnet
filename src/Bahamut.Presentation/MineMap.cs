@@ -495,6 +495,7 @@ public sealed class MineMap
     private ImmutableList<MapCallout> callouts = [];
     private ImmutableDictionary<string, (MaintenanceWindow Window, string Agent)> windows = ImmutableDictionary.Create<string, (MaintenanceWindow, string)>(StringComparer.Ordinal);
     private ImmutableList<RouteProposal> routes = [];
+    private ImmutableDictionary<string, BusEvent> legs = ImmutableDictionary.Create<string, BusEvent>(StringComparer.Ordinal);
     private ImmutableList<MapEffect> effects = [];
     private ImmutableSortedDictionary<string, IReadOnlyList<CrewMember>> members = Empty<IReadOnlyList<CrewMember>>();
     private ImmutableSortedDictionary<string, (ShiftRosterProposal Roster, string EventId)> rosters = Empty<(ShiftRosterProposal, string)>();
@@ -611,6 +612,12 @@ public sealed class MineMap
                 rosters = rosters.SetItem(roster.CrewId, (roster, evt.Id));
                 return true;
 
+            // A haul-cycle leg (increment 26a) is routine: it shows on the map only when the envelope rejects it (below).
+            case Subjects.FleetCommandProposed when evt.Read<FleetCommand>() is { ProposedBy: HaulCycle.Proposer } leg:
+                proposals = proposals.SetItem(leg.Id, leg);
+                legs = legs.SetItem(leg.Id, evt);
+                return false;
+
             case Subjects.FleetCommandProposed:
                 var proposal = evt.Read<FleetCommand>();
                 proposals = proposals.SetItem(proposal.Id, proposal);
@@ -621,6 +628,19 @@ public sealed class MineMap
 
             case Subjects.EnvelopeVerdict when evt.Source == SafetyEnvelope.ComponentName:
                 var verdict = evt.Read<EnvelopeVerdict>();
+                if (legs.TryGetValue(verdict.CommandId, out var legEvent))
+                {
+                    legs = legs.Remove(verdict.CommandId);
+                    if (verdict.Approved)
+                    {
+                        return false;
+                    }
+
+                    var rejectedLeg = legEvent.Read<FleetCommand>();
+                    routes = routes.Add(new RouteProposal(
+                        legEvent.Id, rejectedLeg.Id, rejectedLeg.TruckId, [.. rejectedLeg.Route], Provenance.World, Origins.LabelOf(legEvent, Provenance.World), legEvent.SimTimeMs, RouteVerdict.Pending, null, []));
+                }
+
                 var index = routes.FindLastIndex(r => r.CommandId == verdict.CommandId);
                 if (index >= 0)
                 {
@@ -786,6 +806,7 @@ public sealed class MineMap
         callouts = [];
         windows = windows.Clear();
         routes = [];
+        legs = legs.Clear();
         effects = [];
         members = members.Clear();
         rosters = rosters.Clear();

@@ -201,10 +201,11 @@ public class ControlResilienceTests
         Assert.Equal(TruckStatus.Halted, fleet.Trucks["auto-halt"].Status);
         Assert.Equal(TruckStatus.EnRoute, fleet.Trucks["manned"].Status);
 
-        // Time passes: manual trucks stay where they are, the manned truck drives on.
+        // Time passes: manual trucks stay where they are, the manned truck works its haul cycle (increment 26a): in section-1 at
+        // T+20:00, loaded by T+24:00, back at the decline by T+29:00.
         await fleet.HandleAsync(Event(Subjects.BlastFired, "T+30:00", "simulator", new BlastFired("section-3")), ct);
         Assert.Equal(MineLayout.Crusher, fleet.Trucks["auto-run"].Node);
-        Assert.Equal("section-1", fleet.Trucks["manned"].Node);
+        Assert.Equal((MineLayout.Decline, true), (fleet.Trucks["manned"].Node, fleet.Trucks["manned"].Loaded));
     }
 
     [Fact]
@@ -235,11 +236,14 @@ public class ControlResilienceTests
         var after = log.SkipWhile(e => e != kill).Skip(1).ToList();
 
         // Right after the kill only the autonomous trucks report (manual dispatch: truck-a at the decline where act 3 stopped
-        // it, increment 19; truck-c at the crusher where act 5 stopped it); then only the safety layer's releases follow.
+        // it, increment 19; truck-c at the crusher where act 5 stopped it); then only the safety layer's releases follow, and the
+        // manned truck-b working its haul cycle (increment 26a).
         Assert.Equal(
             [("truck-a", TruckStatus.ManualDispatch, MineLayout.Decline), ("truck-c", TruckStatus.ManualDispatch, MineLayout.Crusher)],
             after.Take(2).Select(e => e.Read<FleetState>()).Select(t => (t.TruckId, t.Status, t.Node)));
-        Assert.All(after.Skip(2), e => Assert.Equal(ExclusionZoneController.ComponentName, e.Source));
+        Assert.All(
+            after.Skip(2).Where(e => e.Subject != Subjects.FleetState || e.Read<FleetState>().Type != TruckType.Manned),
+            e => Assert.Equal(ExclusionZoneController.ComponentName, e.Source));
     }
 
     /// <summary>

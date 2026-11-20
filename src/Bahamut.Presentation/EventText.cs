@@ -25,7 +25,7 @@ public static class EventText
             Subjects.SurveyReport when evt.Read<SurveyReport>() is var r => $"survey report: {r.Zone} {r.Status}",
             Subjects.FleetState when evt.Read<FleetState>() is var f => f.Status switch
             {
-                TruckStatus.EnRoute => $"{f.TruckId} ({Kebab(f.Type)}) at {f.Node}, en route {string.Join(" > ", f.Route)}",
+                TruckStatus.EnRoute => $"{f.TruckId} ({Kebab(f.Type)}) at {f.Node}, en route {string.Join(" > ", f.Route)}{(f.Loaded ? ", loaded" : "")}",
                 _ => $"{f.TruckId} ({Kebab(f.Type)}) {Kebab(f.Status)} at {f.Node}",
             },
             Subjects.ZoneLock when evt.Read<ZoneLock>() is var l => l.Locked

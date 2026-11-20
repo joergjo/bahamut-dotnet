@@ -83,7 +83,8 @@ public class ProvenanceTests
 
         var feed = FeedOf(scenario);
         Assert.All(feed, e => Assert.True(expected.ContainsKey(e.Subject), $"no expected provenance for {e.Subject}"));
-        Assert.All(feed, e => Assert.Equal(expected[e.Subject], e.Provenance));
+        // A haul-cycle leg (increment 26a) is the fleet's own proposal: the world, not an agent.
+        Assert.All(feed, e => Assert.Equal(e.Source == FleetSimulator.ComponentName ? Provenance.World : expected[e.Subject], e.Provenance));
 
         // Agents by name, the safety layer by its rule, people by their role.
         Assert.All(feed.Where(e => e.Provenance == Provenance.Agent), e => Assert.Equal(Origins.AgentDisplayName(e.Source), e.By));
@@ -131,6 +132,10 @@ public class ProvenanceTests
                 "exclusion-zone-0006 X5", // truck-a's halt lifted after 5 min without an alert
                 "safety-envelope-0005 E1–E6", // dispatch sends truck-a on once the halt is lifted
                 "safety-envelope-0006 E1–E6",
+                "safety-envelope-0007 E1–E6", // truck-a's haul-cycle legs: to the crusher at T+39:00, back at T+1:04:00 (increment 26a)
+                "safety-envelope-0008 E1–E6",
+                "safety-envelope-0009 E1–E6",
+                "safety-envelope-0010 E1–E6",
             ],
             Rules(Methane));
     }

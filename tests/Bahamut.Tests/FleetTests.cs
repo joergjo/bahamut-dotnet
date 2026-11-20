@@ -182,7 +182,7 @@ public class FleetTests
         Assert.Equal(MineLayout.Decline, (await Tick(fleet, "T+10:00", ct))["truck-a"].Node);
         Assert.Equal("section-1", (await Tick(fleet, "T+15:00", ct))["truck-a"].Node);
         var arrived = (await Tick(fleet, "T+19:30", ct))["truck-a"];
-        Assert.Equal(("section-2", TruckStatus.Idle, "section-2"), (arrived.Node, arrived.Status, arrived.LoadingPoint));
+        Assert.Equal(("section-2", TruckStatus.Loading, "section-2"), (arrived.Node, arrived.Status, arrived.LoadingPoint)); // the haul cycle starts (increment 26a)
     }
 
     [Fact]
@@ -263,8 +263,7 @@ public class FleetTests
         Assert.Empty(await fleet.HandleAsync(Event(Subjects.FleetCommandApproved, "T+01:00", "safety-envelope", resume), ct));
         var later = await Tick(fleet, "T+30:00", ct);
         Assert.Equal(TruckStatus.Halted, later["auto-in"].Status);
-        Assert.Equal(TruckStatus.Idle, later["manned-in"].Status);
-        Assert.Equal("section-2", later["manned-in"].Node);
+        Assert.NotEqual(TruckStatus.Halted, later["manned-in"].Status); // the manned truck works its haul cycle (increment 26a)
     }
 
     [Fact]
@@ -287,18 +286,20 @@ public class FleetTests
         var scenario = new ScenarioDefinition
         {
             Scenario = "halt-in-zone",
-            Start = "T-05:00",
+            Start = "T-01:00", // still loading at T+00:00 (increment 26a)
             Trucks = [new() { Id = "truck-h", Type = "autonomous", Start = "section-4", LoadingPoint = "section-4" }],
             Steps = [new() { At = "T+00:00", Event = "sensor.seismic", Near = "section-4", Magnitude = 1.8 }],
         };
 
         var log = await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Compile(scenario), TestContext.Current.CancellationToken);
 
-        // The halt command comes first (safety layer); the fleet executes it when it is dequeued.
+        // The truck starts loading where it stands (increment 26a). The halt command comes first (safety layer); the fleet executes
+        // it when it is dequeued.
         var ids = log.Select(e => e.Id).ToList();
-        Assert.Equal(["sim-0001", "sim-0002", "exclusion-zone-0001"], ids.Take(3));
-        Assert.True(ids.IndexOf("fleet-sim-0001") > ids.IndexOf("exclusion-zone-0001"));
-        var halted = log.Single(e => e.Id == "fleet-sim-0001");
+        Assert.Equal(["sim-0001", "fleet-sim-0001", "sim-0002", "exclusion-zone-0001"], ids.Take(4));
+        Assert.Equal(TruckStatus.Loading, log[1].Read<FleetState>().Status);
+        Assert.True(ids.IndexOf("fleet-sim-0002") > ids.IndexOf("exclusion-zone-0001"));
+        var halted = log.Single(e => e.Id == "fleet-sim-0002");
         Assert.Equal(log.Single(e => e.Id == "sim-0002").SimTimeMs, halted.SimTimeMs);
         Assert.Equal(TruckStatus.Halted, halted.Read<FleetState>().Status);
     }

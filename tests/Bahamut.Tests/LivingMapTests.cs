@@ -62,17 +62,17 @@ public class LivingMapTests
     // Act 3: every route is rejected, so dispatch stops truck-a at the decline, its last node passed (increment 19).
     [InlineData(Seismic, "T+12:00", null, "truck-a at decline", "truck-b decline>section-1 0.40")]
     [InlineData(Seismic, "T+15:00", null, "truck-a at decline", "truck-b at section-1")]
-    // Act 5: manual dispatch keeps it there.
-    [InlineData(Seismic, "T+20:30", null, "truck-a at decline", "truck-b at section-1")]
+    // Act 5: manual dispatch keeps it there. truck-b has loaded in section-1 (T+15:00 to T+19:00) and hauls to the crusher (increment 26a).
+    [InlineData(Seismic, "T+20:30", null, "truck-a at decline", "truck-b section-1>decline 0.30")]
     // The methane scenario re-routes truck-a at T+06:00 back at the crusher (decision 0003) and drives it to section-4.
-    [InlineData(Methane, "T+21:00", null, "truck-a decline>section-5-ramp 0.00", "truck-b at section-1")]
+    [InlineData(Methane, "T+21:00", null, "truck-a decline>section-5-ramp 0.00", "truck-b section-1>decline 0.40")]
     [InlineData(Methane, "T+05:00", null, "truck-a crusher>decline 0.67", "truck-b crusher>decline 0.67")]
     [InlineData(Methane, "T+06:00", null, "truck-a crusher>decline 0.00", "truck-b crusher>decline 0.73")]
     // A proximity alert halts truck-a on the ramp at T+27:00; the halt is lifted at T+32:00 and dispatch sends it on (increment 25).
-    [InlineData(Methane, "T+28:00", null, "truck-a at section-5-ramp", "truck-b at section-1")]
-    [InlineData(Methane, "T+32:00", null, "truck-a section-5-ramp>section-4 0.00", "truck-b at section-1")]
-    [InlineData(Methane, "T+33:00", null, "truck-a section-5-ramp>section-4 0.33", "truck-b at section-1")]
-    [InlineData(Methane, "T+35:00", null, "truck-a at section-4", "truck-b at section-1")]
+    [InlineData(Methane, "T+28:00", null, "truck-a at section-5-ramp", "truck-b decline>crusher 0.27")]
+    [InlineData(Methane, "T+32:00", null, "truck-a section-5-ramp>section-4 0.00", "truck-b decline>crusher 0.53")]
+    [InlineData(Methane, "T+33:00", null, "truck-a section-5-ramp>section-4 0.33", "truck-b decline>crusher 0.60")]
+    [InlineData(Methane, "T+35:00", null, "truck-a at section-4", "truck-b decline>crusher 0.73")]
     public void Trucks_drive_along_their_routes_at_the_simulators_speed(string scenario, string time, string? until, string truckA, string truckB)
     {
         var map = MapAt(scenario, time, until);
@@ -116,7 +116,7 @@ public class LivingMapTests
         var b = driving["truck-b"];
         Assert.Equal(MapLayout.LaneSpacing, Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2)), 6);
 
-        var end = MapLayout.TruckPoints(MapAt(Seismic, "T+20:30"));
+        var end = MapLayout.TruckPoints(MapAt(Seismic, "T+16:00")); // truck-a stopped at the decline, truck-b loading in section-1
         Assert.Equal([MapLayout.TruckSlot(MineLayout.Decline, 0, 1), MapLayout.TruckSlot("section-1", 0, 1)], [end["truck-a"], end["truck-b"]]);
     }
 

@@ -141,7 +141,7 @@ public class FleetDispatchTests
         Assert.DoesNotContain(after, e => e.Source == FleetDispatchAgent.AgentName);
         Assert.Equal(
             [("truck-a", TruckStatus.ManualDispatch), ("truck-c", TruckStatus.ManualDispatch)],
-            after.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Select(s => (s.TruckId, s.Status)));
+            after.Where(e => e.Subject == Subjects.FleetState).Select(e => e.Read<FleetState>()).Where(s => s.Type == TruckType.Autonomous).Select(s => (s.TruckId, s.Status)));
         var release = log.Single(e => e.Subject == Subjects.ZoneLock && !e.Read<ZoneLock>().Locked);
         Assert.Equal(("section-3", SimClock.Parse("T+30:00")), (release.Read<ZoneLock>().Zone, release.SimTimeMs));
     }

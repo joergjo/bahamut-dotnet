@@ -50,8 +50,10 @@ public class PeopleCommandTests
     private static Task<IReadOnlyList<BusEvent>> Run(IReadOnlyList<ScheduledItem> items) =>
         new DemoKernel(DemoComponents.Create()).RunAsync(items, TestContext.Current.CancellationToken);
 
+    // The manned truck-b's haul cycle (increment 26a) has nothing to do with people's commands and is left out.
     private static string[] Lines(IEnumerable<BusEvent> log, string from) =>
-        [.. log.Where(e => e.SimTimeMs >= SimClock.Parse(from)).Select(e => $"{e.SimTime} | {e.Source} | {EventText.ShortSubject(e.Subject)} | {EventText.Describe(e)}")];
+        [.. log.Where(e => e.SimTimeMs >= SimClock.Parse(from) && !(e.Subject == Subjects.FleetState && e.Read<FleetState>().Type == TruckType.Manned))
+            .Select(e => $"{e.SimTime} | {e.Source} | {EventText.ShortSubject(e.Subject)} | {EventText.Describe(e)}")];
 
     // ---- Contracts -----------------------------------------------------------------------------------
 
@@ -137,7 +139,6 @@ public class PeopleCommandTests
         Assert.Equal(
         [
         "T+00:15:00 | inbox | human.command | safety-officer EVACUATE section-4",
-        "T+00:15:00 | fleet-sim | fleet.state | truck-b (manned) idle at section-1",
         "T+00:15:00 | crew-sim | crew.position | crew-a (6 people) in section-1",
         "T+00:15:00 | maintenance | maint.window.proposed | fan-4b in section-4: T+00:15:00-T+02:15:00 BROUGHT FORWARD (replaces maint-fan-4b-sim-0006) [human-decision]",
         "T+00:15:00 | shift-planning | shift.roster.proposed | crew-a: section-4 -> section-1 until T+08:00:00; FLAGGED: a-fitter (fitter) would work 10 h 35 min by T+08:00:00, more than 10 h per shift [human-decision]",

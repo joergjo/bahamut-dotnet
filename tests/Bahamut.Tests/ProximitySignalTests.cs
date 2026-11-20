@@ -129,8 +129,9 @@ public class ProximitySignalTests
         Assert.Empty(await fleet.HandleAsync(Safety("x-3", Subjects.FleetHaltLifted, new FleetHaltLifted("section-2", "methane 0.4%, below 0.5%")), ct));
         Assert.Equal(TruckStatus.Halted, fleet.Trucks["truck-a"].Status);
 
+        // Free again where it loads, it starts loading over (increment 26a).
         var moved = Assert.Single(await fleet.HandleAsync(Safety("x-4", Subjects.FleetHaltLifted, new FleetHaltLifted("section-2", "no proximity alert for 5 min", "truck-a")), ct));
-        Assert.Equal(TruckStatus.Idle, moved.Read<FleetState>().Status);
+        Assert.Equal(TruckStatus.Loading, moved.Read<FleetState>().Status);
     }
 
     [Fact]
@@ -215,7 +216,7 @@ public class ProximitySignalTests
         var lift = Assert.Single(log, e => e.Subject == Subjects.FleetHaltLifted && e.Read<FleetHaltLifted>().TruckId is not null);
         Assert.Equal("T+00:32:00", lift.SimTime);
         Assert.Contains(log, e => e.Subject == Subjects.RiskZone && e.Read<RiskZone>() is { Zone: "section-1", Level: TarpLevel.Yellow } && e.SimTime == "T+00:16:00");
-        Assert.Contains(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-a", Node: "section-4", Status: TruckStatus.Idle } && e.SimTime == "T+00:35:00");
+        Assert.Contains(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-a", Node: "section-4", Status: TruckStatus.Loading } && e.SimTime == "T+00:35:00");
         Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-b", Status: TruckStatus.Halted });
     }
 

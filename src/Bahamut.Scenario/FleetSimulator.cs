@@ -14,27 +14,37 @@ namespace Bahamut.Scenario;
 /// the zone, or the one truck it names, rule X6 ahead and proximity) and <c>fleet.halt.lifted</c> (those trucks may be dispatched
 /// again: idle, or back in manual dispatch). A truck stopped both by its zone's halt and by a halt that names it moves again
 /// only when both are lifted (increment 25). Proposals and anything else are never executed.</para>
+/// <para>Haul cycle (increment 26a, <see cref="HaulCycle"/>): a truck that reaches its loading point empty loads there
+/// (<see cref="TruckStatus.Loading"/>), one truck at a time, then hauls the load to the crusher, dumps it
+/// (<see cref="TruckStatus.Dumping"/>), one truck at a time, and drives back. A manned truck's driver drives each leg at once. An
+/// autonomous truck's leg is a proposal (<c>fleet.cmd.proposed</c> by <see cref="HaulCycle.Proposer"/>, the shortest fixed
+/// route) that the envelope judges; the truck waits idle until it is approved, and Fleet Dispatch takes over when it is
+/// rejected. Without an envelope (<paramref name="judgedLegs"/> false, the radio baseline) autonomous trucks drive their legs at
+/// once too. A truck in manual dispatch, or while autonomy is off or the fail-safe holds, does not cycle; a stop command ends a
+/// truck's cycle where it is. A truck interrupted while loading or dumping starts that over when it is idle there again.</para>
 /// <para>Fallback to manual: autonomous trucks take their jobs from <see cref="Dispatcher"/>. When its
 /// kill switch is engaged, every autonomous truck that is not halted stops where it is with status
 /// <see cref="TruckStatus.ManualDispatch"/>. A person's approval of a "Manual dispatch" recommendation
 /// (<c>fleet.recommendation</c>) does the same for its truck. A truck in manual dispatch belongs to people:
-/// it ignores commands proposed by the dispatcher from then on, even after a resume or after a person
+/// it ignores commands proposed by the dispatcher or the haul cycle from then on, even after a resume or after a person
 /// dispatched it (<see cref="FleetCommand.Controller"/>). Manned trucks carry on.</para>
 /// <para>Fail-safe (increment 20): the safety layer publishes a heartbeat on every clock tick. When a tick arrives after
-/// <see cref="Heartbeat.MissedLimit"/> ticks without one, every autonomous truck that is idle or en route stops where it is with
-/// status <see cref="TruckStatus.FailSafe"/> and ignores commands. The next heartbeat makes those trucks idle again (or puts them
-/// back in manual dispatch); they move only when dispatch or a person sends them. This is the haulage system's own
-/// behaviour, like the fallback to manual: the safety layer cannot stop trucks when it is gone.</para>
+/// <see cref="Heartbeat.MissedLimit"/> ticks without one, every autonomous truck that is idle, en route, loading or dumping stops
+/// where it is with status <see cref="TruckStatus.FailSafe"/> and ignores commands. The next heartbeat makes those trucks idle
+/// again (or puts them back in manual dispatch); they move only when dispatch or a person sends them. This is the haulage system's
+/// own behaviour, like the fallback to manual: the safety layer cannot stop trucks when it is gone.</para>
 /// <para>People's switches (increment 21, <c>human.command</c> from a people's source): <c>autonomy-off</c> stops every autonomous
-/// truck that is idle or en route in manual dispatch, and the dispatcher's commands are ignored while it holds (halted and
-/// fail-safe trucks stay stopped and wait for a person afterwards). <c>autonomy-on</c> lifts it: trucks waiting only because
-/// of it become idle, and dispatch sends them on; trucks handed to people stay with people. <c>agents-off</c> is the site-wide
-/// kill switch and hands every truck to people, as the dispatcher's own kill switch does. A halt is lifted only by the
+/// truck that is idle, en route, loading or dumping in manual dispatch, and the dispatcher's commands are ignored while it holds
+/// (halted and fail-safe trucks stay stopped and wait for a person afterwards). <c>autonomy-on</c> lifts it: trucks waiting only
+/// because of it become idle, and dispatch sends them on; trucks handed to people stay with people. <c>agents-off</c> is the
+/// site-wide kill switch and hands every truck to people, as the dispatcher's own kill switch does. A halt is lifted only by the
 /// exclusion zone controller (<see cref="HaltSource"/>), so nothing an agent publishes lifts a person's stop-work.</para>
 /// </summary>
 /// <param name="watchSafetyLayer">False turns the fail-safe off, for <c>--fast</c> runs that publish ticks faster than any
 /// heartbeat can answer.</param>
-public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventComponent
+/// <param name="judgedLegs">False lets autonomous trucks drive their haul-cycle legs without the envelope (the radio baseline,
+/// which has none).</param>
+public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs = true) : IEventComponent
 {
     public const string ComponentName = "fleet-sim";
 
@@ -46,10 +56,12 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
 
     private ImmutableSortedDictionary<string, Truck> trucks = ImmutableSortedDictionary.Create<string, Truck>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, string> recommendations = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+    private ImmutableSortedDictionary<string, long> busyUntil = ImmutableSortedDictionary.Create<string, long>(StringComparer.Ordinal);
     private static readonly string SafetyHeartbeat = Subjects.Heartbeat(Heartbeat.SafetyLayer);
 
     private long now = long.MinValue;
     private int sequence;
+    private int legs;
     private int ticksWithoutHeartbeat;
     private bool failSafe;
     private bool autonomyOff;
@@ -63,21 +75,27 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     {
         ArgumentNullException.ThrowIfNull(evt);
         var changed = new List<FleetState>();
+        var proposals = new List<FleetCommand>();
+        now = Math.Max(now, evt.SimTimeMs);
 
-        // The scenario's initial plan registers a truck; its own state needs no echo.
+        // The scenario's initial plan registers a truck; its own state needs no echo, unless it starts loading at once.
         if (evt.Subject == Subjects.FleetState && evt.Source == ScenarioCompiler.Source)
         {
             var state = evt.Read<FleetState>();
             trucks = trucks.SetItem(state.TruckId, new Truck(state, evt.SimTimeMs));
+            Settle(state.TruckId, evt.SimTimeMs, changed);
         }
 
-        now = Math.Max(now, evt.SimTimeMs);
-        Advance(changed);
+        Advance(changed, proposals);
 
         switch (evt.Subject)
         {
             case Subjects.FleetCommandApproved:
                 Execute(evt.Read<FleetCommand>(), changed);
+                break;
+
+            case Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is { Approved: false } verdict && trucks.TryGetValue(verdict.TruckId, out var waiting) && waiting.Leg == verdict.CommandId:
+                trucks = trucks.SetItem(verdict.TruckId, waiting with { Leg = null }); // Fleet Dispatch takes over
                 break;
 
             case Subjects.FleetHalt:
@@ -140,55 +158,133 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
         IReadOnlyList<BusEvent> published =
         [
             .. changed.Select(s => BusEvent.Create($"{ComponentName}-{++sequence:D4}", Subjects.FleetState, evt.SimTimeMs, ComponentName, s)),
+            .. proposals.Select(c => BusEvent.Create($"{ComponentName}-{++sequence:D4}", Subjects.FleetCommandProposed, evt.SimTimeMs, ComponentName, c)),
         ];
         return Task.FromResult(published);
     }
 
-    /// <summary>Moves every truck that is en route to where it is at <see cref="now"/>.</summary>
-    private void Advance(List<FleetState> changed)
+    /// <summary>
+    /// Brings every truck up to <see cref="now"/>: moves trucks en route, starts loading or dumping on arrival, and ends a load
+    /// or a dump that is due (the next leg starts at once, or is proposed for an autonomous truck). Each step is published.
+    /// </summary>
+    private void Advance(List<FleetState> changed, List<FleetCommand> proposals)
     {
-        foreach (var (id, truck) in trucks)
+        foreach (var id in trucks.Keys)
         {
-            if (truck.State.Status != TruckStatus.EnRoute)
+            for (var steps = 0; steps < 8 && Step(id, changed, proposals); steps++)
             {
-                continue;
-            }
-
-            var travelled = (now - truck.DepartedSimTimeMs) * MineLayout.TruckMetresPerMinute / 60_000.0;
-            var route = truck.State.Route;
-            var node = route[0];
-            var covered = 0.0;
-            for (var i = 1; i < route.Count; i++)
-            {
-                covered += MineLayout.RoadLength(route[i - 1], route[i])!.Value;
-                if (covered > travelled)
-                {
-                    break;
-                }
-
-                node = route[i];
-            }
-
-            var arrived = node == route[^1];
-            var next = truck.State with
-            {
-                Node = node,
-                Status = arrived ? TruckStatus.Idle : TruckStatus.EnRoute,
-            };
-
-            if (next != truck.State)
-            {
-                trucks = trucks.SetItem(id, truck with { State = next });
-                changed.Add(next);
             }
         }
     }
+
+    /// <summary>One step of a truck's progress up to <see cref="now"/>; false when nothing changed.</summary>
+    private bool Step(string id, List<FleetState> changed, List<FleetCommand> proposals)
+    {
+        var truck = trucks[id];
+        switch (truck.State.Status)
+        {
+            case TruckStatus.EnRoute:
+                var route = truck.State.Route;
+                var travelled = (now - truck.DepartedSimTimeMs) * MineLayout.TruckMetresPerMinute / 60_000.0;
+                var node = route[0];
+                var covered = 0.0;
+                for (var i = 1; i < route.Count; i++)
+                {
+                    covered += MineLayout.RoadLength(route[i - 1], route[i])!.Value;
+                    if (covered > travelled)
+                    {
+                        break;
+                    }
+
+                    node = route[i];
+                }
+
+                var arrived = node == route[^1];
+                var next = truck.State with { Node = node, Status = arrived ? TruckStatus.Idle : TruckStatus.EnRoute };
+                if (next == truck.State)
+                {
+                    return false;
+                }
+
+                trucks = trucks.SetItem(id, truck with { State = next });
+                if (!arrived || !Settle(id, ArrivalOf(truck), changed))
+                {
+                    changed.Add(next);
+                }
+
+                return true;
+
+            case TruckStatus.Loading or TruckStatus.Dumping when truck.PhaseEndsMs is { } ends && ends <= now:
+                var loaded = truck.State.Status == TruckStatus.Loading;
+                var done = truck.State with { Loaded = loaded };
+                var to = HaulCycle.NextStop(done);
+                var leg = HaulCycle.Leg(done.Node, to);
+                if (truck.State.Type == TruckType.Manned || !judgedLegs)
+                {
+                    var driving = done with { Status = TruckStatus.EnRoute, Route = leg, CommandId = null };
+                    trucks = trucks.SetItem(id, truck with { State = driving, DepartedSimTimeMs = ends, PhaseEndsMs = null });
+                    changed.Add(driving);
+                    return true;
+                }
+
+                var commandId = $"{HaulCycle.Proposer}-{++legs:D4}";
+                var reason = loaded ? $"loaded at {done.Node}: haul the load to the crusher" : $"dumped at the crusher: back to {to}";
+                var idle = done with { Status = TruckStatus.Idle, Route = [] };
+                trucks = trucks.SetItem(id, truck with { State = idle, PhaseEndsMs = null, Leg = commandId });
+                changed.Add(idle);
+                proposals.Add(new FleetCommand(commandId, id, leg, HaulCycle.Proposer, reason));
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>When a truck en route reaches the end of its route.</summary>
+    private static long ArrivalOf(Truck truck) =>
+        truck.DepartedSimTimeMs + (long)Math.Ceiling(MineLayout.RouteLength(truck.State.Route)!.Value * 60_000.0 / MineLayout.TruckMetresPerMinute);
+
+    /// <summary>
+    /// An idle truck at a point of its cycle starts work there from <paramref name="at"/> (or when the truck ahead of it is
+    /// done): loading at its loading point when empty, dumping at the crusher when loaded. True when it started.
+    /// </summary>
+    private bool Settle(string id, long at, List<FleetState> changed)
+    {
+        var truck = trucks[id];
+        var state = truck.State;
+        if (state.Status != TruckStatus.Idle || !Cycles(truck))
+        {
+            return false;
+        }
+
+        var (status, duration) = (state.Loaded, state.Node) switch
+        {
+            (false, var node) when node == state.LoadingPoint && MineLayout.LoadingZones.Contains(node) => (TruckStatus.Loading, HaulCycle.LoadTime),
+            (true, MineLayout.Crusher) => (TruckStatus.Dumping, HaulCycle.DumpTime),
+            _ => (TruckStatus.Idle, 0L),
+        };
+        if (status == TruckStatus.Idle)
+        {
+            return false;
+        }
+
+        var starts = Math.Max(at, busyUntil.GetValueOrDefault(state.Node, long.MinValue));
+        busyUntil = busyUntil.SetItem(state.Node, starts + duration);
+        var working = state with { Status = status, Route = [] };
+        trucks = trucks.SetItem(id, truck with { State = working, PhaseEndsMs = starts + duration, Leg = null });
+        changed.Add(working);
+        return true;
+    }
+
+    /// <summary>A truck runs its haul cycle unless people own it, autonomy is off, the fail-safe holds, or a stop ended it.</summary>
+    private bool Cycles(Truck truck) =>
+        !truck.Stopped && (truck.State.Type == TruckType.Manned || (!truck.Manual && !autonomyOff && !failSafe));
 
     private void Execute(FleetCommand command, List<FleetState> changed)
     {
         if (!trucks.TryGetValue(command.TruckId, out var truck) ||
             truck.State.Status is TruckStatus.Halted or TruckStatus.FailSafe ||
-            ((truck.Manual || autonomyOff) && command.ProposedBy == Dispatcher) ||
+            ((truck.Manual || autonomyOff) && command.ProposedBy is Dispatcher or HaulCycle.Proposer) ||
             command.Route.Count == 0 ||
             command.Route[0] != truck.State.Node ||
             MineLayout.RouteLength(command.Route) is null)
@@ -196,7 +292,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
             return;
         }
 
-        // A single-node route is a stop command: the truck stays where it is. A route that ends in a
+        // A single-node route is a stop command: the truck stays where it is and its cycle ends there. A route that ends in a
         // loading zone makes that zone the truck's loading point; other routes keep the old one.
         var next = command.Route.Count == 1
             ? truck.State with { Status = TruckStatus.Idle, Route = [], CommandId = command.Id }
@@ -207,7 +303,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
                 CommandId = command.Id,
                 LoadingPoint = MineLayout.LoadingZones.Contains(command.Route[^1]) ? command.Route[^1] : truck.State.LoadingPoint,
             };
-        trucks = trucks.SetItem(command.TruckId, truck with { State = next, DepartedSimTimeMs = now });
+        trucks = trucks.SetItem(command.TruckId, truck with { State = next, DepartedSimTimeMs = now, PhaseEndsMs = null, Leg = null, Stopped = command.Route.Count == 1 });
         changed.Add(next);
     }
 
@@ -225,7 +321,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
             var held = halt.TruckId is null ? truck with { ZoneHalt = true } : truck with { OwnHalt = true };
             if (truck.State.Status != TruckStatus.Halted)
             {
-                held = held with { State = truck.State with { Status = TruckStatus.Halted, Route = [] } };
+                held = held with { State = truck.State with { Status = TruckStatus.Halted, Route = [] }, PhaseEndsMs = null, Leg = null };
                 changed.Add(held.State);
             }
 
@@ -244,42 +340,41 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
             }
 
             var lifted = lift.TruckId is null ? truck with { ZoneHalt = false } : truck with { OwnHalt = false };
+            trucks = trucks.SetItem(id, lifted);
             if (!lifted.ZoneHalt && !lifted.OwnHalt)
             {
-                lifted = lifted with { State = truck.State with { Status = WaitingStatus(truck) } };
-                changed.Add(lifted.State);
+                Release(id, changed);
             }
-
-            trucks = trucks.SetItem(id, lifted);
         }
     }
 
-    /// <summary>The safety layer is silent: autonomous trucks that are idle or en route stop where they are.</summary>
+    /// <summary>A stopped truck may move again: it waits for a person or dispatch, or goes back to work if it stands where it works.</summary>
+    private void Release(string id, List<FleetState> changed)
+    {
+        var truck = trucks[id];
+        trucks = trucks.SetItem(id, truck with { State = truck.State with { Status = WaitingStatus(truck) } });
+        if (!Settle(id, now, changed))
+        {
+            changed.Add(trucks[id].State);
+        }
+    }
+
+    /// <summary>The safety layer is silent: autonomous trucks that are idle, en route, loading or dumping stop where they are.</summary>
     private void FailSafe(List<FleetState> changed)
     {
         failSafe = true;
-        foreach (var (id, truck) in trucks)
-        {
-            if (truck.State is { Type: TruckType.Autonomous, Status: TruckStatus.Idle or TruckStatus.EnRoute } state)
-            {
-                var next = state with { Status = TruckStatus.FailSafe, Route = [] };
-                trucks = trucks.SetItem(id, truck with { State = next });
-                changed.Add(next);
-            }
-        }
+        Stop(TruckStatus.FailSafe, changed);
     }
 
-    /// <summary>The safety layer is back: trucks the fail-safe stopped wait to be sent again.</summary>
+    /// <summary>The safety layer is back: trucks the fail-safe stopped wait to be sent again, or go back to work where they stand.</summary>
     private void Recover(List<FleetState> changed)
     {
         failSafe = false;
         foreach (var (id, truck) in trucks)
         {
-            if (truck.State is { Status: TruckStatus.FailSafe } state)
+            if (truck.State.Status == TruckStatus.FailSafe)
             {
-                var next = state with { Status = WaitingStatus(truck) };
-                trucks = trucks.SetItem(id, truck with { State = next });
-                changed.Add(next);
+                Release(id, changed);
             }
         }
     }
@@ -287,31 +382,35 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
     /// <summary>A stopped truck that may move again waits for a person if people own it or autonomy is off; else it is idle.</summary>
     private TruckStatus WaitingStatus(Truck truck) => truck.Manual || autonomyOff ? TruckStatus.ManualDispatch : TruckStatus.Idle;
 
-    /// <summary>A person switched autonomy off: autonomous trucks that are idle or en route stop and wait in manual dispatch.</summary>
+    /// <summary>A person switched autonomy off: autonomous trucks that are idle, en route, loading or dumping stop and wait in manual dispatch.</summary>
     private void SwitchAutonomyOff(List<FleetState> changed)
     {
         autonomyOff = true;
-        foreach (var (id, truck) in trucks)
-        {
-            if (truck.State is { Type: TruckType.Autonomous, Status: TruckStatus.Idle or TruckStatus.EnRoute } state)
-            {
-                var next = state with { Status = TruckStatus.ManualDispatch, Route = [] };
-                trucks = trucks.SetItem(id, truck with { State = next });
-                changed.Add(next);
-            }
-        }
+        Stop(TruckStatus.ManualDispatch, changed);
     }
 
-    /// <summary>A person switched autonomy on again: trucks that wait only because it was off become idle; people keep theirs.</summary>
+    /// <summary>A person switched autonomy on again: trucks that wait only because it was off become idle (or go back to work); people keep theirs.</summary>
     private void SwitchAutonomyOn(List<FleetState> changed)
     {
         autonomyOff = false;
         foreach (var (id, truck) in trucks)
         {
-            if (truck is { Manual: false, State: { Status: TruckStatus.ManualDispatch } state })
+            if (truck is { Manual: false, State.Status: TruckStatus.ManualDispatch })
             {
-                var next = state with { Status = TruckStatus.Idle };
-                trucks = trucks.SetItem(id, truck with { State = next });
+                Release(id, changed);
+            }
+        }
+    }
+
+    /// <summary>Every autonomous truck that is moving or working stops where it is with <paramref name="status"/>.</summary>
+    private void Stop(TruckStatus status, List<FleetState> changed)
+    {
+        foreach (var (id, truck) in trucks)
+        {
+            if (truck.State is { Type: TruckType.Autonomous, Status: TruckStatus.Idle or TruckStatus.EnRoute or TruckStatus.Loading or TruckStatus.Dumping } state)
+            {
+                var next = state with { Status = status, Route = [] };
+                trucks = trucks.SetItem(id, truck with { State = next, PhaseEndsMs = null, Leg = null });
                 changed.Add(next);
             }
         }
@@ -334,10 +433,10 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
             return;
         }
 
-        if (truck.State.Status is TruckStatus.Idle or TruckStatus.EnRoute)
+        if (truck.State.Status is TruckStatus.Idle or TruckStatus.EnRoute or TruckStatus.Loading or TruckStatus.Dumping)
         {
             var next = truck.State with { Status = TruckStatus.ManualDispatch, Route = [] };
-            trucks = trucks.SetItem(truckId, truck with { State = next, Manual = true });
+            trucks = trucks.SetItem(truckId, truck with { State = next, Manual = true, PhaseEndsMs = null, Leg = null });
             changed.Add(next);
         }
         else if (truck.State.Status is TruckStatus.Halted or TruckStatus.FailSafe or TruckStatus.ManualDispatch)
@@ -346,8 +445,19 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true) : IEventCompone
         }
     }
 
-    /// <param name="Manual">People dispatch this truck; the dispatcher's commands are ignored.</param>
+    /// <param name="Manual">People dispatch this truck; the dispatcher's and the haul cycle's commands are ignored.</param>
     /// <param name="ZoneHalt">A halt of the zone the truck is in holds it.</param>
     /// <param name="OwnHalt">A halt that names this truck holds it (rule X6 ahead and proximity).</param>
-    private sealed record Truck(FleetState State, long DepartedSimTimeMs, bool Manual = false, bool ZoneHalt = false, bool OwnHalt = false);
+    /// <param name="PhaseEndsMs">When its load or dump is done (increment 26a); null otherwise.</param>
+    /// <param name="Leg">The haul-cycle leg the truck waits to have approved; null otherwise.</param>
+    /// <param name="Stopped">A stop command ended its cycle where it stands; a new route starts it again.</param>
+    private sealed record Truck(
+        FleetState State,
+        long DepartedSimTimeMs,
+        bool Manual = false,
+        bool ZoneHalt = false,
+        bool OwnHalt = false,
+        long? PhaseEndsMs = null,
+        string? Leg = null,
+        bool Stopped = false);
 }

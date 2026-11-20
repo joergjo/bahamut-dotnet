@@ -147,7 +147,10 @@ public static class PlainText
                 : $"Survey report: {r.Zone} {r.Status}",
             Subjects.FleetState when evt.Read<FleetState>() is var f => f.Status switch
             {
+                TruckStatus.EnRoute when f.Loaded => $"{f.TruckId} at {Place(f.Node)}, hauling a load to {Place(f.Route[^1])}",
                 TruckStatus.EnRoute => $"{f.TruckId} at {Place(f.Node)}, driving to {f.Route[^1]}",
+                TruckStatus.Loading => $"{f.TruckId} loading at {Place(f.Node)}",
+                TruckStatus.Dumping => $"{f.TruckId} dumping at {Place(f.Node)}",
                 TruckStatus.ManualDispatch => $"{f.TruckId} waits for a person at {Place(f.Node)}",
                 TruckStatus.Halted => $"{f.TruckId} stopped at {Place(f.Node)}",
                 TruckStatus.FailSafe => $"{f.TruckId} stopped at {Place(f.Node)}: no signal from the safety layer",
