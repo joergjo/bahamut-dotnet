@@ -76,14 +76,42 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–27a | Finished | See "Finished increments" | – | – |
+| 23 | Maintenance acts at L3 | Maintenance books the routine fan window itself, checked by the safety layer; a person can cancel it in Q&A; fan downtime compares planned with unplanned | 27a (done) | 2, 4, Q&A |
 
 ## Open increments
 
-No increment is open. Pick the next one from the sources below, with the user.
+### 23 · Maintenance acts at L3
+
+Goal: improvement item 23 (picked with the user, 2026-11-20). The Maintenance agent acts on its own for routine work: it books a fan's window at the next shift change itself, within guard rails the safety layer checks. Repair in an orange zone stays a person's decision (act 4 unchanged). A person can cancel a booking. Fan downtime becomes a real comparison: planned (booked) against unplanned (a fan nobody serviced fails). Storyboard first: `docs/storyboard.md` act 2 item 1 and mechanics, act 4 gate 2, end card, Q&A row "Does the agent decide maintenance on its own?" (written with this plan).
+
+Found in planning: as item 23 was written ("book when the zone is green or yellow and empty"), neither script would book anything in the show. Both failing fans are in a zone where a crew works, and by the time that zone is empty it is orange. Fan downtime would stay 0 / 0, because the routine window at T+08:00 lies after the measured period (T+01:20). Decisions (user, 2026-11-20):
+
+- **Where:** act 2's routine window becomes the booking. At T+11:30 Maintenance books "service fan-4b at the shift change" instead of proposing it; the quiet "later" line under "Needs a person" goes, because nothing waits for a person. No new scripted event, so no `sim-` ids move.
+- **Downtime:** planned against unplanned over the fan's own horizon, not the show period (see "Fan downtime").
+- **Override:** a person cancels a booking in Q&A mode only; the show needs no extra click.
+
+Scope:
+
+- **Booking flow:** on rising vibration, Maintenance proposes the shift-change window as an autonomous booking (`maint.window.proposed` with an autonomous decision type, or a new subject; decide at implementation). The safety envelope judges it like a route proposal and publishes the booking (for example `maint.window.booked`) next to its verdict. New subjects go in `Subjects.cs`, payloads in `Payloads.cs`. The brought-forward repair in an orange, empty zone stays a `HumanDecision` proposal (act 4). It names the booking it would replace: approved, it supersedes the booking; rejected, the booking stands.
+- **Maintenance rules in the envelope (safety layer, deterministic, can only restrict):** no booking into a locked zone; none into a zone at orange or above; none while people are present in the zone or rostered there during the window. A crew present now whose shift ends when the window starts does not block it (crew-a at T+11:30). The existing rules about agents still apply: a switched-off Maintenance is rejected (E6), and so are untrusted risk levels (E4). New rule ids and their plain texts go in `RuleText` and `Origins.SafetyRuleOf`, with plain-language tests. Check before coding that the verdict payload can carry a booking as well as a fleet command, or add a sibling verdict.
+- **Rosters:** the demo knows only the current shift (crew positions plus `ShiftCalendar`), not the next one. A known limitation: the next shift's roster does not block a booking.
+- **Fan downtime (KPI, decision 0016):** one rule for both runs. A fan with rising vibration fails a fixed time after its first rising reading and is then out for a fixed repair time (demo values, proposed: fails after 10 h, out 4 h), unless a booked or approved window for it starts before the failure. A booked or approved window counts its whole length as planned downtime. The tile shows "booked or expected" minutes over that horizon and says so in its tooltip; the other tiles keep the show period. The radio baseline has no Maintenance, so its fan is expected to fail. Main scenario, expected: 120 / 240. Methane: settle at implementation (fan-2a books at T+04:00 for T+08:00, but section-2 is orange from T+06:00 and locked at T+10:00, see open points). A cancelled booking falls back to the expected failure.
+- **Cancel booking (Q&A mode):** on the selected booking's details (`ActivityDetails`, like Ask; a new `ModeControls` flag, absent in show mode, `showModeOnly` in `stage-run.mjs`). It sends a person's `human.command` (a new kind, with the window id; only from a people's source, `HumanCommand.FromPerson`, decision 0015). Maintenance drops the booking and does not book that fan again in this run; the fan tile and the callout follow ("booking cancelled by the safety officer"). Decision 0015 says every person's command restricts or lifts only what a person imposed; cancelling an agent's booking is a new kind of command, so note it there.
+- **Control room:** an activity line ("Maintenance · Booked: service fan-4b at the shift change") with the envelope's verdict as one line, like a route; the callout at the fan says "booked T+08:00"; no card and no "later" line for a booking (`NeedsAPerson.Later` keeps only windows a person decides). Ask: presets for a booking ("Why did the agent book this?", "What is this based on?", "What happens if a person cancels it?") and a plain effect line in `Ask.EffectOf`.
+- **Prompt:** the booking's rationale says that the agent booked the window and that the safety layer checked it. That means `maintenance/v4` (pin the new hash), a prerun, and refilled preset answers.
+
+Open points to settle at implementation (ask the user if they change the story):
+
+- Methane scenario: what a booking means when its zone turns orange or is locked before the window starts (it stands as booked, is suspended, or Maintenance cancels it), and the methane fan tile that follows.
+- Whether a booking's verdict shows as a separate safety-layer line in the activity column or only as the completed booking line.
+
+Ripple: a new decision record (Maintenance at L3: autonomous bookings within the envelope, planned against unplanned downtime), with implementation notes in 0003 (envelope rules) and 0016 (fan downtime, new KPI values) and a note in 0015 (cancel booking). Also README (maintenance, safety envelope, control room, success measures and its table, safety officer inbox, presenter controls, expected flow, known limitations, next steps), `docs/rehearsal-checklist.md` (act 2: a booking line instead of the "later" line; Q&A: cancel a booking), `stage-run.mjs` (act 2 waits for the booking line, not `.later-item`; show mode has no Cancel booking). Golden logs change in both scenarios (the booking, its verdict and the booked event, new maintenance `inputHash`es) and so do the KPI numbers; list both in the commit message. Rationale cache and Ask preset answers need a prerun.
+
+Tests: the envelope books a routine window in a yellow zone whose crew's shift ends when the window starts, and rejects one into a locked zone, into an orange zone, and with people there during the window; it rejects Maintenance switched off (E6). The act 2 booking appears in the golden log with its verdict, and no inbox item or "later" line comes from it. The act 4 repair is still a person's decision; a rejected repair leaves the booking, an approved one supersedes it. Cancel booking counts only from a person's source; afterwards Maintenance does not re-book, and the fan tile changes to the expected failure. The fan rule gives 120 / 240 in the main scenario, pinned in `KpiTests`. Cancel booking is absent in show mode. Plain language holds for the new texts.
 
 Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 23–31 of the improvement plan (27 done) are the backlog; move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 24–31 of the improvement plan (27 done, 23 open) are the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -185,3 +213,4 @@ Notes that hold for the next increments:
 - [x] 22c Same fitter, visible
 - [x] 27 Ask with the model
 - [x] 27a Maintenance rationale without ids
+- [ ] 23 Maintenance acts at L3
