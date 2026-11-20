@@ -70,10 +70,12 @@ Each act answers part of it and has one key sentence, one visible consequence an
 - **Key sentence:** "The agents bring the information. The person makes the better decision."
 - **The audience sees:**
   1. **Gate 1 (T+15:00):** the safety officer approves the withdrawal in "Needs a person". crew-a walks to section-1.
-  2. Two agents follow up on the same decision, at once:
-     - Shift Planning re-rosters crew-a for the rest of the shift and flags the fitter: he would work 10 h 35 min.
-     - Maintenance sees that section-4 is now empty and proposes repairing fan-4b now. The job needs a fitter, and the item shows Shift Planning's flag on that fitter next to it.
+  2. Two agents follow up on the same decision. The control room reveals them one after the other, so the audience sees the second agent run into the first one's finding (increment 22c, decided with the user 2026-11-20):
+     - Shift Planning re-rosters crew-a for the rest of the shift and flags the fitter: he would work 10 h 35 min. On the map, crew-a's fitter is a small figure at the crew's badge (now in section-1); it gets a warning mark with "10 h 35 min".
+     - Maintenance sees that section-4 is now empty and proposes repairing fan-4b now. The job needs a fitter: the callout at fan-4b draws a dashed line to that same figure, "needs this fitter". Two agents point at one person.
+     - Both cards under "Needs a person" carry the same person chip ("crew-a's fitter ⚠ 10 h 35 min"); the maintenance card adds "Same person, flagged by Shift Planning". Hovering or selecting either chip highlights the other one and the figure on the map.
   3. **Gate 2 (T+16:00):** the safety officer rejects the repair: section-4 is orange, and the only fitter would exceed the 10-hour limit. The fan callout shows "repair rejected by the safety officer".
+- **Talk track at gate 2:** "Two agents, one fitter. Neither agent sees the conflict on its own; the person sees it, because both point at the same man."
 - **Presenter:** approve at gate 1, reject at gate 2. At each gate the button the script expects pulses, and at gate 2 the comment field already holds the prepared comment (from the scripted step, via `sim.status`).
 
 ### Act 5 · An agent goes wrong · T+20:00 to T+20:30, gate
@@ -123,6 +125,7 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 - **Agent chips** (increment 18g, decided with the user 2026-11-19): no lasting "active" frame that jumps from agent to agent. A chip lights up for about two seconds when one of its outputs is revealed (in step with the reveal, not before it), and says in words what the agent did last ("recommended withdrawing crew-a"), not a count. The switches are neutral ("Switch off"); only the one a gate expects is red and pulses, and a chip with repeated rejections shows a warning.
 - **Show mode** (increment 22a): a control appears only when the current act uses it. No site-wide switches in the header, no zone commands, and agent switches only when a gate expects one (that switch pulses). Clicking a zone only highlights its evidence, drawn as a solid outline (a dashed line always means a route). A truck waiting for a person has one card ("truck-a waits safely at the decline"), without Approve or Reject for the hand-over and without dispatch controls; dispatch is a Q&A control.
 - **Dispatch cards** list one route per destination (the shortest), the routes the envelope would allow now first, the others greyed with the reason; with no allowed route the card says "No safe route right now: truck-a waits" and has no Dispatch button. The pre-check uses the envelope's own rules and inputs, so it says in advance what the envelope will say; the envelope still judges every command. The card names who stopped the truck ("Fleet Dispatch"), never a component name like `fleet-sim`.
+- **People** (increment 22c): a person an agent's output is about is drawn as a figure at the crew's badge and shown as the same person chip on every card, with the same name ("crew-a's fitter", never `a-fitter`). An agent output that needs a person draws a dashed line from its callout to that figure. Only people that matter to the story get a figure (today: the fitter); the rest stay part of the crew's count.
 - **Long lines** in the activity column wrap to a second line instead of being cut off.
 - **Map labels** follow the same rules: a rejected route reads "✗ next to orange zone", not "E3 rejected".
 

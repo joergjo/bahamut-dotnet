@@ -76,10 +76,22 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
 | 0–22a | Finished | See "Finished increments" | – | – |
+| 22c | Same fitter, visible | The fitter both Shift Planning and Maintenance point at is one figure on the map and one chip on both cards; act 4 reveals roster, then maintenance | 22b (done) | 4 |
 
 ## Open increments
 
-None.
+### 22c · Same fitter, visible
+
+Goal: in act 4 the audience sees that Shift Planning's fatigue flag and Maintenance's repair concern the same fitter (user, 2026-11-20). Today the flag is text on two separate cards, and the fitter is not on the map. Storyboard first: `docs/storyboard.md`, act 4 and "On-screen language" (People).
+
+- **Figure on the map:** crew-a's badge gets a small fitter figure (from the crew roster: the member with qualification `fitter`); it moves with the crew. When a shift roster flags him, the figure gets a warning mark with the hours ("10 h 35 min"). Model in `Bahamut.Presentation` (`MineMap` / `MapCallouts`), drawn in the map component; no new bus events.
+- **Line from the fan:** the maintenance callout at fan-4b draws a dashed agent line to that figure, labelled "needs this fitter", from the moment the brought-forward window is revealed until it is decided. Reuse the evidence-line drawing of 18c.
+- **Same chip on both cards:** the roster card and the maintenance card show one person chip ("crew-a's fitter ⚠ 10 h 35 min"; plain name from `PlainText`, never the person id). The maintenance card adds "Same person, flagged by Shift Planning" (from today's `Conflicts` join in `Inbox`). Hovering or selecting a chip highlights the other chip and the figure (a shared "focused person" in the control room state, like the selected evidence).
+- **Reveal order at T+15:00:** the roster first (figure gets its mark), then the maintenance window (the line to the figure). Check that the reveal queue already keeps this order (roster before window in the golden log); if not, order the two steps in the presentation, not in the kernel.
+- **Ripple:** `scripts/stage-run.mjs` (checks the figure's mark and the line at gate 2), fallback video, `docs/rehearsal-checklist.md` (act 4: what to point at), README (control room, map, safety officer inbox), decision 0006 (implementation notes). Golden logs unchanged.
+- **Tests:** the figure follows crew-a to section-1; the mark appears with the roster; the line exists only while the window is open; the chip text is the same on both cards; no person id on screen.
+
+Deferred (user, 2026-11-20): an act 6 "back to production" after section-3 is unlocked. Note for when it is picked up: at T+30:00 no route into section-3 would be allowed, because Safety Risk only re-scores on new events and section-4 stays orange (E2, E3 next to it, E7 in section-1); it needs Safety Risk to re-score when evidence ages out (windows: seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands the trucks back to Fleet Dispatch.
 
 Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 23–31 of the improvement plan are the backlog; move one here when it is picked, with the user.
 
@@ -175,3 +187,4 @@ Notes that hold for the next increments:
 - [x] 22 KPI strip with radio baseline
 - [x] 22a Show mode and Q&A mode
 - [x] 22b Hours and minutes in fatigue flags
+- [ ] 22c Same fitter, visible
