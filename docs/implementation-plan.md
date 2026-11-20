@@ -75,31 +75,20 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–22 | Finished | See "Finished increments" | – | – |
-| 22a | Show mode and Q&A mode | During the acts only the controls the act needs; people's commands, extra switches and dispatch by hand after Show summary; dispatch cards pre-check routes | 22 (done) | 3, 5 |
+| 0–22a | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
-### 22a · Show mode and Q&A mode
-
-Goal: findings from the user's run of 22 (2026-11-20), storyboard first (`docs/storyboard.md`, "Q&A · after Show summary", "On-screen language"). The control room offered controls no act uses: zone commands opened on any click during act 2, the selection outline looked like a route, the hand-over card asked for an Approve or Reject that changes nothing, and the dispatch cards for truck-a (act 3) and truck-c (act 5) listed every route, mostly blocked ones and long detours, although no safe route exists at that point. Decided with the user: people's commands and the other extras become available after Show summary.
-
-- **Two modes, per run:** show mode from Start (and after Reset), Q&A mode after Show summary. Shared state like the end card (decision 0006 / 18f), so every viewer and `scripts/stage-run.mjs` see the same mode.
-- **Show mode hides:** "Autonomy off" and "All agents off" in the header, the zone commands panel (a zone click only selects it and highlights its evidence), agent switches except the one a presenter gate expects, Approve/Reject on hand-over cards, and dispatch controls. Q&A mode shows all of them as today.
-- **Selection look:** a selected zone gets a solid outline or glow, never the dashed look of a route. Check the map legend.
-- **One card per waiting truck:** the "Manual dispatch" hand-over and the "dispatch by hand" item become one card ("truck-a waits safely at the decline"), titled by who stopped it ("Fleet Dispatch"; no component names such as `fleet-sim`). Decide in the increment whether the hand-over stays a `HumanDecision` on the bus with no buttons, or changes kind (decision 0012; update the record either way).
-- **Route pre-check:** the dispatch card lists one route per destination (the shortest, `MineLayout.Routes(...).First()`), judged in advance with the envelope's own rule code and the same inputs the envelope uses (risk, locks, crews, heartbeats, switches), in `Bahamut.Presentation`: allowed routes first and preselected, blocked ones greyed with the plain-language reason (`RuleText`). No allowed route: "No safe route right now: <truck> waits", no Dispatch button. The envelope still judges every command; a test pins that pre-check and envelope agree on every route at T+12:00 and T+20:30 in the main scenario (expected: truck-a only back to the crusher; truck-c none).
-- **Activity lines** wrap to two lines instead of being cut off.
-- **Ripple:** `scripts/stage-run.mjs` (show mode during the run; presses Show summary at the end and checks that Q&A controls appear; optionally dispatches truck-a to the crusher in Q&A mode), fallback video, `docs/rehearsal-checklist.md` (the show has no optional steps; a Q&A section), README (control room, people's commands, manual dispatch), decisions 0006, 0012 and 0015 (implementation notes). Golden logs unchanged unless the hand-over's kind changes.
-- **Tests:** mode switching (start, Show summary, Reset); what each mode shows; route pre-check against the envelope at both moments; one card per waiting truck.
+None.
 
 Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review of increments 0–18 against `docs/capstone.md`; increments 19–22 done). Items 23–31 of the improvement plan are the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
-- UI goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages. The header is full at 1920×1080 (presenter's controls, site-wide switches; increment 22 had to put the KPI strip over the map instead); check every addition there with a screenshot. Use the provenance look of 18c for anything new. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19).
+- UI goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages. Decide for every new control whether an act uses it (show mode) or it is for questions (Q&A mode, `ModeControls`; `docs/storyboard.md` "Q&A · after Show summary"), and extend `showModeOnly` in `stage-run.mjs` if it is a Q&A control. The header is full at 1920×1080 (presenter's controls, site-wide switches; increment 22 had to put the KPI strip over the map instead); check every addition there with a screenshot. Use the provenance look of 18c for anything new. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19).
 - Heartbeats (20, decision 0014): every agent that is switched on and the safety host (`safety-layer`) publish one per clock tick; the kernel does not log them. A test that runs only part of `DemoComponents` (like `PanelTests`) must host the rest as they are, heartbeat included, or run the world with `FleetSimulator(watchSafetyLayer: false)`; otherwise autonomous trucks stop `fail-safe` on the third tick.
 - People's commands (21, decision 0015): `human.command` counts only from a people's source (`HumanCommand.FromPerson`); a new component that reacts to one must use it. The envelope takes `zone.lock` and the fleet `fleet.halt.lifted` only from the exclusion zone controller.
+- A person's dispatch goes through the inbox's route pre-check (`RouteCheck`, 22a, decision 0012): a change to the envelope's rules or inputs changes the dispatch cards too; `ShowModeTests` pins that both agree.
 - Fan downtime (22, decision 0016) counts approved maintenance windows; improvement item 23 (booked windows) is what makes it non-zero.
 
 ## Finished increments
@@ -143,6 +132,7 @@ Notes that hold for the next increments:
 | 20 | Fail-safe on stale or missing safety inputs | 0014, README (guiding principles, getting started, safety envelope, control and resilience, known limitations, next steps), `docs/storyboard.md` (act 5 optional step, rules), `docs/rehearsal-checklist.md` |
 | 21 | People start stop-work, evacuation and kill switches | 0015, README (guiding principles, projects, control room, mine map, presenter controls, safety envelope, control and resilience, known limitations, next steps), `docs/storyboard.md` (act 5, rules), `docs/rehearsal-checklist.md` |
 | 22 | KPI strip with radio baseline | 0016, README (guiding principles, projects, getting started, success measures and the radio baseline, control room, known limitations, next steps), `docs/storyboard.md` (end card), `docs/rehearsal-checklist.md` |
+| 22a | Show mode and Q&A mode | 0006, 0012 and 0015 (implementation notes), `docs/storyboard.md` (Q&A, on-screen language; written before the increment), README (control room, safety officer inbox, presenter controls, stage operation), `docs/rehearsal-checklist.md` (Q&A section) |
 
 ## Status
 
@@ -183,4 +173,4 @@ Notes that hold for the next increments:
 - [x] 20 Fail-safe on stale or missing safety inputs
 - [x] 21 People start stop-work, evacuation and kill switches
 - [x] 22 KPI strip with radio baseline
-- [ ] 22a Show mode and Q&A mode
+- [x] 22a Show mode and Q&A mode

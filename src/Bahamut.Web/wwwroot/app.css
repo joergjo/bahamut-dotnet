@@ -525,9 +525,10 @@ h1:focus { outline: none; }
 /* One line per activity entry: who, what, when. Details only for the selected line. */
 .activity-line { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
 .activity-line .prov { flex: 0 0 auto; font-size: 0.85rem; }
-.activity-line .activity-text { flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Long lines wrap to a second line (increment 22a); a third is cut. */
+.activity-line .activity-text { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .activity-line .time { flex: 0 0 auto; font-size: 0.75rem; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
-.activity-item.selected .activity-text { white-space: normal; }
+.activity-item.selected .activity-text { display: block; }
 .activity-item .rationale { margin: 0.35rem 0 0.15rem; }
 
 /* The short "Needs a person" card. */
@@ -560,9 +561,14 @@ h1:focus { outline: none; }
 .site-switches button.resume, .zone-actions button.resume { border-color: var(--ok); color: var(--ok); }
 .site-switches button:disabled, .zone-actions button:disabled { opacity: 0.35; cursor: default; }
 .mine-map .zone.clickable, .mine-map .callout-hit.clickable { cursor: pointer; }
-.mine-map .zone.selected-zone .zone-box { stroke: var(--accent); stroke-width: 6; stroke-dasharray: 10 6; }
+/* A selected zone: a solid outline with a glow, never the dashed look of a route (increment 22a). */
+.mine-map .zone.selected-zone .zone-box { stroke: var(--accent); stroke-width: 6; filter: drop-shadow(0 0 6px var(--accent)); }
 .zone-actions { position: absolute; top: 0.6rem; left: 0.6rem; z-index: 5; min-width: 15rem; padding: 0.7rem 0.8rem; border: 1px solid var(--accent); border-radius: 8px; background: rgba(11, 16, 22, 0.94); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
 .zone-actions-head { display: flex; align-items: center; gap: 0.5rem; }
 .zone-actions-head .close { margin-left: auto; padding: 0 0.45rem; border: none; font-size: 1.2rem; }
 .zone-actions p { margin: 0.45rem 0; }
 .zone-actions-buttons { display: flex; gap: 0.45rem; }
+
+/* A waiting truck's card (increment 22a): blocked routes greyed, or no safe route at all. */
+.inbox-item option.blocked { color: var(--muted); }
+.inbox-item .no-route { margin: 0.3rem 0 0; color: var(--muted); font-style: italic; }

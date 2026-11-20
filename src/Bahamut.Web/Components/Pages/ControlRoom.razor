@@ -5,6 +5,7 @@
 @inject Inbox Inbox
 @inject LiveControl Control
 @inject KpiStrip Kpis
+@inject ShowMode Mode
 @inject BusPublisher Publisher
 @inject RevealPump Reveal
 
@@ -24,12 +25,16 @@
     </div>
     <PresenterControls Panel="panel" Busy="busy" OnSend="SendAsync" ChapterHeld="chapterHeld" OnReveal="RevealChapter"
                        SummaryReady="SummaryReady" SummaryShown="SummaryShown" OnToggleSummary="ToggleSummary" />
-    <SiteSwitches AutonomyOff="feed.AutonomyOff" AgentsOff="feed.AgentsOff" CanSend="panel.CanReset" Busy="busy" OnSend="SendAsync" />
+    @* Show mode (increment 22a): the site-wide switches are a Q&A control, after Show summary. *@
+    @if (controls.SiteSwitches)
+    {
+        <SiteSwitches AutonomyOff="feed.AutonomyOff" AgentsOff="feed.AgentsOff" CanSend="panel.CanReset" Busy="busy" OnSend="SendAsync" />
+    }
     <span class="bus-dot @(feed.BusConnected ? "up" : "down")" title="@(feed.BusConnected ? "Bus connected" : "Bus not connected")"></span>
 </SectionContent>
 
 <div class="control-room">
-    <AgentStrip Agents="feed.Agents" Now="feed.LatestSimTimeMs" OnToggle="ToggleAsync" ExpectedAction="@panel.ExpectedPresenterAction" Busy="busy" />
+    <AgentStrip Agents="feed.Agents" Now="feed.LatestSimTimeMs" OnToggle="ToggleAsync" ExpectedAction="@panel.ExpectedPresenterAction" Busy="busy" Controls="controls" />
 
     @if (error is not null)
     {
@@ -41,7 +46,7 @@
             <MineMapView Map="map" Class="fill" Focus="focus" OnZoneClick="SelectZone" SelectedZone="@selectedZone" />
             @* The success measures over the map's top right (increment 22): the header has no room left at 1920x1080. *@
             <KpiStripView Snapshot="kpis" />
-            @if (SelectedZoneView is not null)
+            @if (SelectedZoneView is not null && controls.ZoneCommands)
             {
                 <ZoneActions Zone="SelectedZoneView" People="PeopleInSelectedZone" CanSend="panel.CanReset" Busy="busy" OnSend="SendAsync" OnClose="CloseZone" />
             }
@@ -67,7 +72,7 @@
                     <div class="needs-items">
                         @foreach (var item in OpenItems)
                         {
-                            <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" OnError="ShowError"
+                            <InboxItemCard @key="item.Id" Item="item" Awaited="@(item.Id == AwaitedItem)" Compact="true" Controls="controls" OnError="ShowError"
                                            ScriptedOutcome="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedOutcome : null)"
                                            ScriptedComment="@(item.Id == AwaitedItem ? inbox.Gate?.ScriptedComment : null)"
                                            Selected="@(item.EventId == selected)" InChain="@chain.Contains(item.EventId)" OnSelect="Select" />
@@ -125,6 +130,9 @@
     private InboxSnapshot inbox = null!;
     private PanelSnapshot panel = null!;
     private KpiSnapshot kpis = KpiSnapshot.Empty;
+
+    // Show mode or Q&A mode (increment 22a): which controls the page offers.
+    private ModeControls controls = ModeControls.For(ControlRoomMode.Show);
     private IReadOnlyList<ActivityLine> activity = [];
     private bool busy;
     private bool chapterHeld;
@@ -173,7 +181,17 @@
 
     private bool SummaryShown => summary.IsShown(map.Caption);
 
-    private void ToggleSummary() => summary.Toggle(map.Caption);
+    // Showing the summary ends the acts: Q&A mode for every viewer until the next run (increment 22a).
+    private void ToggleSummary()
+    {
+        summary.Toggle(map.Caption);
+        if (SummaryShown)
+        {
+            Mode.EnterQandA();
+        }
+
+        Read();
+    }
 
     private string StateClass => panel.State?.ToString().ToLowerInvariant() ?? "unknown";
 
@@ -204,6 +222,7 @@
         MineMap.Changed += OnChanged;
         Inbox.Changed += OnChanged;
         Control.Changed += OnChanged;
+        Mode.Changed += OnChanged;
     }
 
     private void Read()
@@ -212,6 +231,7 @@
         map = MineMap.Snapshot;
         inbox = Inbox.Snapshot;
         panel = Control.Snapshot;
+        controls = Mode.Controls;
         kpis = Kpis.Snapshot; // no event of its own: the panel changes with every event, ticks included
         chapterHeld = Reveal.ChapterHeld;
         revealed = feed.Entries.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
@@ -284,6 +304,7 @@
         MineMap.Changed -= OnChanged;
         Inbox.Changed -= OnChanged;
         Control.Changed -= OnChanged;
+        Mode.Changed -= OnChanged;
         stopping.Cancel();
         stopping.Dispose();
     }

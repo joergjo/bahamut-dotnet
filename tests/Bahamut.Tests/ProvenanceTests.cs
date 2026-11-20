@@ -152,7 +152,7 @@ public class ProvenanceTests
     }
 
     [Fact]
-    public void Inbox_items_come_from_agents_and_a_dispatch_item_from_the_fleet()
+    public void Inbox_items_come_from_agents_and_a_waiting_truck_names_the_agent_that_stopped_it()
     {
         var inbox = new Inbox();
         foreach (var evt in Logs[Seismic])
@@ -162,10 +162,10 @@ public class ProvenanceTests
 
         var snapshot = inbox.Snapshot;
         var items = snapshot.Open.Concat(snapshot.Decided).ToList();
-        Assert.All(items.Where(i => i.Kind != InboxItemKind.DispatchTruck), i => Assert.Equal((Provenance.Agent, Origins.AgentDisplayName(i.Agent)), (i.Provenance, i.By)));
+        Assert.All(items, i => Assert.Equal((Provenance.Agent, Origins.AgentDisplayName(i.Agent)), (i.Provenance, i.By)));
         var dispatch = items.Where(i => i.Kind == InboxItemKind.DispatchTruck).ToList();
         Assert.Equal(2, dispatch.Count); // truck-a and truck-c after the kill switch
-        Assert.All(dispatch, i => Assert.Equal(Provenance.World, i.Provenance));
+        Assert.All(dispatch, i => Assert.Equal("Fleet Dispatch", i.By)); // it stopped both (increment 22a), not "fleet-sim"
     }
 
     // ---- What an activity builds on ------------------------------------------------------------------

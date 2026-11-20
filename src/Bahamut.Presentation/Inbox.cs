@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Bahamut.Contracts;
+using Bahamut.Safety.Envelope;
 using Bahamut.Scenario;
 
 namespace Bahamut.Presentation;
@@ -26,10 +27,15 @@ public enum InboxItemKind
     DispatchTruck,
 }
 
-/// <summary>A fixed route a person can send a waiting truck on, shortest first per destination.</summary>
-public sealed record DispatchRoute(string Destination, IReadOnlyList<string> Nodes, int Metres)
+/// <summary>
+/// A fixed route a person can send a waiting truck on: the shortest to its destination, judged in advance (increment 22a,
+/// <see cref="RouteCheck"/>). <paramref name="Blocked"/> is the plain reason the envelope would reject it, or null.
+/// </summary>
+public sealed record DispatchRoute(string Destination, IReadOnlyList<string> Nodes, int Metres, string? Blocked = null)
 {
-    public string Text => $"to {Destination} via {string.Join(" > ", Nodes)} ({Metres:N0} m)";
+    public bool Allowed => Blocked is null;
+
+    public string Text => $"to {PlainText.Place(Destination)} via {string.Join(" > ", Nodes)} ({Metres:N0} m)";
 }
 
 public enum InboxItemState
@@ -94,8 +100,14 @@ public sealed record InboxItem(
     /// <summary>Flags from other agents on this item (see <c>Conflicts</c>); empty if none.</summary>
     public IReadOnlyList<string> ConflictFlags => Conflicts ?? [];
 
-    /// <summary>For <see cref="InboxItemKind.DispatchTruck"/>: the routes a person can choose from.</summary>
+    /// <summary>For <see cref="InboxItemKind.DispatchTruck"/>: one route per destination, allowed ones first (increment 22a).</summary>
     public IReadOnlyList<DispatchRoute> DispatchRoutes => Routes ?? [];
+
+    /// <summary>A waiting truck with no route the envelope would allow right now: "No safe route right now: truck-a waits".</summary>
+    public bool NoSafeRoute => Kind == InboxItemKind.DispatchTruck && !DispatchRoutes.Any(r => r.Allowed);
+
+    /// <summary>A card about a truck that waits for a person (increment 22a): the hand-over or the dispatch by hand.</summary>
+    public bool IsWaitingTruck => Kind is InboxItemKind.ManualDispatch or InboxItemKind.DispatchTruck;
 
     public InboxEffect Effect => Inbox.EffectOf(Kind);
 
@@ -106,12 +118,13 @@ public sealed record InboxItem(
 
     /// <summary>
     /// Who raised the item (increment 18c): an agent's recommendation, or the simulated fleet reporting a truck that
-    /// waits in manual dispatch.
+    /// waits in manual dispatch; such a card names the agent that stopped the truck when there is one (increment 22a).
     /// </summary>
     public Provenance Provenance => Feed.AgentNames.Contains(Agent) ? Provenance.Agent : Provenance.World;
 
     /// <summary>The label next to the provenance mark: the agent's name, or the source.</summary>
-    public string By => Origins.AgentDisplayName(Agent);
+    /// <remarks>A waiting truck no agent stopped is reported by the fleet, never by a component name such as <c>fleet-sim</c> (increment 22a).</remarks>
+    public string By => Agent == FleetSimulator.ComponentName ? "fleet" : Origins.AgentDisplayName(Agent);
 }
 
 /// <summary>A consistent view of the inbox.</summary>
@@ -135,6 +148,10 @@ public sealed record InboxSnapshot(int Run, IReadOnlyList<InboxItem> Open, IRead
 /// the envelope judges it. A rejection re-opens the item with the broken rules; the item is done when the
 /// truck reports driving that command, or superseded when it leaves manual dispatch otherwise. It supersedes an open
 /// "hand over to a person" recommendation for the same truck: the truck is with people already (increment 18g).</item>
+/// <item>One card per waiting truck (increment 22a): the hand-over and the dispatch by hand are titled alike ("truck-a waits
+/// safely at the decline", where the truck is now) and name the agent that stopped the truck, never a component. A dispatch
+/// item offers one route per destination, judged in advance with the envelope's rules on the envelope's inputs, folded from
+/// the same events (<see cref="RouteCheck"/>); only an allowed route can be dispatched.</item>
 /// </list>
 /// </summary>
 public sealed class Inbox
@@ -151,6 +168,8 @@ public sealed class Inbox
     private readonly Dictionary<string, string> subjects = new(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, CrewPosition> crews = ImmutableSortedDictionary.Create<string, CrewPosition>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, ShiftRosterProposal> rosters = ImmutableSortedDictionary.Create<string, ShiftRosterProposal>(StringComparer.Ordinal);
+    private EnvelopeState envelope = EnvelopeState.Initial;
+    private ImmutableSortedDictionary<string, string> proposers = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
     private int run;
     private int commands;
     private long? latest;
@@ -222,7 +241,9 @@ public sealed class Inbox
                 waiting = status.State == SimState.Waiting ? status : null;
             }
 
-            changed = Apply(evt) || before != (latest, waiting);
+            var judged = envelope;
+            envelope = EnvelopeRules.Apply(envelope, evt).State;
+            changed = Apply(evt) || before != (latest, waiting) || (envelope != judged && items.Any(i => i is { IsOpen: true, IsWaitingTruck: true }));
         }
 
         if (changed)
@@ -273,7 +294,7 @@ public sealed class Inbox
         lock (gate)
         {
             if (items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open, Kind: InboxItemKind.DispatchTruck, TruckId: { } truckId } item ||
-                !item.DispatchRoutes.Any(r => r.Nodes.SequenceEqual(route, StringComparer.Ordinal)))
+                !RouteCheck.For(envelope, truckId).Any(r => r.Allowed && r.Nodes.SequenceEqual(route, StringComparer.Ordinal)))
             {
                 return null;
             }
@@ -333,7 +354,7 @@ public sealed class Inbox
                 var fleet = evt.Read<FleetRecommendation>();
                 return Offer(new InboxItem(
                     fleet.Id, InboxItemKind.ManualDispatch, evt.Id, fleet.Agent, evt.SimTimeMs,
-                    $"Hand {fleet.TruckId} over to a person",
+                    WaitsTitle(fleet.TruckId),
                     $"Fleet dispatch gave up re-planning {fleet.TruckId}.",
                     null, [], fleet.Evidence, fleet.Rationale, TruckId: fleet.TruckId,
                     Why: $"Fleet Dispatch found no safe route for {fleet.TruckId}"), fleet.DecisionType);
@@ -381,6 +402,11 @@ public sealed class Inbox
                 });
                 return true;
 
+            case Subjects.FleetCommandApproved:
+                var approvedCommand = evt.Read<FleetCommand>();
+                proposers = proposers.SetItem(approvedCommand.Id, approvedCommand.ProposedBy);
+                return false;
+
             case Subjects.FleetState:
                 return OnFleetState(evt.Read<FleetState>(), evt);
 
@@ -416,20 +442,14 @@ public sealed class Inbox
                 return false;
             }
 
-            // The loading zones, and back to the crusher (increment 19: with people and orange zones around, the crusher may
-            // be the only safe place left).
-            var routes = MineLayout.LoadingZones.Append(MineLayout.Crusher)
-                .Where(z => z != truck.Node)
-                .SelectMany(z => MineLayout.Routes(truck.Node, z).Take(2).Select(r => new DispatchRoute(z, r, MineLayout.RouteLength(r)!.Value)))
-                .OrderBy(r => r.Metres)
-                .ThenBy(r => string.Join('>', r.Nodes), StringComparer.Ordinal)
-                .ToList();
+            // Routes are judged when the snapshot is taken (Join): risk, locks and crews change while the truck waits.
+            var stopper = StoppedBy(truck);
             items = items.Add(new InboxItem(
-                $"dispatch-{truck.TruckId}-{evt.Id}", InboxItemKind.DispatchTruck, evt.Id, evt.Source, evt.SimTimeMs,
-                $"Dispatch {truck.TruckId} by hand",
+                $"dispatch-{truck.TruckId}-{evt.Id}", InboxItemKind.DispatchTruck, evt.Id, stopper ?? evt.Source, evt.SimTimeMs,
+                WaitsTitle(truck.TruckId),
                 $"{truck.TruckId} (autonomous) waits in manual dispatch at {truck.Node}; its loading point is {truck.LoadingPoint}. Fleet dispatch no longer drives it.",
-                null, [], [evt.Id], null, TruckId: truck.TruckId, Routes: routes,
-                Why: $"{truck.TruckId} waits at {PlainText.Place(truck.Node)}; no agent drives it"));
+                null, [], [evt.Id], null, TruckId: truck.TruckId,
+                Why: "No agent drives it; a person dispatches it by hand"));
             foreach (var handOver in items.Where(i => i is { Kind: InboxItemKind.ManualDispatch, IsOpen: true } && i.TruckId == truck.TruckId).ToList())
             {
                 Supersede(handOver.Id);
@@ -457,6 +477,15 @@ public sealed class Inbox
     // A maintenance window shows Shift Planning's latest flags on the people who would do the work (increment 18e).
     private InboxItem Join(InboxItem item)
     {
+        if (item is { IsOpen: true, IsWaitingTruck: true, TruckId: { } truckId })
+        {
+            return item with
+            {
+                Title = WaitsTitle(truckId),
+                Routes = item.Kind == InboxItemKind.DispatchTruck ? RouteCheck.For(envelope, truckId) : null,
+            };
+        }
+
         if (item is not { Kind: InboxItemKind.MaintenanceWindow, Zone: { } zone, RequiredQualification: { } qualification })
         {
             return item;
@@ -474,6 +503,18 @@ public sealed class Inbox
         ];
         return conflicts.Length == 0 ? item : item with { Conflicts = conflicts, Flag = PlainText.FatigueFlag(flagged[0].Member) };
     }
+
+    /// <summary>"truck-a waits safely at the decline": where the truck is now (increment 22a).</summary>
+    private string WaitsTitle(string truckId) =>
+        envelope.Trucks.TryGetValue(truckId, out var truck) ? $"{truckId} waits safely at {PlainText.Place(truck.Node)}" : $"{truckId} waits safely";
+
+    /// <summary>
+    /// The agent that stopped the truck (increment 22a): the one that handed it over to a person, else the one whose approved
+    /// command it last drove (a kill switch leaves it where that command put it); null if none did.
+    /// </summary>
+    private string? StoppedBy(FleetState truck) =>
+        items.LastOrDefault(i => i.Kind == InboxItemKind.ManualDispatch && i.TruckId == truck.TruckId)?.Agent
+        ?? (truck.CommandId is { } id && proposers.TryGetValue(id, out var by) && Feed.AgentNames.Contains(by) ? by : null);
 
     private bool Offer(InboxItem item, DecisionType type)
     {
@@ -506,6 +547,8 @@ public sealed class Inbox
         crews = crews.Clear();
         subjects.Clear();
         commands = 0;
+        envelope = EnvelopeState.Initial;
+        proposers = proposers.Clear();
         latest = null;
         waiting = null;
     }

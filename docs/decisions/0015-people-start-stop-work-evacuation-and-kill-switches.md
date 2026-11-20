@@ -26,3 +26,7 @@ The capstone says "humans control all evacuation and stop-work decisions" and as
 - Resume-work while another lock holds publishes no release, so the map keeps showing the stop-work reason until the other lock ends; the activity column shows the person's command and the lifted halt.
 - An autonomous truck already driving into a zone when work is stopped there is not stopped on the way (no position between nodes, decision 0003); it halts there only if it is in the zone at that moment. New routes into the zone are rejected (E1).
 - Live, a command made at a pause or gate carries the simulator's time; the kernel equivalence of such commands is the same as for inbox decisions (decision 0008).
+
+## Implementation notes (increment 22a)
+
+- People's commands are Q&A controls (decision 0006, 22a): the site-wide switches in the header and the zone commands appear only in Q&A mode, after Show summary. During the acts a zone click only selects the zone. The commands themselves are unchanged.
