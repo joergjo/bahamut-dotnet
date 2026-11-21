@@ -1,100 +1,84 @@
 # Bahamut improvement plan
 
-As of: 2026-11-20 · Basis: increments 0–27a (main at `233ccda`) compared with `docs/capstone.md` (Case Study 23). The P3 items (29–31) are not implemented yet; this review judges the demo without them.
+As of: 2026-11-21 · Basis: increments 0–27a, 32, 33, 25, 26a and 26b (main at `a8e7078`) compared with `docs/capstone.md` (Case Study 23). The P3 items (29–31) are not implemented yet; this review judges the demo without them.
 
-The first review (2026-11-18, increments 0–18) found three gaps: no geofence around people, people could only answer and not start, and the business case was not on screen. Increments 19–22 closed all three, and 23, 24 and 27 added maintenance at L3, skills rules and Ask with the model.
+Earlier reviews: 2026-11-18 (increments 0–18; gaps closed by 19–22) and 2026-11-20 (increments 0–27a; items 32–35, all done except 34). How finished items work is in the decision records, not here.
 
 ## Verdict
 
-On **safety and governance** the demo now meets the capstone convincingly. Every decision is a deterministic rule on simulated time, pinned by golden logs. The LLM only writes text (rationales, Ask), behind a cache with a template fallback. The safety layer can only restrict and fails safe on silence. People decide, and can also start, every evacuation and stop-work, and kill switches exist at every level.
+The demo now covers the capstone almost completely. Safety and governance were already strong: deterministic rules on simulated time, the LLM only writes text, a safety layer that can only restrict and fails safe on silence, people deciding and starting every evacuation and stop-work, kill switches at every level. Since the last review the people geofence acts ahead of the truck, proximity is a signal, and Fleet Dispatch runs a haul cycle, assigns loads and advises manned drivers, which is the capstone's "coordination with manned equipment". The success measures are fair: autonomy and stopped minutes are even in the main scenario instead of red.
 
-The **business case** is the weak spot, and it is what the executive sponsor (the COO) looks at:
+The weak spot is now the **credibility of the productivity gain**, not how it is shown:
 
-1. **The KPI strip argues against the agents in the main scenario.** Tonnes per truck-hour are equal (14.1 / 14.1), and autonomy (30 % / 100 %) and stopped minutes (119 / 0) are red. The cause is how they are measured, not what the agents do (see observation 1).
-2. **Dispatch does not coordinate the manned fleet or assign loads** (item 26). The capstone's business challenge is explicitly the manual, radio-based coordination with manned equipment; truck-b is background only. Without load assignment the productivity tile cannot say anything.
-3. **The people geofence acts only once a truck is among people** (rule X6 is same-zone only; see observation 2).
-
-No P2 item is open besides 34; items 25 (proximity) and 26 (haul cycle, load assignment) are done.
+1. **The radio baseline never re-dispatches a manned truck** (observation 1). The main scenario's 21.2 / 10.6 t per truck-hour (+100 %) is one load, truck-d's, which by radio nobody sends on. Next to the capstone's +12 %, that reads as implausible rather than impressive.
+2. **The autonomous trucks deliver nothing in the main scenario** (observation 2). The whole gain comes from a manned truck; autonomous fleet ROI shows only in the methane scenario (autonomy 95 % / 17 %).
+3. **On stage the tonnes tile is empty at the end card** (observation 3), and the rehearsal checklist still speaks of "no loss in productivity".
 
 ## Capstone coverage
 
 | Capstone element | Status | Where |
 | --- | --- | --- |
-| Safety Risk Agent, L2: fuses gas, seismic, ventilation, proximity; alarms human-triggered | Mostly. Seismic, blast, fan vibration, methane and crew presence feed a TARP score; withdrawal is a person's decision. Proximity alerts count as near misses since item 25 (reserve scenario); methane is the only gas. | `SafetyRiskAgent`, `MethaneTarp`, 0004, 0011 |
-| Fleet Dispatch Agent, L3: assigns autonomous **and manned** trucks to loads, sequences routes | Partly. It re-plans autonomous trucks away from danger within the envelope (E1–E7) and hands them to a person after three rejections. **No load assignment, no manned trucks, no sequencing** (item 26). | `FleetDispatchAgent`, 0003 |
-| Exclusion Zone Agent, L4: geofences autonomous equipment around people and blasting | Yes, with one gap. Blast, seismic, gas, people (X6) and a person's stop-work (X7) lock or halt autonomously, with lifting (X5); E7 keeps new routes out of zones with people. X6 halts only when truck and people are **in the same zone** (observation 2). | `ExclusionZoneRules`, `EnvelopeRules`, 0003, 0015 |
-| Maintenance Trigger Agent, L3: predicts failures, books windows | Yes. Maintenance books the routine window itself, the envelope checks it (E8–E10), and a person can cancel it; re-entry into an orange zone stays a person's decision. "Predicts" is a rising-trend threshold, which is fine for a demo. A booking is checked only once (observation 4). | `MaintenanceAgent`, 0017 |
-| Shift Planning Agent, L2: rosters within fatigue and skills rules | Yes. 10-hour fatigue rule, supervisor per working section, fitter on shift for a failing fan (shown in the methane scenario). An approved roster is only logged, which fits L2. | `ShiftPlanningAgent`, 0004 |
-| Edge orchestrator, intermittent connectivity; cloud for training and cross-site | Edge: yes; everything runs on localhost and offline, so "the site keeps working without a link" is true. Cloud training and cross-site optimisation stay in the talk track (item 28 dropped by the user). | 0005, 0010 |
-| Safety-critical logic outside the LLM | **Yes, and strongly.** Rationales and Ask answers are text only: stateless, no tools, cached, grounding-checked (Ask), template fallback, no effect on any decision. | 0001, 0007 |
-| Humans control evacuation and stop-work | Yes: as `HumanDecision` on an agent's recommendation and as a person's own command (stop-work X7, evacuate). | 0004, 0008, 0015 |
-| Kill switches at every level | Yes: per agent (E6), autonomy off, all agents off, stop-work per zone, and fail-safe on missing heartbeats (E4, fleet stop). | 0005, 0014, 0015 |
-| MHSA accountability | Partly. Every decision is a bus event with evidence ids in JetStream, and Ask shows the evidence chain. Decisions carry a role, not a person; the UI has no sign-in; the bus is open (P3, items 29 and 30). | 0004, 0008 |
-| POPIA for worker data, union consultation | Not addressed (P3, item 31). Since 22c the fitter's hours ("10 h 35 min") are shown large on the projector; the ids are pseudonymous. | – |
-| Outcomes: LTIFR, haulage productivity +12 %, unplanned downtime −25 %, autonomous utilization | Partly. Exposure (stand-in for LTIFR) 18 / 60 person-min and fan downtime 120 / 240 min (unplanned: 0 with agents) support the case. Tonnes per truck-hour are equal, and autonomy and stopped minutes are worse (observation 1). | `KpiMeter`, 0016 |
+| Safety Risk Agent, L2: fuses gas, seismic, ventilation, proximity; alarms human-triggered | Yes. Seismic, blast, fan vibration, methane, crew presence and near misses (proximity alerts, reserve scenario) feed a TARP score; withdrawal is a person's decision. Methane is the only gas. | `SafetyRiskAgent`, `MethaneTarp`, 0004, 0011, 0003 |
+| Fleet Dispatch Agent, L3: assigns autonomous and manned trucks to loads, sequences routes | Yes. Haul cycle with queues at loading points and the crusher; load assignment by earliest finish; autonomous re-plans through the envelope (every autonomous leg is judged); advice to manned drivers, who decide. | `FleetDispatchAgent`, `HaulCycle`, 0003, 0018 |
+| Exclusion Zone Agent, L4: geofences autonomous equipment around people and blasting | Yes. Blast, seismic, gas, people in the same zone and ahead of the truck (X6), proximity alerts (X6) and a person's stop-work (X7), with lifting (X5). Start plans stay unjudged (user, 2026-11-20). | `ExclusionZoneRules`, `EnvelopeRules`, 0003, 0015 |
+| Maintenance Trigger Agent, L3: predicts failures, books windows | Yes. Books the routine window itself, checked by the envelope (E8–E10), cancellable by a person. A booking is checked only once (item 34). | `MaintenanceAgent`, 0017 |
+| Shift Planning Agent, L2: rosters within fatigue and skills rules | Yes. 10-hour fatigue rule, supervisor per working section, fitter on shift for a failing fan. | `ShiftPlanningAgent`, 0004 |
+| Edge orchestrator, intermittent connectivity; cloud for training and cross-site | Edge: yes, everything runs offline. Cloud training and cross-site optimisation stay in the talk track (item 28 dropped). | 0005, 0010 |
+| Safety-critical logic outside the LLM | **Yes, and strongly.** Rationales, advice texts and Ask answers are text only: stateless, no tools, cached, template fallback, no effect on any decision. | 0001, 0007 |
+| Humans control evacuation and stop-work | Yes, as `HumanDecision` and as a person's own command. | 0004, 0008, 0015 |
+| Kill switches at every level | Yes: per agent, autonomy off, all agents off, stop-work per zone, fail-safe on missing heartbeats. | 0005, 0014, 0015 |
+| MHSA accountability | Partly. Bus events with evidence ids in JetStream, Ask's evidence chain. Roles, not named people; no sign-in; the bus is open (P3, items 29 and 30). | 0004, 0008 |
+| POPIA for worker data, union consultation | Not addressed (P3, item 31). | – |
+| Outcomes: LTIFR, haulage productivity +12 %, unplanned downtime −25 %, autonomous utilization | Mostly. Main scenario, with agents / radio: exposure 18 / 60 person-min, fan downtime 120 / 240 min, 21.2 / 10.6 t per truck-hour, autonomy 10 % / 10 %. Methane: 52.2 / 39.1 t per truck-hour, autonomy 95 % / 17 %. The productivity comparison rests on a baseline that never re-dispatches (observation 1). | `KpiMeter`, 0016, 0018 |
 
-**Engineering achievements worth keeping:** one decision path for kernel and live; golden logs for two scenarios; 419 tests, including a full live run on the in-memory bus checked against the golden log; heartbeats and fail-safe; a one-command stage and a browser-driven stage run; 17 decision records; and every PR merged with CI green.
+**Engineering achievements worth keeping:** one decision path for kernel and live; golden logs for two scenarios; 456 tests, including a full live run on the in-memory bus against the golden log and a property test for the geofence over every route; heartbeats and fail-safe; a one-command stage and a browser-driven stage run; 18 decision records; every design fork decided with the user and recorded; every PR merged with CI green.
 
 ## Critical observations
 
-1. **The success measures compare unlike states.**
-    - Autonomy 30 % / 100 % and stopped 119 / 0 truck-min (whole run, the script plus an hour) come **only** from act 5's kill switch, a presenter's action: truck-a and truck-c are in manual dispatch from T+20:30 to T+1:20 (`KpiTests`). The radio baseline does not replay that kill.
-    - The meter counts status flags, not utilization. In the baseline the radio stop (`RadioPeople.Stop`, a one-node route) leaves truck-a idle, and idle counts as autonomous. With agents truck-a also stands idle at the decline from T+12:00, waiting for a person, and counts as autonomous until the kill. A truck with no task counts as "autonomy".
-    - Tonnes per truck-hour are 14.1 / 14.1 because the only load in the whole run is the manned truck-b's. **The autonomous trucks move no tonnes in either run**, which is the opposite of the message "safety is the precondition for autonomous fleet ROI".
-    - Exposure and fan downtime are fair and favourable, but rest on fixed assumptions (radio delays 5 and 10 min; a fan fails after 10 h and is out 4 h), as the README says.
-2. **The geofence lets a truck reach the people first.** X6 halts only when people and an autonomous truck share a zone; the case in the first review's item 19, "a crew enters a zone an autonomous truck is heading to", was not built. Together with two documented limitations (start plans are not judged; stop-work does not stop a truck on its way in), truck-a heads for section-4 and its six people from T−05:00. Without the seismic event, only its arrival among them would stop it. This does not show on stage, but a mining expert will ask.
-3. **Manned equipment has no part in the story.** The capstone names coordination with manned equipment as the problem; the demo shows coordination with the safety officer very well, with manned vehicles not at all. Item 26 is also what would make the productivity tile meaningful.
-4. **Bookings are checked once.** A zone that is locked or turns orange after an agent's booking does not cancel it (it happens in the methane scenario). "Acts within the envelope" is more credible if the envelope re-checks a booking when its zone changes or when the window starts.
-5. **Without P3, two questions have no on-screen answer.** Anyone in the browser can approve as the safety officer, and any process can publish `fleet.cmd.approved` or `fleet.halt` (item 29). The fitter's hours on the projector invite a POPIA question (item 31). For the management cut a prepared sentence each is enough; for an engineering audience, item 29 is the likely first question.
-6. **Documentation drift.**
-    - README, "Expected flow": "section-3 locked … until T+00:30" should be T+30:00, and "truck-a at section-1 at T+17:00" is stale since increment 19 (the golden log keeps truck-a at the decline).
-    - `CLAUDE.md`, non-negotiables: "The LLM only writes `Rationale` text" no longer holds since Ask (increment 27, decision 0001).
+1. **The radio baseline is a straw man for productivity.**
+    - The main scenario's difference is one load: truck-d, whose loading point section-3 is locked by the blast. With agents Fleet Dispatch advises its driver to load in section-2 at T+00:00; by radio the controller stops it at the crusher at T+05:00 and nobody sends it on (decision 0018). In the methane scenario, by radio truck-d waits out the lock.
+    - A real controller would send the driver to another loading point over the radio, only later. A mining audience will say "our people do that today", and +100 % next to the capstone's +12 % invites that question.
+    - The agents' honest advantage is time (minutes earlier, without anyone watching the board), not a load nobody would ever fetch. Item 36.
+2. **The autonomous trucks deliver nothing in the main scenario.**
+    - Autonomy is fair now (10 % / 10 %), but no load comes from an autonomous truck: truck-a ends act 3 in manual dispatch, truck-c stays parked. The capstone's core claim, "safety orchestration is the precondition for autonomous fleet ROI", shows only in the methane scenario.
+    - The deferred act 6 "back to production" (`docs/implementation-plan.md`) would close this in the main scenario. Item 37.
+3. **The tonnes tile on stage.**
+    - The first loads are dumped at T+41:00 (truck-b) and T+45:00–T+47:00 (truck-d); the end card comes at T+23:00. At the end card the tile reads 0.0 / 0.0 and turns green about 50 s later at ×1, while the presenter talks.
+    - `docs/rehearsal-checklist.md` ("If asked for the business case") still says "safer, with no loss in productivity" and does not mention truck-d or the tile's timing; the README says "safer and more productive". Item 36.
+4. **An agent acts in act 1.** Fleet Dispatch's advice to truck-d's driver shows at T+00:00, in the act whose key sentence is "Safety reflexes need no AI". It is about productivity, not safety, but the audience sees an agent's line in the act without AI. Check it in a stage run (item 36).
+5. **Still open from the last review:** bookings are checked once (item 34); without P3, "who may approve?", "can a process forge an approval?" and "what about worker data?" have only talk-track answers (see below).
 
 ## Improvement plan
 
 Each item is an increment in the usual workflow: branch, tests, golden log, decision record, README. Priorities: **P1** fixes something an expert audience would catch on stage. **P2** closes capstone coverage. **P3** is the production path, shown in a short demo or only described in the talk track.
 
-### Done since the first review
+### Done
 
-19 people geofence (E7, X6) · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model · 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal. How they work is in the decision records (0003, 0014–0017, 0004, 0001; 32 in 0016; 25 in 0003 and 0011).
+From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). How they work: decision records 0001, 0003, 0004, 0014–0018.
 
-### P1: the business case and the geofence
+### P1: a productivity gain that holds up
 
-**32 · Fair success measures.** *Done (increment 32, decision 0016): autonomy is driving to work with no closed zone ahead; no kill replay, since the kill hits idle trucks. Main scenario 10 % / 10 %, stopped 153 / 153.*
+**36 · A radio controller who re-dispatches, and the talk track to match.** *Design fork: ask the user about the delay and its scope before writing any code for this item.*
 
-- Autonomy counts productive time: an autonomous truck is "under autonomy" while it drives a route with a task (to a loading point or the crusher). Halted, in manual dispatch, stopped fail-safe, or idle with no task counts as stopped, in both runs.
-- Compare like with like: either the baseline replays the script's kill switch (the controller dispatches by radio after a fixed delay), or the autonomy and stopped tiles are measured up to the end of act 4 and the kill is shown separately. *Design fork: ask the user which option before writing any code for this item.*
-- Until item 26 exists, the talk track says "safer, with no loss in productivity", not "+12 %".
-- Acceptance: `KpiTests` pins the new values against both golden logs and the baseline; the README's table changes; a test shows a radio-stopped idle truck counts as stopped.
-
-**33 · Geofence ahead of the truck (X6 extension, maybe E7 on start plans).** *Done (increment 33, decision 0003): X6 ahead halts a truck at the node before a zone with people; start plans stay unjudged (user, 2026-11-20). Main golden log unchanged, as predicted.*
-
-- X6: halt an autonomous truck at its current node when the next node on its route is in a zone with people, or when a crew enters the zone the truck is about to enter. Lift as today (X5).
-- Optionally judge start plans through the envelope (E7), so that no autonomous truck ever heads into a zone with people.
-- Acceptance: a property test over all routes and crew placements in `MineLayout`: no autonomous truck ever enters a zone with people. The main scenario's golden log should not change (truck-a is re-planned at T+12:00, before T+17:30); check it.
+- In the radio baseline the controller sends a manned truck whose loading point has closed to the nearest open loading point after a fixed radio delay (demo value, for example 10 minutes), the way `RadioPeople` already stops trucks after 5 minutes. Open questions for the user: the delay; whether the controller also re-dispatches after a dump (as Fleet Dispatch's earliest finish does) or only on a closure; whether autonomous trucks stay stopped by radio (today's standing orders) or are re-dispatched too.
+- The agents' advantage then comes from time; the README's table and `KpiTests` show how much. If the main scenario then shows no difference in loads over its horizon, say so honestly rather than tuning the scenario: exposure and fan downtime still carry the case, and act 6 (item 37) can carry productivity.
+- `docs/rehearsal-checklist.md`, "If asked for the business case": the current values, which truck makes the difference, and when the tonnes tile fills (after T+41:00, about 50 s into the end card at ×1). Align the wording with the README.
+- Check act 1 in a stage run: if Fleet Dispatch's advice at T+00:00 distracts from "Safety reflexes need no AI", hold it with the next act's reveal or move it to a quiet line (decision 0006).
+- Acceptance: `KpiTests` pins the new baseline values against both scenarios; a `LoadAssignmentTests` case for the radio controller's re-dispatch; README table and talk track agree.
 
 ### P2: capstone coverage
 
-**26 · Dispatch assigns loads (manned and autonomous).** *Done (increments 26a and 26b, decision 0018): the haul cycle, and load assignment by earliest finish with advice to manned drivers; truck-d, whose loading point closes, shows the difference (main 21.2 / 10.6 t per truck-hour).*
+**37 · Act 6: back to production (main scenario).** *Deferred by the user on 2026-11-20; picked up here because it is now the only way the main scenario shows autonomous trucks delivering loads. Design fork: ask the user before writing any code for this item.*
 
-- Load queue per loading point, crusher sequencing, a haul cycle in the simulator (load, haul, dump, return), so that tonnes per truck-hour can differ.
-- Manned trucks get advisory assignments, because a driver decides; autonomous trucks get proposals through the envelope.
-- Deterministic optimisation, for example earliest finish with fixed tie-breaks. No LLM.
-- This is the logic behind "haulage productivity" in item 32 and the capstone's "coordination with manned equipment".
-
-**25 · Proximity signal.** *Done (increment 25, decisions 0003 and 0011): both alerts in the reserve scenario (manned truck-b near crew-b, autonomous truck-a on the ramp); X6 halts the autonomous truck by its id for 5 quiet minutes; a near miss alone is yellow (+0.30, 15 min); Fleet Dispatch sends a truck on after a lifted halt (user, 2026-11-20). Done before 26, by the user's choice.*
-
-- New world event `sensor.proximity` (a vehicle–person alert from the collision avoidance system), also for manned trucks.
-- Safety Risk scores near misses; X6 uses a proximity alert as an immediate halt trigger.
-- A short scripted moment in the reserve scenario rather than in the main one. Fits well after 26, when manned trucks have work near people.
+- What it needs is in `docs/implementation-plan.md` ("Deferred"): Safety Risk re-scoring when evidence ages out (seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands truck-a and truck-c back to Fleet Dispatch.
+- Key sentence to agree with the user, for example "Once the danger has passed, the agents bring production back, within the same guard rails."
+- Acceptance: the main golden log shows an autonomous load dumped; the KPI strip's autonomy tile differs from the baseline; the storyboard changes first.
 
 **34 · Bookings stay within the envelope.**
 
 - The envelope re-checks an agent's booking when its zone is locked or turns orange or above, and at the window's start; a booking that no longer passes is withdrawn and goes to a person, as a rejected booking does today.
 - Optional: a booked window takes the fan out of service for Safety Risk (the remaining part of the original item 23).
 - Acceptance: a kernel test for the methane scenario (section-2 locked from T+10:00) shows the booking withdrawn; fan downtime changes accordingly.
-
-**35 · Documentation drift (no increment of its own; with the next one).** *Done with increment 32.* Fix the README's expected flow (T+30:00; truck-a stays at the decline) and the LLM line in `CLAUDE.md` (rationales and Ask answers, both text only).
 
 ### P3: production path and governance (not implemented)
 
@@ -124,7 +108,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Suggested order
 
-32 → 33 make the business case and the geofence hold up in front of a mining audience, and are small. Then 26 (with 25 after it) if the demo is to show productivity and the manned fleet; it is the largest item and changes both golden logs. 34 and 35 go with whichever increment comes next. P3 items suit a technical follow-up session more than the management cut.
+36 first: it is small, changes only the baseline's values and the talk track, and removes the most obvious objection. Then by audience: 37 for the management cut (it changes the main golden log and the storyboard), P3 for a technical follow-up session. 34 goes with whichever increment comes next.
 
 ### Explicitly not planned
 
@@ -141,3 +125,4 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 - 2026-11-20: item 25 picked by the user before 26. Decided with the user: both alerts in the reserve scenario, X6 halts the autonomous truck by its id and lifts it after 5 quiet minutes, a near miss alone is yellow, and Fleet Dispatch sends a truck on after a lifted halt.
 - 2026-11-20: item 26 split into 26a (haul cycle) and 26b (load assignment, manned advice). Decided with the user: the simulator loops the cycle, the envelope judges every autonomous leg, manned drivers follow advice after a radio delay, no new beat on stage.
 - 2026-11-20: item 26b. A check before coding showed truck-d on section-1 changes no load; the user chose a loading point the scenario closes (section-3 main, section-2 methane).
+- 2026-11-21: third review (after 26b). Items 36 and 37 added; open: the fork in item 36 (delay and scope of the radio controller's re-dispatch) and act 6's design in item 37. Ask the user about both before starting either item.
