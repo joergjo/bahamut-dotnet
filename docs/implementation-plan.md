@@ -87,7 +87,7 @@ No increment is open. Pick the next one from the sources below, with the user.
 
 The act 6 deferred on 2026-11-20 is done (increment 37, decision 0019).
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Items 29–31 and 34 of the improvement plan are the backlog; move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Items 29–31, 34 and 38 of the improvement plan are the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
