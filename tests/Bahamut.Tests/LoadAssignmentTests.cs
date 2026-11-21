@@ -162,7 +162,7 @@ public class LoadAssignmentTests
     // ---- In the scenarios ----------------------------------------------------------------------------
 
     [Fact]
-    public async Task In_the_main_scenario_truck_d_is_advised_away_from_the_blast_and_delivers_a_load_the_radio_run_does_not()
+    public async Task In_the_main_scenario_truck_d_is_advised_away_from_the_blast_and_delivers_its_load_before_the_radio_run()
     {
         var log = await new DemoKernel(DemoComponents.Create())
             .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
@@ -173,9 +173,77 @@ public class LoadAssignmentTests
         Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-d", Node: "section-3" });
         Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetCommandProposed && e.Read<FleetCommand>().TruckId == "truck-d"); // advice, never a command
 
+        Assert.Contains(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-d", Status: TruckStatus.Dumping } && e.SimTime == "T+00:45:00");
+
+        // By radio (increment 36): stopped at the crusher at T+05:00, sent to the nearest open loading point at T+10:00, its load
+        // dumped at T+54:00 to T+56:00, nine minutes after the agents' run.
         var baseline = RadioBaseline.LogOf(BuiltInScenarios.SeismicAfterBlastName);
         Assert.Contains(baseline, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-d", Status: TruckStatus.Idle, Node: "crusher" } && e.SimTime == "T+00:05:00");
-        Assert.DoesNotContain(baseline, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-d", Loaded: true });
+        Assert.Contains(baseline, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-d", Status: TruckStatus.EnRoute, LoadingPoint: "section-1" } && e.SimTime == "T+00:10:00");
+        Assert.Contains(baseline, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-d", Status: TruckStatus.Dumping } && e.SimTime == "T+00:54:00");
+        Assert.DoesNotContain(baseline, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-d", Node: "section-3" });
+    }
+
+    // ---- The radio controller (increment 36) -----------------------------------------------------------
+
+    private static BusEvent Start(FleetState truck) =>
+        BusEvent.Create($"sim-{truck.TruckId}", Subjects.FleetState, SimClock.Parse("T+00:00"), ScenarioRun.Source, truck);
+
+    private static FleetCommand[] Commands(IEnumerable<BusEvent> outputs) =>
+        [.. outputs.Where(e => e.Subject == Subjects.FleetCommandApproved).Select(e => e.Read<FleetCommand>())];
+
+    [Fact]
+    public async Task By_radio_the_controller_sends_empty_manned_trucks_of_a_closed_loading_point_to_the_nearest_open_one_after_ten_minutes()
+    {
+        var radio = new RadioPeople();
+        var ct = TestContext.Current.CancellationToken;
+        async Task<IReadOnlyList<BusEvent>> Feed(BusEvent evt) => await radio.HandleAsync(evt, ct);
+        BusEvent Beat(string time) => Heartbeat.At(Heartbeat.SafetyLayer, SimClock.Parse(time));
+
+        await Feed(Start(Truck("truck-d", TruckType.Manned, MineLayout.Crusher, TruckStatus.Idle, "section-3")));
+        await Feed(Start(Truck("truck-e", TruckType.Manned, "section-3", TruckStatus.Loading, "section-3")));
+        await Feed(Start(Truck("truck-f", TruckType.Manned, MineLayout.Decline, TruckStatus.EnRoute, "section-3", loaded: true, "section-3", "section-4", "section-5-ramp", "decline", "crusher")));
+        await Feed(Start(Truck("truck-a", TruckType.Autonomous, MineLayout.Crusher, TruckStatus.Idle, "section-3")));
+        await Feed(Start(Truck("truck-b", TruckType.Manned, MineLayout.Crusher, TruckStatus.Idle, "section-2")));
+        await Feed(Lock("section-1", "T+00:00"));
+        await Feed(Lock("section-3", "T+01:00"));
+
+        Assert.DoesNotContain(Commands(await Feed(Beat("T+10:00"))), c => c.Route.Count > 1); // section-1's call finds none of its trucks
+        Assert.Empty(Commands(await Feed(Beat("T+10:59"))));
+        var sent = Commands(await Feed(Beat("T+11:00")));
+
+        // Only the empty manned trucks: truck-d at the crusher, truck-e loading in the closed zone. The loaded truck-f hauls on,
+        // the autonomous truck-a stays where it is, truck-b loads elsewhere. section-1 is closed too: from the crusher section-4 is nearest
+        // (4,500 m against 4,600 m to section-2); from section-3 both are 900 m, and the name decides.
+        Assert.Equal(
+            [("truck-d", "crusher>decline>section-5-ramp>section-4"), ("truck-e", "section-3>section-2")],
+            sent.Select(c => (c.TruckId, string.Join('>', c.Route))));
+        Assert.All(sent, c => Assert.Equal(FleetCommand.Controller, c.ProposedBy));
+    }
+
+    [Fact]
+    public async Task By_radio_nobody_is_sent_on_when_the_loading_point_has_opened_again()
+    {
+        var radio = new RadioPeople();
+        var ct = TestContext.Current.CancellationToken;
+        await radio.HandleAsync(Start(Truck("truck-d", TruckType.Manned, MineLayout.Crusher, TruckStatus.Idle, "section-3")), ct);
+        await radio.HandleAsync(Lock("section-3", "T+00:00"), ct);
+        await radio.HandleAsync(BusEvent.Create("exclusion-zone-open", Subjects.ZoneLock, SimClock.Parse("T+09:00"), ExclusionZoneController.ComponentName, new ZoneLock("section-3", Locked: false, "re-entry window elapsed")), ct);
+
+        Assert.Empty(Commands(await radio.HandleAsync(Heartbeat.At(Heartbeat.SafetyLayer, SimClock.Parse("T+10:00")), ct)));
+    }
+
+    [Fact]
+    public async Task A_truck_the_controller_sends_on_loads_there_and_keeps_that_loading_point()
+    {
+        var fleet = new FleetSimulator(judgedLegs: false);
+        var ct = TestContext.Current.CancellationToken;
+        await fleet.HandleAsync(Start(Truck("truck-d", TruckType.Manned, MineLayout.Crusher, TruckStatus.Idle, "section-3")), ct);
+        await fleet.HandleAsync(BusEvent.Create("radio-0001", Subjects.FleetCommandApproved, SimClock.Parse("T+00:00"), ScenarioRun.Source,
+            new FleetCommand("radio-cmd-0001", "truck-d", ["crusher", "decline", "section-1"], FleetCommand.Controller, "radio: section-3 is closed, load at section-1")), ct);
+        await fleet.HandleAsync(Heartbeat.At(Heartbeat.SafetyLayer, SimClock.Parse("T+20:00")), ct);
+
+        Assert.Equal((TruckStatus.Loading, "section-1"), (fleet.Trucks["truck-d"].Status, fleet.Trucks["truck-d"].LoadingPoint));
     }
 
     [Fact]
