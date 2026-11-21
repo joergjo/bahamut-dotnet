@@ -104,6 +104,34 @@ public class BackToProductionTests
         Assert.Empty(EnvelopeRules.Check(state, new FleetCommand("c-5", "auto", intoSection4, "fleet-dispatch", "test")));
     }
 
+    [Fact]
+    public void E11_holds_from_the_world_event_that_halts_the_zone_before_the_controllers_halt_arrives()
+    {
+        // Live the controller runs in its own subscription: a proposal the seismic event caused (through Safety Risk and Fleet
+        // Dispatch) can reach the envelope before the controller's fleet.halt does (CI, increment 37).
+        var state = EnvelopeState.Initial;
+        foreach (var evt in new[]
+        {
+            Event("r-1", Subjects.RiskZone, "T+00:00", EnvelopeRules.RiskSource, new RiskZone("section-4", 0.15, TarpLevel.Green, [])),
+            Event("f-1", Subjects.FleetState, "T+00:00", FleetSimulator.ComponentName, new FleetState("auto", TruckType.Autonomous, MineLayout.Decline, TruckStatus.Idle, "section-4", [])),
+            Event("s-1", Subjects.SensorSeismic, "T+12:00", ScenarioRun.Source, new SeismicEvent("section-4", 1.8)),
+        })
+        {
+            state = EnvelopeRules.Apply(state, evt).State;
+        }
+
+        string[] intoSection4 = [MineLayout.Decline, "section-5-ramp", "section-4"];
+        var rejected = Assert.Single(EnvelopeRules.Check(state, new FleetCommand("c-1", "auto", intoSection4, "fleet-dispatch", "test")));
+        Assert.Equal((EnvelopeRules.E11, "section-4 is halted"), (rejected.Rule, rejected.Detail));
+
+        // The controller's own halt changes nothing; the first world event after its quiet window lifts it, as the controller does.
+        state = EnvelopeRules.Apply(state, Event("x-1", Subjects.FleetHalt, "T+12:00", ExclusionZoneController.ComponentName, new FleetHalt("section-4", "seismic event"))).State;
+        state = EnvelopeRules.Apply(state, Tick("T+41:00")).State;
+        Assert.Single(EnvelopeRules.Check(state, new FleetCommand("c-2", "auto", intoSection4, "fleet-dispatch", "test")));
+        state = EnvelopeRules.Apply(state, Tick("T+42:00")).State;
+        Assert.Empty(EnvelopeRules.Check(state, new FleetCommand("c-3", "auto", intoSection4, "fleet-dispatch", "test")));
+    }
+
     // ---- Switching back on ------------------------------------------------------------------------
 
     /// <summary>Records what it sees; subscribes to its own kill switch and to people's commands.</summary>
