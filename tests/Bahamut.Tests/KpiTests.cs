@@ -90,15 +90,21 @@ public class KpiTests
 
         // Increment 33: the people geofence halts truck-a on the ramp at T+15:00 (crew-a is in section-4 ahead), before the
         // controller's radio stop is due at T+17:00; the halt is lifted when crew-a has left. Increment 26b: the controller stops the
-        // manned truck-d, on its way to section-3, at the crusher 5 minutes after the blast lock; nobody sends it on.
+        // manned truck-d, on its way to section-3, at the crusher 5 minutes after the blast lock. Increment 36: 10 minutes after the
+        // lock the controller sends it to the nearest open loading point, section-1.
         Assert.Equal(
         [
             "T+00:05:00 | fleet.cmd.approved | radio-cmd-0001: truck-d via crusher (by controller)",
+            "T+00:10:00 | fleet.cmd.approved | radio-cmd-0002: truck-d via crusher > decline > section-1 (by controller)",
             "T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out",
         ], RadioCalls(log));
         Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
         Assert.Contains(log, e => e.Subject == Subjects.FleetHaltLifted && e.Read<FleetHaltLifted>() is { TruckId: "truck-a" } && e.SimTime == "T+00:22:00");
-        Assert.Equal(1, kpis.Trips); // truck-b only: truck-a stopped on the ramp before section-4, truck-c parked, truck-d stopped at the crusher
+        // truck-b at T+41:00 and truck-d at T+56:00, nine minutes after its load with agents (T+47:00): the agents' advantage here
+        // is time, not loads (increment 36). truck-a stopped on the ramp before section-4, truck-c parked.
+        Assert.Equal(2, kpis.Trips);
+        Assert.Equal(1, RadioBaseline.At(Seismic, SimClock.Parse("T+56:00")).Trips);
+        Assert.Equal(2, RadioBaseline.At(Seismic, SimClock.Parse("T+56:01")).Trips);
         // Increment 32: truck-a drives to work until the halt of section-4 at T+12:00 (17 min, as with agents); from then on it
         // heads for a closed zone, and from T+15:00 it stands on the ramp. truck-c never leaves the crusher.
         Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
@@ -167,6 +173,7 @@ public class KpiTests
         Assert.Equal(18, KpiMeter.Measure(log, End(Seismic)).ExposureMinutes, 6);
         Assert.Equal(SimClock.Minutes(5), new RadioPeople().DispatchDelay);
         Assert.Equal(SimClock.Minutes(10), new RadioPeople().WithdrawalDelay);
+        Assert.Equal(SimClock.Minutes(10), new RadioPeople().RedispatchDelay);
     }
 
     [Fact]
@@ -383,7 +390,7 @@ public class KpiTests
 
         Assert.Equal(
         [
-            "t / truck-h: 21.2 / 10.6 Better",
+            "t / truck-h: 21.2 / 21.2 Even", // two loads each by T+1:20; with agents truck-d's comes nine minutes earlier (increment 36)
             "Autonomy: 10% / 10% Even",
             "Stopped, truck-min: 153 / 153 Even",
             "Exposure, person-min: 18 / 60 Better",

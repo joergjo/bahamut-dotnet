@@ -12,6 +12,10 @@ namespace Bahamut.Scenario;
 /// <item><see cref="DispatchDelay"/> after a zone closes, the controller stops every truck whose route still leads into it, where
 /// it is (a single-node route). Without agents there is no envelope to judge it, so the command goes straight to the fleet
 /// (<c>fleet.cmd.approved</c>, proposed by <see cref="FleetCommand.Controller"/>).</item>
+/// <item><see cref="RedispatchDelay"/> after a zone closes, the controller sends every empty manned truck whose loading point it is
+/// to the nearest loading point that is open (increment 36): the shortest fixed route from where it is, which makes that zone its
+/// loading point. Only on a closure: after a dump the driver goes back to the same loading point, as the standing order says, and
+/// a loaded truck is left to its haul. Autonomous trucks stay stopped; by radio nobody re-plans them.</item>
 /// <item><see cref="WithdrawalDelay"/> after a zone closes, the shift boss evacuates it (<c>human.command</c>), if people are still
 /// there.</item>
 /// </list>
@@ -20,7 +24,7 @@ namespace Bahamut.Scenario;
 /// It is used only in the kernel's baseline run, never live; its events come from the script's source (<see cref="ScenarioRun.Source"/>),
 /// as every person's event in a kernel run does.
 /// </summary>
-public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDelay = null) : IEventComponent
+public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDelay = null, long? redispatchDelay = null) : IEventComponent
 {
     public const string ComponentName = "radio";
 
@@ -32,6 +36,9 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
 
     /// <summary>Default time from a zone closing until the shift boss has called the crews out (demo value).</summary>
     public static readonly long DefaultWithdrawalDelay = SimClock.Minutes(10);
+
+    /// <summary>Default time from a zone closing until the controller has sent its manned trucks to another loading point (demo value).</summary>
+    public static readonly long DefaultRedispatchDelay = SimClock.Minutes(10);
 
     private const string SafetySource = "exclusion-zone";
     private static readonly string SafetyHeartbeat = Subjects.Heartbeat(Heartbeat.SafetyLayer);
@@ -49,6 +56,8 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
     public long DispatchDelay { get; } = dispatchDelay ?? DefaultDispatchDelay;
 
     public long WithdrawalDelay { get; } = withdrawalDelay ?? DefaultWithdrawalDelay;
+
+    public long RedispatchDelay { get; } = redispatchDelay ?? DefaultRedispatchDelay;
 
     public Task<IReadOnlyList<BusEvent>> HandleAsync(BusEvent evt, CancellationToken cancellationToken)
     {
@@ -88,7 +97,12 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
                     calls = calls.Remove(call);
                     if (IsClosed(call.Zone))
                     {
-                        outputs.AddRange(call.Withdraw ? Withdraw(call.Zone) : Stop(call.Zone));
+                        outputs.AddRange(call.Kind switch
+                        {
+                            CallKind.Stop => Stop(call.Zone),
+                            CallKind.Redispatch => Redispatch(call.Zone),
+                            _ => Withdraw(call.Zone),
+                        });
                     }
                 }
 
@@ -109,7 +123,10 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
         change();
         if (!wasClosed && IsClosed(zone))
         {
-            calls = calls.Add(new(zone, at + DispatchDelay, Withdraw: false)).Add(new(zone, at + WithdrawalDelay, Withdraw: true));
+            calls = calls
+                .Add(new(zone, at + DispatchDelay, CallKind.Stop))
+                .Add(new(zone, at + RedispatchDelay, CallKind.Redispatch))
+                .Add(new(zone, at + WithdrawalDelay, CallKind.Withdraw));
         }
     }
 
@@ -121,6 +138,32 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
         foreach (var truck in trucks.Values.Where(t => t.Status == TruckStatus.EnRoute && Ahead(t).Contains(zone)))
         {
             var command = new FleetCommand($"{ComponentName}-cmd-{++commands:D4}", truck.TruckId, [truck.Node], FleetCommand.Controller, $"radio: stop, {zone} is closed");
+            yield return (Subjects.FleetCommandApproved, command);
+        }
+    }
+
+    /// <summary>
+    /// The controller sends every empty manned truck whose loading point is <paramref name="zone"/> to the nearest open loading
+    /// point: the shortest fixed route from its node (ties by zone name). Open means not closed as far as the radio knows; a zone
+    /// the truck stands in has no route and is left out.
+    /// </summary>
+    private IEnumerable<(string, object)> Redispatch(string zone)
+    {
+        foreach (var truck in trucks.Values.Where(t => t is { Type: TruckType.Manned, Loaded: false } && t.LoadingPoint == zone &&
+                                                       t.Status is TruckStatus.Idle or TruckStatus.EnRoute or TruckStatus.Loading))
+        {
+            var nearest = MineLayout.LoadingZones
+                .Where(z => !IsClosed(z) && z != truck.Node)
+                .Select(z => (Zone: z, Route: HaulCycle.Leg(truck.Node, z)))
+                .OrderBy(c => MineLayout.RouteLength(c.Route))
+                .ThenBy(c => c.Zone, StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (nearest.Route is null)
+            {
+                continue;
+            }
+
+            var command = new FleetCommand($"{ComponentName}-cmd-{++commands:D4}", truck.TruckId, nearest.Route, FleetCommand.Controller, $"radio: {zone} is closed, load at {nearest.Zone}");
             yield return (Subjects.FleetCommandApproved, command);
         }
     }
@@ -149,5 +192,12 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
         return truck.Route.Skip(at + 1);
     }
 
-    private sealed record Call(string Zone, long DueSimTimeMs, bool Withdraw);
+    private enum CallKind
+    {
+        Stop,
+        Redispatch,
+        Withdraw,
+    }
+
+    private sealed record Call(string Zone, long DueSimTimeMs, CallKind Kind);
 }

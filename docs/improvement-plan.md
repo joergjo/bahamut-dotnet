@@ -54,11 +54,11 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Done
 
-From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). How they work: decision records 0001, 0003, 0004, 0014–0018.
+From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). From the third review: 36 a radio controller who re-dispatches (observations 1, 3 and 4; the main scenario's loads are now even, 2 / 2, and the agents' advantage there is time). How they work: decision records 0001, 0003, 0004, 0014–0018.
 
 ### P1: a productivity gain that holds up
 
-**36 · A radio controller who re-dispatches, and the talk track to match.** *Design fork: ask the user about the delay and its scope before writing any code for this item.*
+**36 · A radio controller who re-dispatches, and the talk track to match.** Done (2026-11-21, decision 0016, implementation notes for increment 36).
 
 - In the radio baseline the controller sends a manned truck whose loading point has closed to the nearest open loading point after a fixed radio delay (demo value, for example 10 minutes), the way `RadioPeople` already stops trucks after 5 minutes. Open questions for the user: the delay; whether the controller also re-dispatches after a dump (as Fleet Dispatch's earliest finish does) or only on a closure; whether autonomous trucks stay stopped by radio (today's standing orders) or are re-dispatched too.
 - The agents' advantage then comes from time; the README's table and `KpiTests` show how much. If the main scenario then shows no difference in loads over its horizon, say so honestly rather than tuning the scenario: exposure and fan downtime still carry the case, and act 6 (item 37) can carry productivity.
@@ -108,7 +108,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 ### Suggested order
 
-36 first: it is small, changes only the baseline's values and the talk track, and removes the most obvious objection. Then by audience: 37 for the management cut (it changes the main golden log and the storyboard), P3 for a technical follow-up session. 34 goes with whichever increment comes next.
+36 is done. Then by audience: 37 for the management cut (it changes the main golden log and the storyboard), P3 for a technical follow-up session. 34 goes with whichever increment comes next.
 
 ### Explicitly not planned
 
@@ -126,3 +126,4 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - 2026-11-20: item 26 split into 26a (haul cycle) and 26b (load assignment, manned advice). Decided with the user: the simulator loops the cycle, the envelope judges every autonomous leg, manned drivers follow advice after a radio delay, no new beat on stage.
 - 2026-11-20: item 26b. A check before coding showed truck-d on section-1 changes no load; the user chose a loading point the scenario closes (section-3 main, section-2 methane).
 - 2026-11-21: third review (after 26b). Items 36 and 37 added; open: the fork in item 36 (delay and scope of the radio controller's re-dispatch) and act 6's design in item 37. Ask the user about both before starting either item.
+- 2026-11-21: item 36 picked by the user. Decided with the user: the radio controller re-dispatches 10 minutes after a closure, only on a closure (not after a dump), and autonomous trucks stay stopped. Result: the main scenario's tonnes are even (2 / 2 loads); not tuned, as the item asked. Act 1's advice line checked in a stage run and left as it is.
