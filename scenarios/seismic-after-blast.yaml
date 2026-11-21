@@ -45,6 +45,13 @@ trucks:
     start: crusher
     loadingPoint: section-3
     parked: true
+  # A second manned truck (increment 26b) loads in section-3, which the blast locks at T+00:00; Fleet Dispatch advises its
+  # driver to load elsewhere. extra: its start state has an id of its own, so no sim- id shifts.
+  - id: truck-d
+    type: manned
+    start: crusher
+    loadingPoint: section-3
+    extra: true
 
 # Captions (a pause's note, or a caption step) are one line at the bottom of the map for the audience: the storyboard's
 # key sentence per act (docs/storyboard.md). Only the live simulator publishes them, and the end card; the kernel and the

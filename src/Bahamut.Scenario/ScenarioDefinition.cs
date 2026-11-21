@@ -41,6 +41,12 @@ public sealed class TruckDefinition
     /// truck shifts no <c>sim-</c> id.
     /// </summary>
     public bool Parked { get; set; }
+
+    /// <summary>
+    /// A truck added after the scenario's ids were fixed (increment 26b): it starts like any other, but its initial state is
+    /// published after the other start events with an id of its own sequence (<c>extra-0001</c>), so it shifts no <c>sim-</c> id.
+    /// </summary>
+    public bool Extra { get; set; }
 }
 
 public sealed class CrewDefinition

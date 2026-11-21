@@ -91,13 +91,13 @@ public class PeopleGeofenceTests
         }
 
         var points = MapLayout.BadgePoints(map.Snapshot);
-        string[] truckC = ["fleet-dispatch-0006", "fleet-dispatch-0007", "fleet-dispatch-0008"];
+        string[] truckC = ["fleet-dispatch-0007", "fleet-dispatch-0008", "fleet-dispatch-0009"];
         Assert.All(truckC, id => Assert.Contains(id, points.Keys));
         Assert.Equal(3, truckC.Select(id => points[id]).Distinct().Count());
-        Assert.DoesNotContain(points["fleet-dispatch-0001"], truckC.Select(id => points[id]));
+        Assert.DoesNotContain(points["fleet-dispatch-0002"], truckC.Select(id => points[id]));
 
         // A badge moves aside for a callout too: the roster callout below section-1 (T+15:00) takes the ramp route's first place.
-        Assert.NotEqual(MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]), points["fleet-dispatch-0001"]);
+        Assert.NotEqual(MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]), points["fleet-dispatch-0002"]);
     }
 
     private static (double X1, double Y1, double X2, double Y2) Box(double x, double y, double width, double height) => (x, y, x + width, y + height);

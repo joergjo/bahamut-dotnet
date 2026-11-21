@@ -84,17 +84,17 @@ public class StorylineTests
                 ("exclusion-zone-0002", 35_800L),  // halt (X2)
                 ("safety-risk-0002", 37_300L),     // orange
                 ("safety-risk-0003", 38_800L),     // recommendation
-                ("fleet-dispatch-0001", 40_300L),  // ramp route
+                ("fleet-dispatch-0002", 40_300L),  // ramp route
                 ("safety-envelope-0003", 41_800L), // rejected (E3)
-                ("fleet-dispatch-0002", 43_300L),  // route via section-1
+                ("fleet-dispatch-0003", 43_300L),  // route via section-1
                 ("safety-envelope-0004", 44_800L), // rejected (E7, crew-b; increment 19)
-                ("fleet-dispatch-0003", 46_300L),  // the long way round
+                ("fleet-dispatch-0004", 46_300L),  // the long way round
                 ("safety-envelope-0005", 47_800L), // rejected (E1, E2, E3, E7)
-                ("fleet-dispatch-0004", 49_300L),  // stop at the decline
-                ("fleet-dispatch-0005", 50_800L),  // manual dispatch: a person takes over
+                ("fleet-dispatch-0005", 49_300L),  // stop at the decline
+                ("fleet-dispatch-0006", 50_800L),  // manual dispatch: a person takes over
                 ("safety-envelope-0006", 52_300L), // the stop approved
                 ("safety-envelope-0007", 52_300L),
-                ("fleet-sim-0003", 52_300L),
+                ("fleet-sim-0005", 52_300L),
             ],
             Logs[Seismic].Where(e => e.SimTimeMs == SimClock.Parse("T+12:00")).Select(e => (e.Id, at[e.Id])));
     }

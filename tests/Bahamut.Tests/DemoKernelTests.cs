@@ -65,26 +65,31 @@ public class DemoKernelTests
         Assert.Equal(scenarioEvents, log.Where(e => e.Source == ScenarioCompiler.Source).Select(e => e.Id));
         Assert.Equal(
             [
-                "sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001",
+                "sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001", "extra-0001",
                 "sim-0005", "exclusion-zone-0001", "safety-risk-0001",
-                "fleet-sim-0001", "fleet-sim-0002",   // clock tick T+10:00 (not logged): both trucks reach the decline
+                "fleet-dispatch-0001",                // T+00:00: advice to truck-d's driver, its section-3 is locked (increment 26b)
+                "fleet-sim-0001",                     // tick T+02:00: truck-d's driver follows it and turns towards section-2
+                "fleet-sim-0002", "fleet-sim-0003", "fleet-sim-0004", // clock tick T+10:00 (not logged): the trucks reach the decline
                 "sim-0006", "maintenance-0001", "safety-envelope-0001", "safety-envelope-0002", // act 2: Maintenance books, the envelope checks (increment 23)
                 "sim-0007", "exclusion-zone-0002", "safety-risk-0002", "safety-risk-0003",
                 // Act 3: three routes for truck-a, all rejected (E3, E7, E1/E2/E3); stop at the decline, hand over to a person.
-                "fleet-dispatch-0001", "safety-envelope-0003", "fleet-dispatch-0002", "safety-envelope-0004", "fleet-dispatch-0003", "safety-envelope-0005",
-                "fleet-dispatch-0004", "fleet-dispatch-0005", "safety-envelope-0006", "safety-envelope-0007", "fleet-sim-0003",
-                "sim-0008", "fleet-sim-0004", "crew-sim-0001", "maintenance-0002", "shift-planning-0001",
+                "fleet-dispatch-0002", "safety-envelope-0003", "fleet-dispatch-0003", "safety-envelope-0004", "fleet-dispatch-0004", "safety-envelope-0005",
+                "fleet-dispatch-0005", "fleet-dispatch-0006", "safety-envelope-0006", "safety-envelope-0007", "fleet-sim-0005",
+                "sim-0008", "fleet-sim-0006", "fleet-sim-0007", "crew-sim-0001", "maintenance-0002", "shift-planning-0001",
                 "sim-0009",                           // T+16:00: the safety officer rejects the repair (nothing reacts)
-                "fleet-sim-0005",                     // tick T+19:00: truck-b has loaded in section-1 and hauls to the crusher (increment 26a)
+                "fleet-sim-0008",                     // tick T+18:00: truck-d loads in section-2
+                "fleet-sim-0009",                     // tick T+19:00: truck-b has loaded in section-1 and hauls to the crusher (increment 26a)
                 "sim-0010",                           // T+20:00: the wrong survey report; dispatch sends truck-c into locked section-3
-                "fleet-dispatch-0006", "safety-envelope-0008", "fleet-dispatch-0007", "safety-envelope-0009", "fleet-dispatch-0008", "safety-envelope-0010",
-                "fleet-dispatch-0009", "fleet-dispatch-0010", "safety-envelope-0011", "safety-envelope-0012", "fleet-sim-0006",
-                "sim-0011", "fleet-sim-0007", "fleet-sim-0008", // T+20:30: the kill switch, both autonomous trucks to manual dispatch
-                "fleet-sim-0009",                     // tick T+24:00: truck-b at the decline
-                "exclusion-zone-0003",                // tick T+30:00, after the script: section-3 released (X1)
-                "fleet-sim-0010", "fleet-sim-0011",   // ticks T+39:00 and T+41:00: truck-b dumps at the crusher and drives back
+                "fleet-dispatch-0007", "safety-envelope-0008", "fleet-dispatch-0008", "safety-envelope-0009", "fleet-dispatch-0009", "safety-envelope-0010",
+                "fleet-dispatch-0010", "fleet-dispatch-0011", "safety-envelope-0011", "safety-envelope-0012", "fleet-sim-0010",
+                "sim-0011", "fleet-sim-0011", "fleet-sim-0012", // T+20:30: the kill switch, both autonomous trucks to manual dispatch
+                "fleet-sim-0013", "fleet-sim-0014", "fleet-sim-0015", // ticks T+22:00 to T+26:00: truck-d and truck-b haul their loads
+                "fleet-sim-0016", "exclusion-zone-0003", // tick T+30:00, after the script: section-3 released (X1)
+                "fleet-sim-0017", "fleet-sim-0018",   // ticks T+39:00 and T+41:00: truck-b dumps at the crusher and drives back
                 "exclusion-zone-0004",                // tick T+42:00: the seismic halt on section-4 lifted (X5)
-                "fleet-sim-0012", "fleet-sim-0013", "fleet-sim-0014", "fleet-sim-0015", // truck-b's second load
+                "fleet-sim-0019", "fleet-sim-0020",   // ticks T+45:00 and T+47:00: truck-d dumps and drives back
+                "fleet-sim-0021", "fleet-sim-0022", "fleet-sim-0023", "fleet-sim-0024", "fleet-sim-0025", "fleet-sim-0026",
+                "fleet-sim-0027", "fleet-sim-0028", "fleet-sim-0029", // both trucks' second loads
             ],
             log.Select(e => e.Id));
 
@@ -195,7 +200,7 @@ public class DemoKernelTests
 
         var lines = EventLog.ToTable(log).TrimEnd('\n').Split('\n');
 
-        var withRationale = log.Count(e => e.Subject is Subjects.RiskRecommendation or Subjects.FleetCommandProposed or Subjects.FleetRecommendation or Subjects.MaintenanceWindowProposed or Subjects.ShiftRosterProposed);
+        var withRationale = log.Count(e => e.Subject is Subjects.RiskRecommendation or Subjects.FleetCommandProposed or Subjects.FleetRecommendation or Subjects.FleetAdvice or Subjects.MaintenanceWindowProposed or Subjects.ShiftRosterProposed);
         Assert.Equal(2 + log.Count + withRationale, lines.Length);
         Assert.Contains(lines, l => l.StartsWith("T+00:12:00", StringComparison.Ordinal) && l.Contains("risk.recommendation", StringComparison.Ordinal) && l.Contains("[human-decision]", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("rationale (template, safety-risk/v2): Section-4 is at TARP orange", StringComparison.Ordinal));

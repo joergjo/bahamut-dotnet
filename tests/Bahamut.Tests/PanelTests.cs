@@ -234,7 +234,7 @@ public class PanelTests
         // The pause at T+12:00: the presenter waits until act 3 has played out, then continues (the control room's first
         // Continue only reveals act 3 and sends nothing, increment 18g).
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, ct, from);
-        await WaitFor(bus, e => e.Id == "fleet-sim-0003", ct, from);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0005", ct, from);
         await web.SendAsync(p => p.Command(SimControl.Continue), ct);
 
         // Act 4: the safety officer approves in the inbox at the gate, then rejects the repair at the second gate.
@@ -250,7 +250,7 @@ public class PanelTests
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);
         await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct, from);
-        await WaitFor(bus, e => e.Id == "fleet-sim-0008", ct, from); // truck-c to manual dispatch (truck-b's haul cycle comes first, increment 26a)
+        await WaitFor(bus, e => e.Id == "fleet-sim-0012", ct, from); // truck-c to manual dispatch (truck-b's haul cycle comes first, increment 26a)
 
         // The clock runs on for an hour after the script (decision 0013): the section-3 release and the halt lift follow.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().Note == SimulationRunner.ClockStopped, ct, from);

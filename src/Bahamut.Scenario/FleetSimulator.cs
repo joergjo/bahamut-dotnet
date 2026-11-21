@@ -22,6 +22,10 @@ namespace Bahamut.Scenario;
 /// rejected. Without an envelope (<paramref name="judgedLegs"/> false, the radio baseline) autonomous trucks drive their legs at
 /// once too. A truck in manual dispatch, or while autonomy is off or the fail-safe holds, does not cycle; a stop command ends a
 /// truck's cycle where it is. A truck interrupted while loading or dumping starts that over when it is idle there again.</para>
+/// <para>Drivers (increment 26b): a manned truck's driver follows Fleet Dispatch's advice (<c>fleet.advice</c> from
+/// <see cref="Dispatcher"/>) after <see cref="HaulCycle.DriverDelay"/>: the advised zone becomes its loading point. Empty, the
+/// truck turns there from the node it last passed (keeping the road it has driven) or stops loading and drives there; loaded,
+/// it goes there after its next dump. Autonomous trucks take no advice; they move only on approved commands.</para>
 /// <para>Fallback to manual: autonomous trucks take their jobs from <see cref="Dispatcher"/>. When its
 /// kill switch is engaged, every autonomous truck that is not halted stops where it is with status
 /// <see cref="TruckStatus.ManualDispatch"/>. A person's approval of a "Manual dispatch" recommendation
@@ -57,6 +61,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
     private ImmutableSortedDictionary<string, Truck> trucks = ImmutableSortedDictionary.Create<string, Truck>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, string> recommendations = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
     private ImmutableSortedDictionary<string, long> busyUntil = ImmutableSortedDictionary.Create<string, long>(StringComparer.Ordinal);
+    private ImmutableSortedDictionary<string, (string Zone, long Due)> advice = ImmutableSortedDictionary.Create<string, (string, long)>(StringComparer.Ordinal);
     private static readonly string SafetyHeartbeat = Subjects.Heartbeat(Heartbeat.SafetyLayer);
 
     private long now = long.MinValue;
@@ -87,9 +92,16 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
         }
 
         Advance(changed, proposals);
+        FollowAdvice(changed);
 
         switch (evt.Subject)
         {
+            case Subjects.FleetAdvice when evt.Source == Dispatcher && evt.Read<FleetAdvice>() is var advised &&
+                                           trucks.TryGetValue(advised.TruckId, out var driven) && driven.State.Type == TruckType.Manned &&
+                                           MineLayout.LoadingZones.Contains(advised.LoadingPoint):
+                advice = advice.SetItem(advised.TruckId, (advised.LoadingPoint, now + HaulCycle.DriverDelay));
+                break;
+
             case Subjects.FleetCommandApproved:
                 Execute(evt.Read<FleetCommand>(), changed);
                 break;
@@ -238,6 +250,68 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
             default:
                 return false;
         }
+    }
+
+    /// <summary>Drivers follow advice that is due: the advised zone becomes the truck's loading point, and an empty truck heads there.</summary>
+    private void FollowAdvice(List<FleetState> changed)
+    {
+        foreach (var (id, (zone, due)) in advice)
+        {
+            if (due > now || !trucks.TryGetValue(id, out var truck))
+            {
+                continue;
+            }
+
+            advice = advice.Remove(id);
+            var state = truck.State with { LoadingPoint = zone };
+            if (state.Loaded || state.Node == zone && state.Status != TruckStatus.EnRoute || truck.Stopped || state.Status is not (TruckStatus.EnRoute or TruckStatus.Loading or TruckStatus.Idle))
+            {
+                trucks = trucks.SetItem(id, truck with { State = state });
+                if (!Settle(id, now, changed))
+                {
+                    changed.Add(state);
+                }
+
+                continue;
+            }
+
+            if (state.Status == TruckStatus.EnRoute)
+            {
+                // Turn at the node it last passed: keep the road driven so far, so its position stays where it is.
+                var passed = PassedIndex(truck);
+                var route = state.Node == zone ? [.. state.Route.Take(passed + 1)] : state.Route.Take(passed).Concat(HaulCycle.Leg(state.Node, zone)).ToList();
+                var turning = state with { Route = route, CommandId = null };
+                trucks = trucks.SetItem(id, truck with { State = turning });
+                changed.Add(turning);
+                continue;
+            }
+
+            // Loading where it should not, or idle elsewhere: drive to the advised zone now.
+            var driving = state with { Status = TruckStatus.EnRoute, Route = HaulCycle.Leg(state.Node, zone), CommandId = null };
+            trucks = trucks.SetItem(id, truck with { State = driving, DepartedSimTimeMs = now, PhaseEndsMs = null });
+            changed.Add(driving);
+        }
+    }
+
+    /// <summary>The index in its route of the node a truck en route last passed (a route may pass a node twice after a turn).</summary>
+    private int PassedIndex(Truck truck)
+    {
+        var route = truck.State.Route;
+        var travelled = (now - truck.DepartedSimTimeMs) * MineLayout.TruckMetresPerMinute / 60_000.0;
+        var covered = 0.0;
+        var at = 0;
+        for (var i = 1; i < route.Count; i++)
+        {
+            covered += MineLayout.RoadLength(route[i - 1], route[i])!.Value;
+            if (covered > travelled)
+            {
+                break;
+            }
+
+            at = i;
+        }
+
+        return at;
     }
 
     /// <summary>When a truck en route reaches the end of its route.</summary>

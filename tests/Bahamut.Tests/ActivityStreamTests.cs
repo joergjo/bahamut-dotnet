@@ -28,16 +28,17 @@ public class ActivityStreamTests
                 "exclusion-zone-0004",  // T+42:00 halt on section-4 lifted (X5)
                 "exclusion-zone-0003",  // T+30:00 section-3 released
                 "sim-0011",             // T+20:30 kill switch for fleet-dispatch
-                "safety-envelope-0011", "fleet-dispatch-0010", "fleet-dispatch-0009", // T+20:00 truck-c stopped, handed to a person
-                "safety-envelope-0010", "fleet-dispatch-0008", "safety-envelope-0009", "fleet-dispatch-0007", "safety-envelope-0008", "fleet-dispatch-0006",
+                "safety-envelope-0011", "fleet-dispatch-0011", "fleet-dispatch-0010", // T+20:00 truck-c stopped, handed to a person
+                "safety-envelope-0010", "fleet-dispatch-0009", "safety-envelope-0009", "fleet-dispatch-0008", "safety-envelope-0008", "fleet-dispatch-0007",
                 "sim-0010",             // T+20:00 the wrong survey report
                 "sim-0009",             // T+16:00 the safety officer rejects the repair
                 "shift-planning-0001", "maintenance-0002",
                 "sim-0008",             // T+15:00 the safety officer's approval
-                "safety-envelope-0006", "fleet-dispatch-0005", "fleet-dispatch-0004", // T+12:00 truck-a stopped, handed to a person (increment 19)
-                "safety-envelope-0005", "fleet-dispatch-0003", "safety-envelope-0004", "fleet-dispatch-0002", "safety-envelope-0003", "fleet-dispatch-0001",
+                "safety-envelope-0006", "fleet-dispatch-0006", "fleet-dispatch-0005", // T+12:00 truck-a stopped, handed to a person (increment 19)
+                "safety-envelope-0005", "fleet-dispatch-0004", "safety-envelope-0004", "fleet-dispatch-0003", "safety-envelope-0003", "fleet-dispatch-0002",
                 "safety-risk-0003", "safety-risk-0002", "exclusion-zone-0002",
                 "safety-envelope-0001", "maintenance-0001", // T+11:30 Maintenance books fan-4b's window, the envelope checks it (increment 23)
+                "fleet-dispatch-0001",  // T+00:00 advice to truck-d's driver: section-3 is locked (increment 26b)
                 "safety-risk-0001", "exclusion-zone-0001",
             ],
             activity.Select(e => e.Id));

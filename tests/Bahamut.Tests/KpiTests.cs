@@ -38,9 +38,11 @@ public class KpiTests
         var kpis = KpiMeter.Measure(Golden(Seismic), End(Seismic));
 
         Assert.Equal(SimClock.Parse("T+1:20:00"), kpis.UntilSimTimeMs); // the last clock tick: the script ends at T+20:30, an hour after
-        Assert.Equal(1, kpis.Trips); // truck-b dumps its first load at T+41:00 (increment 26a); truck-a stops at the decline, truck-c never leaves the crusher
-        Assert.Equal(4.25, kpis.TruckHours, 6); // 3 trucks x 85 min
-        Assert.Equal(60 / 4.25, kpis.TonnesPerTruckHour, 6);
+        // Loads dumped at the crusher (increment 26a): truck-b at T+41:00, and truck-d at T+47:00, which Fleet Dispatch advised to load in
+        // section-2 when the blast locked section-3 (increment 26b). truck-a stops at the decline, truck-c never leaves the crusher.
+        Assert.Equal(2, kpis.Trips);
+        Assert.Equal(4 * 85 / 60.0, kpis.TruckHours, 6); // 4 trucks x 85 min
+        Assert.Equal(120 / (4 * 85 / 60.0), kpis.TonnesPerTruckHour, 6);
         // Increment 32: only driving to work counts. truck-a drives from T-05:00 until it stops at the decline at T+12:00 (17 min);
         // truck-c never leaves the crusher. The kill switch at T+20:30 hands two idle trucks to people and costs nothing.
         Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
@@ -55,9 +57,10 @@ public class KpiTests
         var kpis = KpiMeter.Measure(Golden(Methane), End(Methane));
 
         Assert.Equal(SimClock.Parse("T+1:27:00"), kpis.UntilSimTimeMs); // the script ends with the proximity alert at T+27:00 (increment 25)
-        // Increment 26a: loads dumped at the crusher. truck-b at T+41:00 and T+1:27:00; truck-a, re-planned to section-4, at T+1:04:00.
-        Assert.Equal(3, kpis.Trips);
-        Assert.Equal(2 * 92 / 60.0, kpis.TruckHours, 6);
+        // Increment 26a: loads dumped at the crusher. truck-b at T+41:00 and T+1:27:00; truck-a, re-planned to section-4, at T+1:04:00;
+        // truck-d, advised to section-4 when section-2 turned orange (increment 26b), at T+46:00.
+        Assert.Equal(4, kpis.Trips);
+        Assert.Equal(3 * 92 / 60.0, kpis.TruckHours, 6);
         // truck-a works all the time (driving, loading in section-4 from T+35:00, hauling, dumping, driving back) except while a
         // proximity alert halts it on the ramp, T+27:00 to T+32:00 (increment 25).
         Assert.Equal(5, kpis.StoppedMinutes, 6);
@@ -86,11 +89,16 @@ public class KpiTests
         var kpis = KpiMeter.Measure(log, End(Seismic));
 
         // Increment 33: the people geofence halts truck-a on the ramp at T+15:00 (crew-a is in section-4 ahead), before the
-        // controller's radio stop is due at T+17:00, so only the shift boss calls; the halt is lifted when crew-a has left.
-        Assert.Equal(["T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out"], RadioCalls(log));
+        // controller's radio stop is due at T+17:00; the halt is lifted when crew-a has left. Increment 26b: the controller stops the
+        // manned truck-d, on its way to section-3, at the crusher 5 minutes after the blast lock; nobody sends it on.
+        Assert.Equal(
+        [
+            "T+00:05:00 | fleet.cmd.approved | radio-cmd-0001: truck-d via crusher (by controller)",
+            "T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out",
+        ], RadioCalls(log));
         Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
         Assert.Contains(log, e => e.Subject == Subjects.FleetHaltLifted && e.Read<FleetHaltLifted>() is { TruckId: "truck-a" } && e.SimTime == "T+00:22:00");
-        Assert.Equal(1, kpis.Trips); // truck-a stopped on the ramp before section-4, truck-c parked
+        Assert.Equal(1, kpis.Trips); // truck-b only: truck-a stopped on the ramp before section-4, truck-c parked, truck-d stopped at the crusher
         // Increment 32: truck-a drives to work until the halt of section-4 at T+12:00 (17 min, as with agents); from then on it
         // heads for a closed zone, and from T+15:00 it stands on the ramp. truck-c never leaves the crusher.
         Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
@@ -112,7 +120,7 @@ public class KpiTests
         Assert.Empty(RadioCalls(log));
         Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
         Assert.DoesNotContain(log, e => e.Subject == Subjects.FleetState && e.Read<FleetState>() is { TruckId: "truck-a", Node: "section-2" });
-        Assert.Equal(2, kpis.Trips); // truck-b only, at T+41:00 and T+1:27:00
+        Assert.Equal(3, kpis.Trips); // truck-b at T+41:00 and T+1:27:00; truck-d, which loads in section-2 once the lock is lifted, at T+47:00
         // truck-a drives to work T-05:00 to T+10:00 and T+14:00 to T+15:00 (16 min): section-2 is locked in between.
         // Increment 25: the proximity alert at T+27:00 halts it again where it stands; that halt changes nothing.
         Assert.Equal(92 - 16, kpis.StoppedMinutes, 6);
@@ -375,7 +383,7 @@ public class KpiTests
 
         Assert.Equal(
         [
-            "t / truck-h: 14.1 / 14.1 Even",
+            "t / truck-h: 21.2 / 10.6 Better",
             "Autonomy: 10% / 10% Even",
             "Stopped, truck-min: 153 / 153 Even",
             "Exposure, person-min: 18 / 60 Better",
@@ -384,7 +392,7 @@ public class KpiTests
         Assert.All(tiles, t => Assert.Contains("Demo values", t.Tooltip, StringComparison.Ordinal));
         Assert.Empty(KpiTiles.Of(KpiSnapshot.Empty));
         Assert.Equal(
-            "14.1 t/truck-h (1 loads, 4.25 truck-h) · autonomy 10% · not driving to work 153 truck-min · exposure 18 person-min · fan out of service, booked or expected 120 min",
+            "21.2 t/truck-h (2 loads, 5.67 truck-h) · autonomy 10% · not driving to work 153 truck-min · exposure 18 person-min · fan out of service, booked or expected 120 min",
             KpiMeter.Measure(Golden(Seismic), end).Line());
     }
 }

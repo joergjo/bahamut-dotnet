@@ -87,7 +87,7 @@ public class FleetTests
             .Select(i => (i.Event!.Id, i.SimTimeMs, State: i.Event.Read<FleetState>()))
             .ToList();
 
-        Assert.Equal(["sim-0003", "sim-0004", "parked-0001"], states.Select(s => s.Id));
+        Assert.Equal(["sim-0003", "sim-0004", "parked-0001", "extra-0001"], states.Select(s => s.Id));
         Assert.All(states, s => Assert.Equal(SimClock.Parse("T-05:00"), s.SimTimeMs));
 
         var a = states[0].State;

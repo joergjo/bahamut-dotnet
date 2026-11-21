@@ -65,6 +65,7 @@ public static class BuiltInScenarios
             new() { Id = "truck-a", Type = "autonomous", Start = MineLayout.Crusher, LoadingPoint = "section-4" },
             new() { Id = "truck-b", Type = "manned", Start = MineLayout.Crusher, LoadingPoint = "section-1" },
             new() { Id = "truck-c", Type = "autonomous", Start = MineLayout.Crusher, LoadingPoint = "section-3", Parked = true },
+            new() { Id = "truck-d", Type = "manned", Start = MineLayout.Crusher, LoadingPoint = "section-3", Extra = true },
         ],
         Steps =
         [
@@ -119,6 +120,7 @@ public static class BuiltInScenarios
         [
             new() { Id = "truck-a", Type = "autonomous", Start = MineLayout.Crusher, LoadingPoint = "section-2" },
             new() { Id = "truck-b", Type = "manned", Start = MineLayout.Crusher, LoadingPoint = "section-1" },
+            new() { Id = "truck-d", Type = "manned", Start = MineLayout.Crusher, LoadingPoint = "section-2", Extra = true },
         ],
         Steps =
         [

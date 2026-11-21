@@ -13,6 +13,9 @@ public static class HaulCycle
     /// <summary>Time to dump a load at the crusher; one truck dumps at a time.</summary>
     public static readonly long DumpTime = SimClock.Minutes(2);
 
+    /// <summary>How long a manned truck's driver takes to follow Fleet Dispatch's advice (increment 26b; a radio call).</summary>
+    public static readonly long DriverDelay = SimClock.Minutes(2);
+
     /// <summary><c>ProposedBy</c> of a leg the fleet proposes for an autonomous truck itself; no agent, no rationale.</summary>
     public const string Proposer = "haul-cycle";
 

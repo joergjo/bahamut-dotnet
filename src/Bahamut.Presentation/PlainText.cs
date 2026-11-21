@@ -193,6 +193,7 @@ public static class PlainText
             Subjects.FleetCommandApproved when evt.Read<FleetCommand>() is var c => $"{c.TruckId} cleared to drive to {c.Route[^1]}",
             Subjects.EnvelopeVerdict when evt.Read<EnvelopeVerdict>() is var v => v.Approved ? "Route approved" : $"Route rejected, {Reasons(v)}",
             Subjects.FleetRecommendation when evt.Read<FleetRecommendation>() is var r => $"No safe route for {r.TruckId}: a person takes over",
+            Subjects.FleetAdvice when evt.Read<FleetAdvice>() is var a => $"Advice to {a.TruckId}'s driver: load at {a.LoadingPoint}",
             Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is { DecisionType: DecisionType.Autonomous } m =>
                 $"Books service of {m.Equipment} {When(m.StartSimTimeMs)}",
             Subjects.MaintenanceVerdict when evt.Read<MaintenanceVerdict>() is var v => v.Approved

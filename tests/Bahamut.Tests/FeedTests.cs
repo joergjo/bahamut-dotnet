@@ -80,10 +80,10 @@ public class FeedTests
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0008").Tone);                 // approved withdrawal
         Assert.Equal(FeedTone.Warning, Entry(snapshot, "shift-planning-0001").Tone);     // fatigue flagged
         Assert.Equal(FeedTone.Notice, Entry(snapshot, "sim-0010").Tone);                 // survey report
-        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-dispatch-0010").Tone);     // manual dispatch recommended for truck-c
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-dispatch-0011").Tone);     // manual dispatch recommended for truck-c
         Assert.Equal(FeedTone.Alert, Entry(snapshot, "sim-0011").Tone);                  // kill switch
-        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0007").Tone);          // manual dispatch
-        Assert.Equal(FeedTone.Normal, Entry(snapshot, "fleet-sim-0001").Tone);
+        Assert.Equal(FeedTone.Warning, Entry(snapshot, "fleet-sim-0011").Tone);          // manual dispatch
+        Assert.Equal(FeedTone.Normal, Entry(snapshot, "fleet-sim-0002").Tone);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class FeedTests
         var snapshot = feed.Snapshot;
 
         Assert.Equal(
-            ["safety-risk-0003", "fleet-dispatch-0005", "maintenance-0002", "shift-planning-0001", "fleet-dispatch-0010"], // act 2's window is booked by the agent, not a person's (increment 23)
+            ["safety-risk-0003", "fleet-dispatch-0006", "maintenance-0002", "shift-planning-0001", "fleet-dispatch-0011"], // act 2's window is booked by the agent, not a person's (increment 23)
             snapshot.Entries.Where(e => e.NeedsDecision).Select(e => e.Id));
 
         var recommendation = Entry(snapshot, "safety-risk-0003");
@@ -102,7 +102,7 @@ public class FeedTests
         Assert.Equal(log.Single(e => e.Id == "safety-risk-0003").Read<RiskRecommendation>().Evidence, recommendation.Evidence);
 
         // The approved command is a copy of the proposal: its rationale shows once, with the proposal.
-        Assert.NotNull(Entry(snapshot, "fleet-dispatch-0002").Rationale);
+        Assert.NotNull(Entry(snapshot, "fleet-dispatch-0003").Rationale);
         Assert.Null(Entry(snapshot, "safety-envelope-0007").Rationale);
         Assert.False(Entry(snapshot, "sim-0001").HasDetails);
     }
@@ -112,14 +112,14 @@ public class FeedTests
     {
         var log = await MainRun();
         var feed = new Feed();
-        foreach (var evt in log.TakeWhile(e => e.Id != "fleet-dispatch-0001"))
+        foreach (var evt in log.TakeWhile(e => e.Id != "fleet-dispatch-0002"))
         {
             feed.Add(evt);
         }
 
         Assert.Equal("safety-risk", feed.Snapshot.ActiveAgent);
 
-        foreach (var evt in log.SkipWhile(e => e.Id != "fleet-dispatch-0001"))
+        foreach (var evt in log.SkipWhile(e => e.Id != "fleet-dispatch-0002"))
         {
             feed.Add(evt);
         }
@@ -127,7 +127,7 @@ public class FeedTests
         var snapshot = feed.Snapshot;
         Assert.Equal("fleet-dispatch", snapshot.ActiveAgent);
         Assert.Equal(Feed.AgentNames, snapshot.Agents.Select(a => a.Name));
-        Assert.Equal([3, 10, 2, 1], snapshot.Agents.Select(a => a.Outputs));
+        Assert.Equal([3, 11, 2, 1], snapshot.Agents.Select(a => a.Outputs)); // with the advice to truck-d (increment 26b)
         Assert.Equal([false, true, false, false], snapshot.Agents.Select(a => a.Killed));
         Assert.Equal("shift-planning-0001", snapshot.Agents[3].LastEventId);
         Assert.Equal(SimClock.Parse("T+15:00"), snapshot.Agents[3].LastSimTimeMs);
@@ -202,7 +202,7 @@ public class FeedTests
         var quiet = new FeedFilter(HideSensorNoise: true).Apply(entries);
 
         var noisy = log.Where(e => e.Subject is Subjects.FleetState or Subjects.SensorSeismic or Subjects.SensorVentVibration).Select(e => e.Id).ToHashSet();
-        Assert.Equal(13, noisy.Count); // 2 sensor readings, 3 initial and 8 simulated fleet states (truck-b loads from T+15:00 and hauls from T+19:00, increment 26a)
+        Assert.Equal(18, noisy.Count); // 2 sensor readings, 4 initial and 12 simulated fleet states (truck-b and truck-d at work, increments 26a and 26b)
         Assert.Equal(entries.Count - noisy.Count, quiet.Count);
         Assert.DoesNotContain(quiet, e => noisy.Contains(e.Id));
     }

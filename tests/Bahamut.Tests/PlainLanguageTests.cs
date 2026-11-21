@@ -112,6 +112,7 @@ public partial class PlainLanguageTests
             [
                 "Safety layer: section-3 locked for 30 min after the blast",
                 "Safety Risk: section-4 is yellow: blast",
+                "Fleet Dispatch: Advice to truck-d's driver: load at section-2", // the blast locked its loading point (increment 26b)
                 "Maintenance: Booked: service fan-4b at the shift change", // the agent books it, the envelope checks it (increment 23)
                 "Safety layer: section-4 closed to autonomous trucks (seismic event)",
                 "Safety Risk: section-4 is orange: blast, fan and seismic event together",
@@ -144,17 +145,17 @@ public partial class PlainLanguageTests
     public void A_proposal_shows_alone_until_its_verdict_completes_the_line()
     {
         var log = Logs[Seismic];
-        var proposal = log.Single(e => e.Id == "fleet-dispatch-0001");
+        var proposal = log.Single(e => e.Id == "fleet-dispatch-0002");
         var verdict = log.Single(e => e.Id == "safety-envelope-0003");
         var upToProposal = log.TakeWhile(e => e.Id != proposal.Id).Append(proposal).ToList();
 
         var before = ActivityStream.Lines(FeedOf(upToProposal).Entries)[0];
-        Assert.Equal(("fleet-dispatch-0001", "Route via the ramp to section-2", (FeedEntry?)null), (before.Entry.Id, before.Text, before.Verdict));
+        Assert.Equal(("fleet-dispatch-0002", "Route via the ramp to section-2", (FeedEntry?)null), (before.Entry.Id, before.Text, before.Verdict));
 
         var lines = ActivityStream.Lines(FeedOf([.. upToProposal, verdict]).Entries);
         var after = lines[0];
-        Assert.Equal(("fleet-dispatch-0001", "Route via the ramp: rejected, runs next to orange section-4"), (after.Entry.Id, after.Text));
-        Assert.Equal(["fleet-dispatch-0001", "safety-envelope-0003"], after.Ids);
+        Assert.Equal(("fleet-dispatch-0002", "Route via the ramp: rejected, runs next to orange section-4"), (after.Entry.Id, after.Text));
+        Assert.Equal(["fleet-dispatch-0002", "safety-envelope-0003"], after.Ids);
         Assert.Equal((FeedTone.Warning, "E3"), (after.Tone, after.Rule));
         Assert.DoesNotContain(lines, l => l.Entry.Id == verdict.Id); // no line of its own
     }
@@ -182,7 +183,7 @@ public partial class PlainLanguageTests
             (items["roster-crew-a-crew-sim-0001"].Title, items["roster-crew-a-crew-sim-0001"].Flag));
         Assert.Equal(
             ("truck-a waits safely at the decline", "No agent drives it; a person dispatches it by hand", "Fleet Dispatch"),
-            (items["dispatch-truck-a-fleet-sim-0007"].Title, items["dispatch-truck-a-fleet-sim-0007"].Why, items["dispatch-truck-a-fleet-sim-0007"].By));
+            (items["dispatch-truck-a-fleet-sim-0011"].Title, items["dispatch-truck-a-fleet-sim-0011"].Why, items["dispatch-truck-a-fleet-sim-0011"].By));
         Assert.Equal(
             ("truck-c waits safely at the crusher", "Fleet Dispatch found no safe route for truck-c"),
             (items["rec-truck-c-manual-safety-envelope-0010"].Title, items["rec-truck-c-manual-safety-envelope-0010"].Why));

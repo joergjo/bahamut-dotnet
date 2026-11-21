@@ -50,9 +50,10 @@ public class PeopleCommandTests
     private static Task<IReadOnlyList<BusEvent>> Run(IReadOnlyList<ScheduledItem> items) =>
         new DemoKernel(DemoComponents.Create()).RunAsync(items, TestContext.Current.CancellationToken);
 
-    // The manned truck-b's haul cycle (increment 26a) has nothing to do with people's commands and is left out.
+    // The manned trucks' haul cycle and the advice to their drivers (increments 26a, 26b) have nothing to do with people's
+    // commands and are left out.
     private static string[] Lines(IEnumerable<BusEvent> log, string from) =>
-        [.. log.Where(e => e.SimTimeMs >= SimClock.Parse(from) && !(e.Subject == Subjects.FleetState && e.Read<FleetState>().Type == TruckType.Manned))
+        [.. log.Where(e => e.SimTimeMs >= SimClock.Parse(from) && e.Subject != Subjects.FleetAdvice && !(e.Subject == Subjects.FleetState && e.Read<FleetState>().Type == TruckType.Manned))
             .Select(e => $"{e.SimTime} | {e.Source} | {EventText.ShortSubject(e.Subject)} | {EventText.Describe(e)}")];
 
     // ---- Contracts -----------------------------------------------------------------------------------

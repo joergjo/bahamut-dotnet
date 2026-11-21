@@ -122,7 +122,7 @@ public class ShowModeTests
             inbox.Add(evt);
             var waiting = inbox.Snapshot.Open.Where(i => i.IsWaitingTruck).GroupBy(i => i.TruckId).ToList();
             Assert.All(waiting, g => Assert.Single(g));
-            if (evt.Id == "fleet-dispatch-0005") // act 3, T+12:00: the hand-over is the card
+            if (evt.Id == "fleet-dispatch-0006") // act 3, T+12:00: the hand-over is the card
             {
                 actThree = true;
                 var card = Assert.Single(inbox.Snapshot.Open, i => i.IsWaitingTruck);

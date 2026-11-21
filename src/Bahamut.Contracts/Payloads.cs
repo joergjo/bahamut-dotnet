@@ -144,6 +144,24 @@ public sealed record FleetCommand(
     public const string Controller = "controller";
 }
 
+/// <summary>
+/// Advice to a manned truck's driver (increment 26b, <see cref="DecisionType.Advisory"/>): load at <paramref name="LoadingPoint"/>
+/// from now on. A driver decides: the simulated driver follows it after <see cref="HaulCycle.DriverDelay"/>, from the node the
+/// truck last passed (its next empty leg when it carries a load).
+/// </summary>
+/// <param name="Reason">Why, in words: the loading point closed, or another one finishes the next load earlier.</param>
+public sealed record FleetAdvice(
+    string Id,
+    string Agent,
+    string AgentVersion,
+    string TruckId,
+    string LoadingPoint,
+    string Reason,
+    DecisionType DecisionType,
+    IReadOnlyList<string> Evidence,
+    string InputHash,
+    Rationale? Rationale = null);
+
 /// <summary>A dispatch recommendation for a person, e.g. "manual dispatch" when no route was approved.</summary>
 public sealed record FleetRecommendation(
     string Id,
