@@ -62,12 +62,15 @@ public class MineMapTests
         var truckC = map.Truck("truck-c");
         Assert.Equal((MineLayout.Crusher, TruckStatus.ManualDispatch, "section-3", true), (truckC.Node, truckC.Status, truckC.LoadingPoint, truckC.IsStopped));
 
-        // The clock runs on after the script (decision 0013): section-3 is released at T+30:00, the halt on section-4 lifted at T+42:00;
-        // the last event is truck-d's on its second haul at T+1:18:00 (increments 26a and 26b).
+        // The clock runs on (decision 0013): section-3 is released at T+30:00, the halt on section-4 lifted at T+42:00, and section-4's
+        // evidence ages out (yellow at T+27:00, green at T+43:00). Act 6 hands both autonomous trucks back to Fleet Dispatch at T+30:30;
+        // the last event is truck-c dumping its first load at T+1:29:00 (increment 37).
         var later = Replay(Golden.Value).Snapshot;
-        Assert.Equal(SimClock.Parse("T+1:18:00"), later.LatestSimTimeMs);
+        Assert.Equal(SimClock.Parse("T+1:29:00"), later.LatestSimTimeMs);
         Assert.Equal((false, false), (later.Zone("section-3").Locked, later.Zone("section-4").Halted));
-        Assert.Equal(TarpLevel.Orange, later.Zone("section-4").Level);
+        Assert.Equal(TarpLevel.Green, later.Zone("section-4").Level);
+        Assert.Equal((TruckStatus.Dumping, false), (later.Truck("truck-c").Status, later.Truck("truck-c").IsStopped));
+        Assert.Equal((TruckStatus.EnRoute, "section-2"), (later.Truck("truck-a").Status, later.Truck("truck-a").LoadingPoint));
     }
 
     [Fact]
@@ -82,7 +85,7 @@ public class MineMapTests
 
         // Act 3 (increment 19): all three routes rejected, then the stop at the decline is approved.
         var rejectedAll = Replay(Until("safety-envelope-0005")).Snapshot;
-        Assert.Equal([["E3"], ["E7"], ["E1", "E2", "E3", "E7"]], rejectedAll.Rejections.Select(r => r.Rules));
+        Assert.Equal([["E3"], ["E7"], ["E1", "E2", "E3", "E7", "E11"]], rejectedAll.Rejections.Select(r => r.Rules)); // E11: section-4 is halted (increment 37)
         Assert.All(rejectedAll.Rejections, r => Assert.False(r.Superseded));
         var approved = Replay(Until("safety-envelope-0006")).Snapshot;
         Assert.All(approved.Rejections, r => Assert.True(r.Superseded));

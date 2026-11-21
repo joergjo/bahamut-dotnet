@@ -21,12 +21,20 @@ public class ActivityStreamTests
     [Fact]
     public void Main_scenario_shows_agents_safety_layer_and_people_newest_first()
     {
-        var activity = ActivityStream.Of(GoldenFeed("seismic-after-blast"));
+        var activity = ActivityStream.Of(GoldenFeed("seismic-after-blast"), limit: int.MaxValue);
 
         Assert.Equal(
             [
+                "safety-envelope-0022", // T+1:08:00 truck-a's next autonomous leg, back to section-2 (increment 37)
+                "safety-envelope-0020", // T+1:02:00 truck-c's loaded leg to the crusher
+                "fleet-dispatch-0015",  // T+45:00 advice to truck-d's driver after its dump (increment 26b)
+                "safety-envelope-0018", // T+43:00 truck-a's loaded leg to the crusher
+                "safety-risk-0005",     // T+43:00 section-4 green again: the seismic event aged out (increment 37)
                 "exclusion-zone-0004",  // T+42:00 halt on section-4 lifted (X5)
+                "safety-envelope-0016", "fleet-dispatch-0014", "safety-envelope-0015", "safety-envelope-0013", "fleet-dispatch-0013", "fleet-dispatch-0012", // T+30:30 act 6: both trucks sent to work, the way through halted section-4 rejected
+                "sim-0012",             // T+30:30 Fleet Dispatch switched back on
                 "exclusion-zone-0003",  // T+30:00 section-3 released
+                "safety-risk-0004",     // T+27:00 section-4 yellow: the fan reading aged out
                 "sim-0011",             // T+20:30 kill switch for fleet-dispatch
                 "safety-envelope-0011", "fleet-dispatch-0011", "fleet-dispatch-0010", // T+20:00 truck-c stopped, handed to a person
                 "safety-envelope-0010", "fleet-dispatch-0009", "safety-envelope-0009", "fleet-dispatch-0008", "safety-envelope-0008", "fleet-dispatch-0007",
@@ -83,7 +91,7 @@ public class ActivityStreamTests
     {
         var entries = GoldenFeed("seismic-after-blast");
 
-        Assert.Equal(["exclusion-zone-0004", "exclusion-zone-0003", "sim-0011"], ActivityStream.Of(entries, limit: 3).Select(e => e.Id));
+        Assert.Equal(["safety-envelope-0022", "safety-envelope-0020", "fleet-dispatch-0015"], ActivityStream.Of(entries, limit: 3).Select(e => e.Id));
         Assert.Throws<ArgumentOutOfRangeException>(() => ActivityStream.Of(entries, limit: 0));
     }
 
@@ -137,13 +145,16 @@ public class ActivityStreamTests
         var act5 = GoldenInbox(e => e.Id == "sim-0011");
         Assert.Equal("rec-truck-c-manual-safety-envelope-0010", NeedsAPerson.Items(act5)[0].Id);
 
-        // The end: the dispatch items for truck-a and truck-c (T+20:30) first, then the roster (T+15:00). The hand-over
+        // After act 5: the dispatch items for truck-a and truck-c (T+20:30) first, then the roster (T+15:00). The hand-over
         // recommendations for truck-a and truck-c are superseded by their dispatch items (increments 18g, 19); the repair was
         // rejected.
-        var end = GoldenInbox(_ => false);
-        Assert.Null(NeedsAPerson.AwaitedItem(end));
-        Assert.Equal([InboxItemKind.DispatchTruck, InboxItemKind.DispatchTruck, InboxItemKind.ShiftRoster], NeedsAPerson.Items(end).Select(i => i.Kind));
-        Assert.Equal(["truck-a", "truck-c"], NeedsAPerson.Items(end).Take(2).Select(i => i.TruckId).Order());
-        Assert.Empty(NeedsAPerson.Later(end));
+        var act5End = GoldenInbox(e => e.Id == "sim-0012");
+        Assert.Null(NeedsAPerson.AwaitedItem(act5End));
+        Assert.Equal([InboxItemKind.DispatchTruck, InboxItemKind.DispatchTruck, InboxItemKind.ShiftRoster], NeedsAPerson.Items(act5End).Select(i => i.Kind));
+        Assert.Equal(["truck-a", "truck-c"], NeedsAPerson.Items(act5End).Take(2).Select(i => i.TruckId).Order());
+        Assert.Empty(NeedsAPerson.Later(act5End));
+
+        // Act 6 hands both trucks back to Fleet Dispatch (increment 37): their cards go, the roster stays.
+        Assert.Equal([InboxItemKind.ShiftRoster], NeedsAPerson.Items(GoldenInbox(_ => false)).Select(i => i.Kind));
     }
 }

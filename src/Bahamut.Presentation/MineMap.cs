@@ -334,7 +334,11 @@ public static class MapLayout
             var point = Candidates(proposal.Route).Prepend(first).FirstOrDefault(Free);
             if (point == default)
             {
-                point = Enumerable.Range(1, 6).Select(i => first with { Y = first.Y + (i * ((2 * BadgeHalfHeight) + BadgeMargin)) }).FirstOrDefault(Free);
+                // Below the label point first, then above it (increment 37: act 6's badges among the earlier acts' callouts).
+                var step = (2 * BadgeHalfHeight) + BadgeMargin;
+                point = Enumerable.Range(1, 6).Select(i => first with { Y = first.Y + (i * step) })
+                    .Concat(Enumerable.Range(1, 6).Select(i => first with { Y = first.Y - (i * step) }))
+                    .FirstOrDefault(Free);
                 point = point == default ? first : point;
             }
 

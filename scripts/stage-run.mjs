@@ -6,13 +6,13 @@
 //
 // Needs the demo started with scripts/demo.sh start (panel mode, live inbox) for the same scenario, and Google Chrome.
 // No npm packages: Node 24 talks to headless Chrome over the DevTools protocol.
-//   --scenario seismic-after-blast (default; acts 2-5) or methane-section-2 (the reserve scenario, decision 0011);
+//   --scenario seismic-after-blast (default; acts 2-6) or methane-section-2 (the reserve scenario, decision 0011);
 //              must match the scenario demo.sh started (scripts/demo.sh start --scenario=<name>)
 //   --record   records the browser tab (1920x1080) as a video: mp4 when Chrome can encode it, else webm
 //   --hold     seconds to stay at the pauses and gates, as narration time in the video (default 0; 8 with --record)
 //   --shots    screenshots of the control room at the pauses, the gates and the end
 //   --allow-template  do not fail when a rationale is template text (rehearsal with --no-llm)
-//   --qa-dispatch     after Show summary (Q&A mode, increment 22a), dispatch truck-a by hand back to the crusher
+//   --qa-dispatch     after Show summary (Q&A mode, increment 22a), switch Fleet Dispatch off and dispatch truck-a by hand
 //
 // The show runs in show mode (increment 22a): no site-wide switches, no zone commands, agent switches only at a gate, no
 // buttons on a waiting truck's card. Show summary switches to Q&A mode; the run checks that those controls appear then.
@@ -205,19 +205,34 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await scene('act5');
     await evaluate("document.querySelector('.agent-chip .kill-switch.expected').click(); true");
 
-    // The end card with the five key sentences, over the map: the script makes it ready, the presenter shows it (18f).
+    // Act 6 (increment 37): section-4 drops to yellow as its evidence ages, the safety layer opens section-3 at T+30:00, and at
+    // the gate the presenter switches Fleet Dispatch back on (its switch pulses green). Dispatch gets both trucks back and sends
+    // them to work; the envelope rejects the way through halted section-4 (E11) and approves the one via section-2.
+    await waitFor('section-4 back to yellow', activity('section-4 is yellow: blast and seismic event together'), 120);
+    await waitFor('section-3 open again', activity('section-3 open again after the blast'), 120);
+    await waitFor('the act 6 caption on the map', `${caption}.startsWith('Act 6')`, 30);
+    await waitFor('the switch-on gate', "!!document.querySelector('.agent-chip .kill-switch.resume.expected')", 120);
+    if (await evaluate("document.querySelectorAll('.agent-chip .kill-switch').length") !== 1) throw new Error('show mode: act 6 offers more than the expected switch');
+    await scene('act6-gate');
+    await evaluate("document.querySelector('.agent-chip .kill-switch.resume.expected').click(); true");
+    await waitFor('Fleet Dispatch switched back on', activity('Fleet Dispatch switched back on'), 30);
+    await waitFor('truck-a sent to work', activity('Route via the ramp to section-2: approved'), 60);
+    await waitFor('the way through halted section-4 rejected', activity('Route via the ramp and section-4: rejected, enters halted section-4'), 60);
+    await waitFor('truck-c sent to section-3', activity('Route via the ramp and section-2 to section-3: approved'), 60);
+    await waitFor('no truck waits for a person', "![...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('waits safely'))", 30);
+    await scene('act6');
+
+    // The end card with the six key sentences, over the map: the script makes it ready, the presenter shows it (18f).
     await waitFor('Show summary in the header', "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Show summary')", 60);
     if (await evaluate("!!document.querySelector('.end-card')")) throw new Error('the end card showed before the presenter asked for it');
-    await scene('act5-end');
-    await showModeOnly(evaluate, 'the end of act 5');
+    await scene('act6-end');
+    await showModeOnly(evaluate, 'the end of act 6');
     await click('Show summary');
-    await waitFor('the end card', "document.querySelectorAll('.end-card li').length === 5", 10);
+    await waitFor('the end card', "document.querySelectorAll('.end-card li').length === 6", 10);
 
     // Q&A mode (increment 22a): the summary unlocks every control for questions.
     await waitFor('Q&A mode: the site-wide switches', "!!document.querySelector('.site-switches')", 10);
     await waitFor('Q&A mode: every agent switch', "document.querySelectorAll('.agent-chip .kill-switch').length === 4", 10);
-    await waitFor("Q&A mode: truck-a's dispatch, back to the crusher first", "[...document.querySelectorAll('.inbox-item')].some(i => i.textContent.includes('truck-a waits safely') && i.querySelector('select option:checked')?.textContent.startsWith('to the crusher'))", 10);
-    await waitFor("Q&A mode: no safe route for truck-c", "[...document.querySelectorAll('.inbox-item .no-route')].some(p => p.textContent.includes('truck-c'))", 10);
     await scene('qa');
 
     // Q&A, "Where is the AI?" (increment 27): select the rejected repair and ask a preset question. The answer is model text
@@ -241,9 +256,14 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await waitFor('Cancel booking on the selected booking', `!!${booking}?.querySelector('.cancel-booking-button')`, 10);
     await evaluate(`${booking}.click(); true`);
 
+    // "Can a person move the truck?": after act 6 both trucks work for Fleet Dispatch, so switch it off first; the trucks go to
+    // people, as in act 5, and truck-a's card offers its routes (increment 37).
     if (qaDispatch) {
-        await evaluate("[...document.querySelectorAll('.inbox-item')].find(i => i.textContent.includes('truck-a waits safely')).querySelector('button.dispatch').click(); true");
-        await waitFor('truck-a dispatched by hand to the crusher', activity('Route to crusher: approved'), 30);
+        await evaluate("[...document.querySelectorAll('.agent-chip')].find(c => c.textContent.includes('Fleet Dispatch')).querySelector('.kill-switch').click(); true");
+        const truckA = "[...document.querySelectorAll('.inbox-item')].find(i => i.textContent.includes('truck-a waits safely'))";
+        await waitFor("truck-a waits for a person", `!!${truckA}?.querySelector('button.dispatch')`, 30);
+        await evaluate(`${truckA}.querySelector('button.dispatch').click(); true`);
+        await waitFor('truck-a dispatched by hand', `!${truckA}`, 30);
     }
 }
 

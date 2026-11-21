@@ -257,13 +257,14 @@ public class StorylineTests
     // ---- End card ---------------------------------------------------------------------------------------
 
     [Fact]
-    public void The_end_card_follows_the_script_with_the_five_key_sentences_and_moves_nobodys_clock()
+    public void The_end_card_follows_the_script_with_the_six_key_sentences_and_moves_nobodys_clock()
     {
         var withCaptions = ScenarioCompiler.Schedule(Yaml(Seismic), captions: true);
         var end = withCaptions.Last(i => i.IsCaption);
         var card = end.Event!.Read<SimCaption>();
 
-        Assert.Equal((SimClock.Parse("T+23:00"), ScenarioCompiler.EndCardText, 5), (end.SimTimeMs, card.Text, card.EndCard?.Count));
+        Assert.Equal((SimClock.Parse("T+33:00"), ScenarioCompiler.EndCardText, 6), (end.SimTimeMs, card.Text, card.EndCard?.Count)); // after act 6 (increment 37)
+        Assert.Equal("Once the danger has passed, the agents bring production back, within the same guard rails.", card.EndCard![^1]);
         Assert.All(card.EndCard!, line => Assert.EndsWith(".", line, StringComparison.Ordinal));
         Assert.True(withCaptions.Where(i => !i.IsCaption && !ClockTicks.IsTick(i)).All(i => i.SimTimeMs < end.SimTimeMs));
 

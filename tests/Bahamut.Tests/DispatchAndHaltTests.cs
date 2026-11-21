@@ -171,7 +171,7 @@ public class DispatchAndHaltTests
 
     private static async Task<IReadOnlyList<BusEvent>> RunMain(params BusEvent[] extra)
     {
-        var items = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()).ToList();
+        var items = TestScenarios.MainUpToAct6(); // the trucks wait for a person until act 6 hands them back (increment 37)
         items.AddRange(extra.Select(e => new ScheduledItem(e.SimTimeMs, e, null)));
         return await new DemoKernel(DemoComponents.Create()).RunAsync(items, TestContext.Current.CancellationToken);
     }

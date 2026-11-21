@@ -42,6 +42,13 @@ public sealed record FleetDispatchState(
 
     /// <summary>Advice given to a driver and not yet followed (truck id to the advised loading point; increment 26b).</summary>
     public ImmutableSortedDictionary<string, string> Advised { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A person switched dispatch back on (increment 37): the trigger, until each autonomous truck has reported again (truck id to
+    /// trigger); a truck that reports idle is sent on with it. The evidence is the truck's own report, not the switch: live, the
+    /// switch is the presenter's event and its id differs from the script's, the fleet's report does not.
+    /// </summary>
+    public ImmutableSortedDictionary<string, string> HandedBack { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -74,6 +81,10 @@ public sealed record FleetDispatchState(
 /// for an autonomous truck. A manned truck's driver gets advice (<c>fleet.advice</c>, advisory) when its loading point closes,
 /// and after each dump when another zone finishes its next load earlier; the driver decides (the simulated one follows after a
 /// radio delay). The scenario's start plans are not re-planned.
+/// Hand-back (increment 37): when a person switches dispatch back on (its kill switch's <c>resume</c>, or <c>agents-on</c>),
+/// the fleet hands back the autonomous trucks people hold; dispatch forgets its manual-dispatch list and its open plans (it missed
+/// their verdicts while off) and sends each truck that reports idle to its loading point, or the nearest open one, as above. It
+/// plans from what it knew before it was switched off; the envelope judges with fresh data.
 /// Deterministic: fixed rules, simulated time, ids from a counter in the state.
 /// </summary>
 public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
@@ -102,6 +113,8 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         Subjects.CrewPosition,
         Subjects.EnvelopeVerdict,
         Subjects.SurveyReport,
+        Subjects.KillSwitch(AgentName), // only "resume" reaches the agent (it is off at "kill")
+        Subjects.HumanCommand,
     ];
 
     public FleetDispatchState InitialState { get; } = new(
@@ -118,6 +131,19 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
         state = state with { Now = evt.SimTimeMs };
         switch (evt.Subject)
         {
+            case var subject when subject == Subjects.KillSwitch(AgentName) && !evt.Read<ControlCommand>().SwitchesOff:
+                return AgentStep<FleetDispatchState>.Unchanged(TakeBack(state, "a person switched Fleet Dispatch back on"));
+
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.AgentsOn }:
+                return AgentStep<FleetDispatchState>.Unchanged(TakeBack(state, "a person switched the agents back on"));
+
+            case Subjects.FleetState when evt.Read<FleetState>() is { Type: TruckType.Autonomous } handed && state.HandedBack.TryGetValue(handed.TruckId, out var back):
+                state = Track(state, handed, state.Trucks.GetValueOrDefault(handed.TruckId)?.Status);
+                state = state with { Trucks = state.Trucks.SetItem(handed.TruckId, handed), HandedBack = state.HandedBack.Remove(handed.TruckId) };
+                return handed is { Status: TruckStatus.Idle }
+                    ? SendOn(state, handed, back, evt.Id)
+                    : AgentStep<FleetDispatchState>.Unchanged(state);
+
             case Subjects.FleetState:
                 var truck = evt.Read<FleetState>();
                 var was = state.Trucks.GetValueOrDefault(truck.TruckId)?.Status;
@@ -181,6 +207,15 @@ public sealed class FleetDispatchAgent : IAgent<FleetDispatchState>
                 return AgentStep<FleetDispatchState>.Unchanged(state);
         }
     }
+
+    /// <summary>Switched back on by a person: the trucks people held are dispatch's again, and the open plans are stale.</summary>
+    private static FleetDispatchState TakeBack(FleetDispatchState state, string trigger) => state with
+    {
+        Manual = state.Manual.Clear(),
+        Pending = state.Pending.Clear(),
+        HandedBack = state.Trucks.Values.Where(t => t.Type == TruckType.Autonomous)
+            .ToImmutableSortedDictionary(t => t.TruckId, _ => trigger, StringComparer.Ordinal),
+    };
 
     // ---- Re-planning -----------------------------------------------------------------------------
 

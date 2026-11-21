@@ -54,7 +54,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Done
 
-From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). From the third review: 36 a radio controller who re-dispatches (observations 1, 3 and 4; the main scenario's loads are now even, 2 / 2, and the agents' advantage there is time). How they work: decision records 0001, 0003, 0004, 0014–0018.
+From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). From the third review: 36 a radio controller who re-dispatches (observations 1, 3 and 4; the agents' advantage on truck-d is time) · 37 act 6, back to production (observation 2; the main scenario now shows an autonomous load, autonomy 72 % / 9 %). How they work: decision records 0001, 0003, 0004, 0014–0019.
 
 ### P1: a productivity gain that holds up
 
@@ -68,11 +68,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 ### P2: capstone coverage
 
-**37 · Act 6: back to production (main scenario).** *Deferred by the user on 2026-11-20; picked up here because it is now the only way the main scenario shows autonomous trucks delivering loads. Design fork: ask the user before writing any code for this item.*
-
-- What it needs is in `docs/implementation-plan.md` ("Deferred"): Safety Risk re-scoring when evidence ages out (seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands truck-a and truck-c back to Fleet Dispatch.
-- Key sentence to agree with the user, for example "Once the danger has passed, the agents bring production back, within the same guard rails."
-- Acceptance: the main golden log shows an autonomous load dumped; the KPI strip's autonomy tile differs from the baseline; the storyboard changes first.
+**37 · Act 6: back to production (main scenario).** Done (2026-11-21, decision 0019).
 
 **34 · Bookings stay within the envelope.**
 
@@ -108,7 +104,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 ### Suggested order
 
-36 is done. Then by audience: 37 for the management cut (it changes the main golden log and the storyboard), P3 for a technical follow-up session. 34 goes with whichever increment comes next.
+36 and 37 are done. Next, P3 for a technical follow-up session. 34 goes with whichever increment comes next.
 
 ### Explicitly not planned
 
@@ -127,3 +123,4 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - 2026-11-20: item 26b. A check before coding showed truck-d on section-1 changes no load; the user chose a loading point the scenario closes (section-3 main, section-2 methane).
 - 2026-11-21: third review (after 26b). Items 36 and 37 added; open: the fork in item 36 (delay and scope of the radio controller's re-dispatch) and act 6's design in item 37. Ask the user about both before starting either item.
 - 2026-11-21: item 36 picked by the user. Decided with the user: the radio controller re-dispatches 10 minutes after a closure, only on a closure (not after a dump), and autonomous trucks stay stopped. Result: the main scenario's tonnes are even (2 / 2 loads); not tuned, as the item asked. Act 1's advice line checked in a stage run and left as it is.
+- 2026-11-21: item 37 picked by the user. Decided with the user: switching Fleet Dispatch back on hands back its trucks (one gate), the gate follows section-3 opening (T+30:30), key sentence "Once the danger has passed, the agents bring production back, within the same guard rails.", the end card after act 6 with six lines, and a new envelope rule E11 (no autonomous route into a halted zone), found while building the act.

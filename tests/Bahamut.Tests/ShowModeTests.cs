@@ -117,8 +117,14 @@ public class ShowModeTests
     {
         var inbox = new Inbox();
         var actThree = false;
+        List<InboxItem>? beforeAct6 = null;
         foreach (var evt in await Run(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast())))
         {
+            if (evt.Id == "safety-risk-0004") // after act 5, until section-4 drops to yellow at T+27:00 and routes open (increment 37)
+            {
+                beforeAct6 = [.. inbox.Snapshot.Open.Where(i => i.IsWaitingTruck).OrderBy(i => i.TruckId)];
+            }
+
             inbox.Add(evt);
             var waiting = inbox.Snapshot.Open.Where(i => i.IsWaitingTruck).GroupBy(i => i.TruckId).ToList();
             Assert.All(waiting, g => Assert.Single(g));
@@ -131,10 +137,13 @@ public class ShowModeTests
         }
 
         Assert.True(actThree);
-        var cards = inbox.Snapshot.Open.Where(i => i.IsWaitingTruck).OrderBy(i => i.TruckId).ToList();
+        var cards = Assert.IsType<List<InboxItem>>(beforeAct6);
         Assert.Equal(
             [("truck-a waits safely at the decline", "Fleet Dispatch", false), ("truck-c waits safely at the crusher", "Fleet Dispatch", true)],
             cards.Select(c => (c.Title, c.By, c.NoSafeRoute)));
         Assert.All(cards, c => Assert.Equal(InboxItemKind.DispatchTruck, c.Kind));
+
+        // Act 6 hands both back to Fleet Dispatch: no truck waits for a person any more.
+        Assert.DoesNotContain(inbox.Snapshot.Open, i => i.IsWaitingTruck);
     }
 }

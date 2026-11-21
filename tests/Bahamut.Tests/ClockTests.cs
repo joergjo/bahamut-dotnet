@@ -44,7 +44,7 @@ public class ClockTests
         var scheduled = ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast());
 
         Assert.Equal(compiled.Select(Describe), scheduled.Where(i => !ClockTicks.IsTick(i)).Select(Describe));
-        Assert.Equal(SimClock.Parse("T+80:00"), scheduled[^1].SimTimeMs); // the last whole minute within an hour of T+20:30
+        Assert.Equal(SimClock.Parse("T+90:00"), scheduled[^1].SimTimeMs); // the last whole minute within an hour of T+30:30 (act 6, increment 37)
         Assert.Equal(compiled.Count, ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast(), afterEnd: 0).Count(i => !ClockTicks.IsTick(i)));
         Assert.True(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast(), afterEnd: 0)[^1].SimTimeMs == compiled[^1].SimTimeMs);
     }

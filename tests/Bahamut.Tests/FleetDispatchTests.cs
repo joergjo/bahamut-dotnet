@@ -31,8 +31,9 @@ public class FleetDispatchTests
     private static List<FleetCommand> Proposals(IEnumerable<AgentOutput> outputs) =>
         [.. outputs.Where(o => o.Subject == Subjects.FleetCommandProposed).Select(o => (FleetCommand)o.Payload)];
 
+    /// <summary>Acts 1 to 5 of <paramref name="scenario"/>: act 6 switches dispatch back on (increment 37) and has tests of its own.</summary>
     private static async Task<IReadOnlyList<BusEvent>> RunKernel(ScenarioDefinition scenario) =>
-        await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Compile(scenario), TestContext.Current.CancellationToken);
+        await new DemoKernel(DemoComponents.Create()).RunAsync([.. ScenarioCompiler.Compile(scenario).Where(i => i.SimTimeMs < TestScenarios.Act6)], TestContext.Current.CancellationToken);
 
     // ---- Act 3 in the main scenario ----------------------------------------------------------------
 
@@ -44,7 +45,7 @@ public class FleetDispatchTests
 
         // Three routes to section-2, shortest first, each rejected: the ramp next to orange section-4 (E3), section-1 where
         // crew-b works (E7, increment 19), and the long way through locked section-3 and orange section-4, where crew-a
-        // still works (E1, E2, E3, E7).
+        // still works (E1, E2, E3, E7), which the seismic event has halted (E11, increment 37).
         var proposals = log.Where(e => e.Subject == Subjects.FleetCommandProposed && e.SimTimeMs == at).Select(e => e.Read<FleetCommand>()).ToList();
         Assert.Equal(
             [
@@ -56,7 +57,7 @@ public class FleetDispatchTests
             proposals.Select(c => c.Route));
         var verdicts = log.Where(e => e.Subject == Subjects.EnvelopeVerdict && e.SimTimeMs == at).Select(e => e.Read<EnvelopeVerdict>()).ToList();
         Assert.Equal(
-            ["E3", "E7", "E1 E2 E3 E7", ""],
+            ["E3", "E7", "E1 E2 E3 E7 E11", ""],
             verdicts.Select(v => string.Join(' ', v.Violations.Select(x => x.Rule).Distinct())));
         Assert.Equal("section-1 has people (crew-b)", verdicts[1].Violations.Single().Detail);
 
@@ -105,8 +106,11 @@ public class FleetDispatchTests
     [Fact]
     public async Task Act_5_dispatch_trusts_the_wrong_survey_report_and_the_envelope_rejects_every_route_into_locked_section_3()
     {
-        // With the clock ticks (Schedule), so the lock's own release after the script is in the log too.
-        var log = await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
+        // With the clock ticks (Schedule), so the lock's own release after the script is in the log too; without act 6, where a
+        // person switches dispatch back on (increment 37).
+        var log = await new DemoKernel(DemoComponents.Create()).RunAsync(
+            TestScenarios.MainScheduleWithoutAct6(),
+            TestContext.Current.CancellationToken);
         var at = SimClock.Parse("T+20:00");
 
         // Three routes into section-3, shortest first; each one rejected because section-3 is still locked after the blast (E1).

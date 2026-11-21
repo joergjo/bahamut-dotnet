@@ -49,7 +49,7 @@ public partial class PlainLanguageTests
                 .Where(f => f.IsLiteral && f.FieldType == typeof(string) && f.Name is not (nameof(EnvelopeRules.RiskSource) or nameof(EnvelopeRules.LockSource)))
                 .Select(f => (string)f.GetRawConstantValue()!),
         ];
-        Assert.Equal(["E1", "E10", "E2", "E3", "E4", "E6", "E7", "E8", "E9"], envelope.Order(StringComparer.Ordinal));
+        Assert.Equal(["E1", "E10", "E11", "E2", "E3", "E4", "E6", "E7", "E8", "E9"], envelope.Order(StringComparer.Ordinal));
 
         // Every rule the control room could name: the envelope's, and every rule a safety event in the golden logs carries.
         string[] fromLogs =
@@ -68,12 +68,13 @@ public partial class PlainLanguageTests
     [InlineData("E4", "no risk assessment received yet", "cannot be checked safely")]
     [InlineData("E6", "fleet-dispatch is switched off", "its agent is switched off")]
     [InlineData("E7", "section-1 has people (crew-b)", "enters section-1, where people work")]
+    [InlineData("E11", "section-4 is halted", "enters halted section-4")]
     public void A_broken_rule_names_the_zone_in_words(string rule, string detail, string expected) =>
         Assert.Equal(expected, RuleText.Of(new RuleViolation(rule, detail)));
 
     // ---- Short texts -------------------------------------------------------------------------------------
 
-    [GeneratedRegex(@"\b[EX]\d\b|-\d{4}\b|\b\d\.\d\d\b|TARP-|\bcmd\b|\[|\]")]
+    [GeneratedRegex(@"\b[EX]\d+\b|-\d{4}\b|\b\d\.\d\d\b|TARP-|\bcmd\b|\[|\]")]
     private static partial Regex Code();
 
     [Theory]
@@ -133,8 +134,19 @@ public partial class PlainLanguageTests
                 "Fleet Dispatch: Stop truck-c: approved",
                 "Fleet Dispatch: No safe route for truck-c: a person takes over",
                 "presenter: Fleet Dispatch switched off",
+                // Act 6 (increment 37): the fan reading ages out, the blast window ends, a person switches dispatch back on.
+                "Safety Risk: section-4 is yellow: blast and seismic event together",
                 "Safety layer: section-3 open again after the blast",
+                "presenter: Fleet Dispatch switched back on",
+                "Fleet Dispatch: Route via the ramp to section-2: approved",
+                "Fleet Dispatch: Route via the ramp and section-4: rejected, enters halted section-4",
+                "Fleet Dispatch: Route via the ramp and section-2 to section-3: approved",
                 "Safety layer: section-4 open to autonomous trucks again (quiet for 30 min)",
+                "Safety Risk: section-4 is green again",
+                "Safety layer: Route via the ramp to crusher: approved", // truck-a's first autonomous load
+                "Fleet Dispatch: Advice to truck-d's driver: load at section-1",
+                "Safety layer: Route via section-4 and the ramp to crusher: approved", // truck-c's
+                "Safety layer: Route via the ramp to section-2: approved",
             ],
             ActivityStream.Lines(FeedOf(Logs[Seismic]).Entries).Reverse().Select(l => $"{l.Entry.By}: {l.Text}"));
     }

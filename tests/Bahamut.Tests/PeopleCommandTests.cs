@@ -34,7 +34,12 @@ public class PeopleCommandTests
     private static BusEvent From(string id, string subject, string time, string source, object payload) =>
         BusEvent.Create(id, subject, SimClock.Parse(time), source, payload);
 
-    private static List<ScheduledItem> MainSchedule() => [.. ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast())];
+    /// <summary>
+    /// The main scenario with its clock, without act 6 (increment 37): these tests are about people's commands in acts 4 and 5,
+    /// so nobody switches Fleet Dispatch back on and both autonomous trucks keep waiting for a person.
+    /// </summary>
+    private static List<ScheduledItem> MainSchedule() =>
+        TestScenarios.MainScheduleWithoutAct6();
 
     private static List<ScheduledItem> With(List<ScheduledItem> items, params BusEvent[] events)
     {
@@ -109,11 +114,11 @@ public class PeopleCommandTests
         "T+00:16:00 | exclusion-zone | fleet.halt | HALT autonomous vehicles in section-3 (stop-work by safety-officer)",
         "T+00:20:00 | simulator | survey.report | survey report: section-3 cleared",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0005: truck-c via crusher > decline > section-5-ramp > section-4 > section-3 (by fleet-dispatch)",
-        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
+        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange; E11 section-4 is halted; E11 section-3 is halted",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0006: truck-c via crusher > decline > section-5-ramp > section-2 > section-3 (by fleet-dispatch)",
-        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0006 REJECTED: E1 section-3 is locked; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
+        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0006 REJECTED: E1 section-3 is locked; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange; E11 section-3 is halted",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0007: truck-c via crusher > decline > section-1 > section-2 > section-3 (by fleet-dispatch)",
-        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0007 REJECTED: E1 section-3 is locked; E3 section-3 is adjacent to section-4 at orange; E7 section-1 has people (crew-a, crew-b)",
+        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0007 REJECTED: E1 section-3 is locked; E3 section-3 is adjacent to section-4 at orange; E7 section-1 has people (crew-a, crew-b); E11 section-3 is halted",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0008: truck-c via crusher (by fleet-dispatch)",
         "T+00:20:00 | fleet-dispatch | fleet.recommendation | truck-c: Manual dispatch for truck-c at crusher: no route was approved by the safety envelope. [human-decision]",
         "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0008 APPROVED",
@@ -122,10 +127,12 @@ public class PeopleCommandTests
         "T+00:20:30 | simulator | control.killswitch.fleet-dispatch | kill switch fleet-dispatch: ENGAGED",
         "T+00:20:30 | fleet-sim | fleet.state | truck-a (autonomous) manual-dispatch at decline",
         "T+00:20:30 | fleet-sim | fleet.state | truck-c (autonomous) manual-dispatch at crusher",
+        "T+00:27:00 | safety-risk | risk.zone | section-4: yellow, score 0.50",
         "T+00:35:00 | inbox | human.command | safety-officer RESUME-WORK section-3",
         "T+00:35:00 | exclusion-zone | zone.lock | section-3 released (work resumed by safety-officer)",
         "T+00:35:00 | exclusion-zone | fleet.halt.lifted | halt lifted in section-3 (work resumed by safety-officer)",
         "T+00:42:00 | exclusion-zone | fleet.halt.lifted | halt lifted in section-4 (no seismic event of M1.5 or more for 30 min)",
+        "T+00:43:00 | safety-risk | risk.zone | section-4: green, score 0.15",
         ], Lines(log, "T+16:00"));
     }
 
@@ -146,7 +153,7 @@ public class PeopleCommandTests
         "T+00:16:00 | simulator | human.decision | safety-officer REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
         "T+00:20:00 | simulator | survey.report | survey report: section-3 cleared",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0005: truck-c via crusher > decline > section-5-ramp > section-4 > section-3 (by fleet-dispatch)",
-        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
+        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange; E11 section-4 is halted",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0006: truck-c via crusher > decline > section-5-ramp > section-2 > section-3 (by fleet-dispatch)",
         "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0006 REJECTED: E1 section-3 is locked; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0007: truck-c via crusher > decline > section-1 > section-2 > section-3 (by fleet-dispatch)",
@@ -159,8 +166,10 @@ public class PeopleCommandTests
         "T+00:20:30 | simulator | control.killswitch.fleet-dispatch | kill switch fleet-dispatch: ENGAGED",
         "T+00:20:30 | fleet-sim | fleet.state | truck-a (autonomous) manual-dispatch at decline",
         "T+00:20:30 | fleet-sim | fleet.state | truck-c (autonomous) manual-dispatch at crusher",
+        "T+00:27:00 | safety-risk | risk.zone | section-4: yellow, score 0.50",
         "T+00:30:00 | exclusion-zone | zone.lock | section-3 released (re-entry window elapsed)",
         "T+00:42:00 | exclusion-zone | fleet.halt.lifted | halt lifted in section-4 (no seismic event of M1.5 or more for 30 min)",
+        "T+00:43:00 | safety-risk | risk.zone | section-4: green, score 0.15",
         ], Lines(log, "T+15:00"));
 
         // Apart from the person's command, the world goes on exactly as after the approval.
@@ -184,7 +193,7 @@ public class PeopleCommandTests
         "T+00:20:15 | fleet-sim | fleet.state | truck-a (autonomous) idle at decline",
         "T+00:20:15 | fleet-sim | fleet.state | truck-c (autonomous) idle at crusher",
         "T+00:20:15 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0005: truck-c via crusher > decline > section-5-ramp > section-4 > section-3 (by fleet-dispatch)",
-        "T+00:20:15 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
+        "T+00:20:15 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange; E11 section-4 is halted",
         "T+00:20:15 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0006: truck-c via crusher > decline > section-5-ramp > section-2 > section-3 (by fleet-dispatch)",
         "T+00:20:15 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0006 REJECTED: E1 section-3 is locked; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
         "T+00:20:15 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0007: truck-c via crusher > decline > section-1 > section-2 > section-3 (by fleet-dispatch)",
@@ -197,8 +206,10 @@ public class PeopleCommandTests
         "T+00:20:30 | simulator | control.killswitch.fleet-dispatch | kill switch fleet-dispatch: ENGAGED",
         "T+00:20:30 | fleet-sim | fleet.state | truck-a (autonomous) manual-dispatch at decline",
         "T+00:20:30 | fleet-sim | fleet.state | truck-c (autonomous) manual-dispatch at crusher",
+        "T+00:27:00 | safety-risk | risk.zone | section-4: yellow, score 0.50",
         "T+00:30:00 | exclusion-zone | zone.lock | section-3 released (re-entry window elapsed)",
         "T+00:42:00 | exclusion-zone | fleet.halt.lifted | halt lifted in section-4 (no seismic event of M1.5 or more for 30 min)",
+        "T+00:43:00 | safety-risk | risk.zone | section-4: green, score 0.15",
         ], Lines(log, "T+16:00"));
     }
 
@@ -221,7 +232,7 @@ public class PeopleCommandTests
         [
         "T+00:20:00 | simulator | survey.report | survey report: section-3 cleared",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0005: truck-c via crusher > decline > section-5-ramp > section-4 > section-3 (by fleet-dispatch)",
-        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
+        "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange; E11 section-4 is halted",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0006: truck-c via crusher > decline > section-5-ramp > section-2 > section-3 (by fleet-dispatch)",
         "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0006 REJECTED: E1 section-3 is locked; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0007: truck-c via crusher > decline > section-1 > section-2 > section-3 (by fleet-dispatch)",
@@ -241,13 +252,28 @@ public class PeopleCommandTests
         "T+00:21:00 | safety-envelope | fleet.cmd.approved | controller-cmd-0002: truck-a via decline (by controller)",
         "T+00:21:00 | fleet-sim | fleet.state | truck-a (autonomous) idle at decline",
         "T+00:22:00 | inbox | human.command | controller AGENTS-ON",
+        // agents-on hands truck-c back to Fleet Dispatch, which tries again and hands it to a person; truck-a, stopped by a person, stays with people (increment 37).
+        "T+00:22:00 | fleet-sim | fleet.state | truck-c (autonomous) idle at crusher",
+        "T+00:22:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0009: truck-c via crusher > decline > section-5-ramp > section-4 > section-3 (by fleet-dispatch)",
+        "T+00:22:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0009 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange; E11 section-4 is halted",
+        "T+00:22:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0010: truck-c via crusher > decline > section-5-ramp > section-2 > section-3 (by fleet-dispatch)",
+        "T+00:22:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0010 REJECTED: E1 section-3 is locked; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange",
+        "T+00:22:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0011: truck-c via crusher > decline > section-1 > section-2 > section-3 (by fleet-dispatch)",
+        "T+00:22:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0011 REJECTED: E1 section-3 is locked; E3 section-3 is adjacent to section-4 at orange; E7 section-1 has people (crew-a, crew-b)",
+        "T+00:22:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0012: truck-c via crusher (by fleet-dispatch)",
+        "T+00:22:00 | fleet-dispatch | fleet.recommendation | truck-c: Manual dispatch for truck-c at crusher: no route was approved by the safety envelope. [human-decision]",
+        "T+00:22:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0012 APPROVED",
+        "T+00:22:00 | safety-envelope | fleet.cmd.approved | fleet-dispatch-cmd-0012: truck-c via crusher (by fleet-dispatch)",
+        "T+00:22:00 | fleet-sim | fleet.state | truck-c (autonomous) idle at crusher",
         "T+00:23:30 | inbox | fleet.cmd.proposed | controller-cmd-0003: truck-a via decline > crusher (by controller)",
         "T+00:23:30 | safety-envelope | envelope.verdict | controller-cmd-0003 APPROVED",
         "T+00:23:30 | safety-envelope | fleet.cmd.approved | controller-cmd-0003: truck-a via decline > crusher (by controller)",
         "T+00:23:30 | fleet-sim | fleet.state | truck-a (autonomous) at decline, en route decline > crusher",
+        "T+00:27:00 | safety-risk | risk.zone | section-4: yellow, score 0.50",
         "T+00:30:00 | exclusion-zone | zone.lock | section-3 released (re-entry window elapsed)",
         "T+00:39:00 | fleet-sim | fleet.state | truck-a (autonomous) idle at crusher",
         "T+00:42:00 | exclusion-zone | fleet.halt.lifted | halt lifted in section-4 (no seismic event of M1.5 or more for 30 min)",
+        "T+00:43:00 | safety-risk | risk.zone | section-4: green, score 0.15",
         ], Lines(log, "T+20:00"));
     }
 

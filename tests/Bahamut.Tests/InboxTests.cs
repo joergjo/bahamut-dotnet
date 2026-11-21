@@ -49,8 +49,8 @@ public class InboxTests
         Assert.All(items.Where(i => i.IsPause), i => Assert.Equal(StepActor.Presenter, i.Actor));
         Assert.Equal([ScriptedDecisionId, "sim-0009"], items.Where(i => i.Actor == StepActor.SafetyOfficer).Select(i => i.Event!.Id));
         Assert.Equal(
-            [Subjects.KillSwitch("fleet-dispatch")],
-            items.Where(i => i.Actor == StepActor.Presenter && !i.IsPause).Select(i => i.Event!.Subject));
+            [$"{Subjects.KillSwitch("fleet-dispatch")} kill", $"{Subjects.KillSwitch("fleet-dispatch")} resume"], // acts 5 and 6 (increment 37)
+            items.Where(i => i.Actor == StepActor.Presenter && !i.IsPause).Select(i => $"{i.Event!.Subject} {i.Event.Read<ControlCommand>().Action}"));
         Assert.All(items.Where(i => !i.IsPause && i.Event!.Subject is not Subjects.HumanDecision && !Subjects.IsKillSwitch(i.Event.Subject, out _)),
             i => Assert.Equal(StepActor.World, i.Actor));
         Assert.Equal(Golden.Value.Where(e => e.Source == ScenarioCompiler.Source).Select(e => e.Id), items.Where(i => !i.IsPause).Select(i => i.Event!.Id));
@@ -84,7 +84,7 @@ public class InboxTests
     [Fact]
     public void Presenter_steps_match_on_action_and_target()
     {
-        var kill = MainScript().Single(i => i.Event is { } e && Subjects.IsKillSwitch(e.Subject, out _)).Event!;
+        var kill = MainScript().Single(i => i.Event is { } e && Subjects.IsKillSwitch(e.Subject, out _) && e.Read<ControlCommand>().SwitchesOff).Event!;
         var resume = BusEvent.Create("p-1", kill.Subject, 0, "presenter-panel", new ControlCommand(ControlCommand.Resume, "fleet-dispatch"));
         var panelKill = BusEvent.Create("p-2", kill.Subject, 0, "presenter-panel", new ControlCommand(ControlCommand.Kill, "fleet-dispatch"));
 
@@ -168,8 +168,8 @@ public class InboxTests
         var run = new SimulationRunner(bus, log, async token => await presses.Reader.ReadAsync(token), handover: handover)
             .RunAsync(MainScript(), 30, fast: true, ct);
 
-        // The pause at T+12:00 (act 3 is a chapter of it, increment 18g), two gates (T+15:00, T+16:00), the act 5 pause.
-        foreach (var (state, count) in new[] { (SimState.Paused, 1), (SimState.Waiting, 1), (SimState.Waiting, 2), (SimState.Paused, 2) })
+        // The pause at T+12:00 (act 3 is a chapter of it, increment 18g), two gates (T+15:00, T+16:00), the act 5 and act 6 pauses.
+        foreach (var (state, count) in new[] { (SimState.Paused, 1), (SimState.Waiting, 1), (SimState.Waiting, 2), (SimState.Paused, 2), (SimState.Paused, 3) })
         {
             await WaitForAsync(bus, _ => bus.Log.Count(e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == state) >= count, ct);
             presses.Writer.TryWrite(true);
@@ -219,9 +219,11 @@ public class InboxTests
         var inbox = Fill(Golden.Value).Snapshot;
 
         // truck-a and truck-c wait in manual dispatch after the act 5 kill switch, so a person may dispatch them (increment 16);
-        // truck-c's item supersedes Fleet Dispatch's hand-over recommendation (increment 18g). The repair brought forward
-        // was rejected at T+16:00 (increment 18e); the roster stays open.
-        Assert.Equal(["roster-crew-a-crew-sim-0001", "dispatch-truck-a-fleet-sim-0011", "dispatch-truck-c-fleet-sim-0012"], inbox.Open.Select(i => i.Id));
+        // truck-c's item supersedes Fleet Dispatch's hand-over recommendation (increment 18g). Act 6 hands both back to Fleet
+        // Dispatch, so their items close (increment 37). The repair brought forward was rejected at T+16:00 (increment 18e); the
+        // roster stays open.
+        Assert.Equal(["roster-crew-a-crew-sim-0001"], inbox.Open.Select(i => i.Id));
+        Assert.All(["dispatch-truck-a-fleet-sim-0011", "dispatch-truck-c-fleet-sim-0012"], id => Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == id).State));
         Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "rec-truck-c-manual-safety-envelope-0010").State);
         Assert.Equal(InboxItemState.Superseded, inbox.Decided.Single(i => i.Id == "rec-truck-a-manual-safety-envelope-0005").State); // act 3 (increment 19)
         var roster = inbox.Open[0];
@@ -237,7 +239,7 @@ public class InboxTests
         var repair = inbox.Decided.Single(i => i.Id == "maint-fan-4b-crew-sim-0001");
         Assert.Equal((InboxItemState.Rejected, "sim-0009", "Section-4 is orange and the fitter would exceed the 10-hour limit"), (repair.State, repair.DecisionEventId, repair.Comment));
         Assert.Null(inbox.Gate);
-        Assert.Equal(SimClock.Parse("T+1:18:00"), inbox.LatestSimTimeMs); // the clock ran on after the script (decision 0013); truck-d's last report (increment 26b)
+        Assert.Equal(SimClock.Parse("T+1:29:00"), inbox.LatestSimTimeMs); // the clock ran on after the script (decision 0013); truck-c starts dumping (increment 37)
     }
 
     [Fact]

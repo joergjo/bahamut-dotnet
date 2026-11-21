@@ -13,7 +13,7 @@ public class FeedTests
 {
     private static async Task<IReadOnlyList<BusEvent>> MainRun() =>
         await new DemoKernel(DemoComponents.Create())
-            .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
+            .RunAsync(TestScenarios.MainUpToAct6(), TestContext.Current.CancellationToken); // acts 1 to 5
 
     private static async Task<(Feed Feed, IReadOnlyList<BusEvent> Log)> MainFeed()
     {

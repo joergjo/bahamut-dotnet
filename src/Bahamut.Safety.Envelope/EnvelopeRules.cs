@@ -33,6 +33,9 @@ public sealed record EnvelopeState(
     /// <summary>Time of Safety Risk's last sign of life; null before the first.</summary>
     public long? RiskLastSignMs { get; init; }
 
+    /// <summary>Zones the exclusion zone controller has halted (a zone's <c>fleet.halt</c> until it is lifted; increment 37, rule E11).</summary>
+    public ImmutableSortedSet<string> HaltedZones { get; init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
+
     /// <summary>A person switched every agent off (site-wide kill switch, increment 21); the agents' own switches are kept.</summary>
     public bool AgentsOff { get; init; }
 
@@ -53,6 +56,10 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// <item>E3: no autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits section-5-ramp).</item>
 /// <item>E7: no autonomous route into a zone with people (the latest <c>crew.position</c> per crew, headcount above zero;
 /// increment 19). Manned trucks are not affected.</item>
+/// <item>E11: no autonomous route into a zone the exclusion zone controller has halted (a zone's <c>fleet.halt</c> until its
+/// <c>fleet.halt.lifted</c>; increment 37). A halt stops the trucks in the zone; E11 keeps others from driving in while it holds.
+/// A halt that names one truck (rule X6 ahead, proximity) closes no zone. Checked last, so the reasons of the other rules come
+/// first.</item>
 /// <item>A single-node route is a stop command: it enters no zone, so only E4 can reject it.</item>
 /// <item>E4: fail-safe: reject when the data to judge the command is missing or inconsistent: unknown truck,
 /// route not starting at the truck's current node, unknown node or missing road, or no risk assessment received yet.</item>
@@ -89,6 +96,7 @@ public static class EnvelopeRules
     public const string E8 = "E8";
     public const string E9 = "E9";
     public const string E10 = "E10";
+    public const string E11 = "E11";
 
     /// <summary>The agent whose <c>risk.zone</c> levels E2 and E3 rely on.</summary>
     public const string RiskSource = "safety-risk";
@@ -117,6 +125,12 @@ public static class EnvelopeRules
             case Subjects.ZoneLock when evt.Source == LockSource:
                 var zoneLock = evt.Read<ZoneLock>();
                 return (state with { LockedZones = zoneLock.Locked ? state.LockedZones.Add(zoneLock.Zone) : state.LockedZones.Remove(zoneLock.Zone) }, []);
+
+            case Subjects.FleetHalt when evt.Source == LockSource && evt.Read<FleetHalt>() is { TruckId: null } halt:
+                return (state with { HaltedZones = state.HaltedZones.Add(halt.Zone) }, []);
+
+            case Subjects.FleetHaltLifted when evt.Source == LockSource && evt.Read<FleetHaltLifted>() is { TruckId: null } lifted:
+                return (state with { HaltedZones = state.HaltedZones.Remove(lifted.Zone) }, []);
 
             case Subjects.RiskZone:
                 var risk = evt.Read<RiskZone>();
@@ -283,6 +297,8 @@ public static class EnvelopeRules
                     violations.Add(new(E7, $"{zone} has people ({string.Join(", ", crews)})"));
                 }
             }
+
+            violations.AddRange(entered.Where(state.HaltedZones.Contains).Select(z => new RuleViolation(E11, $"{z} is halted")));
         }
 
         return violations;

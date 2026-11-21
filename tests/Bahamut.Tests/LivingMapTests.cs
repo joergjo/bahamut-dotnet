@@ -191,7 +191,11 @@ public class LivingMapTests
             "caption-0008 Act 5: an agent goes wrong; guard rails hold, a person switches it off",
             "pause",
             "sim-0011",
-            "caption-0009 End of the show",                                                        // the end card at T+23:00
+            "caption-0009 Act 6: once the danger has passed, agents bring production back",          // section-3 opens at T+30:00 (increment 37)
+            "caption-0010 Act 6: once the danger has passed, agents bring production back",
+            "pause",
+            "sim-0012",                                                                             // Fleet Dispatch switched back on
+            "caption-0011 End of the show",                                                        // the end card at T+33:00
         ];
 
         Assert.Equal(expected, Script(ScenarioCompiler.Schedule(Yaml(Seismic), afterEnd: 0, captions: true)));

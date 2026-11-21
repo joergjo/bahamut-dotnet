@@ -9,7 +9,9 @@ namespace Bahamut.Agents.Core;
 /// rationales and numbers its output events ("safety-risk-0001"). While switched on it publishes a
 /// <see cref="Heartbeat"/> on every clock tick (increment 20). A person's site-wide switch (<c>human.command</c>
 /// <c>agents-off</c> from a people's source, increment 21) silences it like its own kill switch until <c>agents-on</c>; the two
-/// are kept apart, so an agent switched off on its own stays off after <c>agents-on</c>. The live
+/// are kept apart, so an agent switched off on its own stays off after <c>agents-on</c>. An agent that subscribes to its own
+/// kill-switch subject or to <c>human.command</c> sees the event that switches it back on from off (increment 37: Fleet Dispatch takes
+/// back the trucks it gave up); it never sees one while it is off. The live
 /// <see cref="AgentHost{TState}"/> and the demo kernel both use it, so they behave identically.
 /// </summary>
 public sealed class AgentComponent<TState>(IAgent<TState> agent, IRationaleProvider rationale, TextWriter? log = null) : IEventComponent
@@ -29,18 +31,24 @@ public sealed class AgentComponent<TState>(IAgent<TState> agent, IRationaleProvi
     {
         ArgumentNullException.ThrowIfNull(evt);
 
+        var wasOff = IsKilled;
         if (evt.Subject == killSwitch)
         {
             killed = evt.Read<ControlCommand>().SwitchesOff;
             log?.WriteLine($"[{agent.Name}] kill-switch {(killed ? "ENGAGED" : "released")} at {evt.SimTime}");
-            return [];
+            if (IsKilled || !wasOff || !SubjectMatcher.MatchesAny(agent.Subscriptions, evt.Subject))
+            {
+                return [];
+            }
         }
-
-        if (HumanCommand.FromPerson(evt) is { Kind: HumanCommand.AgentsOff or HumanCommand.AgentsOn } command)
+        else if (HumanCommand.FromPerson(evt) is { Kind: HumanCommand.AgentsOff or HumanCommand.AgentsOn } command)
         {
             allOff = command.Kind == HumanCommand.AgentsOff;
             log?.WriteLine($"[{agent.Name}] all agents {(allOff ? "switched OFF" : "switched on")} at {evt.SimTime}");
-            return [];
+            if (IsKilled || !wasOff || !SubjectMatcher.MatchesAny(agent.Subscriptions, evt.Subject))
+            {
+                return [];
+            }
         }
 
         if (IsKilled)

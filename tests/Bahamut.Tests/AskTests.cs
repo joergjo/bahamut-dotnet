@@ -164,7 +164,7 @@ public partial class AskTests
             var answers = report.Entries.Where(e => e.IsAnswer).ToList();
             Assert.Equal(first.Select(r => r.Rationale.InputHash).Distinct(StringComparer.Ordinal).Count(), answers.Count);
             Assert.All(answers, a => Assert.False(a.Present));
-            Assert.Equal(15, report.Entries.Count(e => !e.IsAnswer)); // the agents' rationales are unchanged (15 with the advice to truck-d, increment 26b)
+            Assert.Equal(19, report.Entries.Count(e => !e.IsAnswer)); // the agents' rationales (with act 6's routes and truck-d's second advice, increment 37)
         }
         finally
         {

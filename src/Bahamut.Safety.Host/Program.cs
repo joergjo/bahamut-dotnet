@@ -17,7 +17,7 @@ Console.CancelKeyPress += (_, e) =>
 
 await using var bus = await NatsEventBus.ConnectAsync(natsUrl, "bahamut-safety", cts.Token);
 Console.WriteLine($"[{ExclusionZoneController.ComponentName}] listening on {string.Join(", ", ExclusionZoneRules.WorldSubjects)}");
-Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Subjects.FleetCommandProposed} (rules E1-E7) and bookings on {Subjects.MaintenanceWindowProposed} (E4, E6, E8-E10)");
+Console.WriteLine($"[{SafetyEnvelope.ComponentName}] checking {Subjects.FleetCommandProposed} (rules E1-E7, E11) and bookings on {Subjects.MaintenanceWindowProposed} (E4, E6, E8-E10)");
 Console.WriteLine($"[{Heartbeat.SafetyLayer}] heartbeat on {Subjects.Heartbeat(Heartbeat.SafetyLayer)} every clock tick");
 
 try

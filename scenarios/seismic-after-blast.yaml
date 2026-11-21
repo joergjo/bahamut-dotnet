@@ -1,4 +1,4 @@
-# Main demo scenario: seismic event after a blast (acts 0-5 of the storyboard).
+# Main demo scenario: seismic event after a blast (acts 0-6 of the storyboard).
 # All values are fictional demo values. Times are simulated (T+mm:ss or T+hh:mm:ss).
 scenario: seismic-after-blast
 seed: 4711
@@ -125,11 +125,26 @@ steps:
     action: kill
     target: fleet-dispatch
 
-  # End card: the five key sentences over the map; the clock runs on behind it (decision 0013).
-  - at: "T+23:00"
+  # Act 6 - back to production (increment 37). Safety Risk lets the fan reading age out, so section-4 drops to yellow at
+  # T+26:30; the blast's re-entry window ends at T+30:00 and the safety layer opens section-3 by its own rule (the clock's
+  # tick, so no scripted step at T+30:00 but the caption). Then the presenter switches Fleet Dispatch back on (live, the switch
+  # in the agent strip instead of this scripted step), which hands truck-a and truck-c back; dispatch sends them to work and the
+  # envelope judges every route.
+  - at: "T+30:00"
+    caption: "Act 6: once the danger has passed, agents bring production back"
+  - at: "T+30:30"
+    pause: true
+    note: "Act 6: once the danger has passed, agents bring production back"
+  - at: "T+30:30"
+    action: resume
+    target: fleet-dispatch
+
+  # End card: the six key sentences over the map; the clock runs on behind it (decision 0013).
+  - at: "T+33:00"
     endCard:
       - "Safety reflexes need no AI."
       - "No single sensor raises an alarm. The agent sees the pattern."
       - "An agent may move trucks, within the guard rails. Only a person moves people."
       - "The agents bring the information. The person makes the better decision."
       - "When an agent goes wrong, the guard rails hold and a person switches it off."
+      - "Once the danger has passed, the agents bring production back, within the same guard rails."
