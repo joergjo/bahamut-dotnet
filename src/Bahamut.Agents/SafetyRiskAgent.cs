@@ -35,6 +35,9 @@ public sealed record SafetyRiskState(
 /// A recommendation is issued once per zone and level; after a person rejects it, the agent does not
 /// recommend again for that zone at that level or below (even if the level drops and rises again),
 /// only on escalation.
+/// Evidence ages out (increment 37): on every clock tick the agent re-scores each zone above green, so a level drops once its
+/// evidence is older than its window (seismic 30 min, fan 15 min, blast 60 min, near miss 15 min), and a new <c>risk.zone</c>
+/// says so. Ageing only ever lowers a level; nothing is recommended on a tick.
 /// </summary>
 /// <remarks>
 /// Weights and thresholds are demo values, not taken from any real TARP. A methane reading counts
@@ -68,7 +71,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
 
     public string Name => AgentName;
 
-    public string Version => "0.3.0";
+    public string Version => "0.4.0";
 
     public IReadOnlyList<string> Subscriptions { get; } =
     [
@@ -79,6 +82,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
         Subjects.SensorProximity,
         Subjects.CrewPosition,
         Subjects.HumanDecision,
+        Subjects.SimTick,
     ];
 
     public SafetyRiskState InitialState { get; } = new(
@@ -112,7 +116,7 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
             }
 
             var headcount = Headcount(updated, zone);
-            if (assessment.Level >= TarpLevel.Orange && assessment.Level > facts.RecommendedAt && assessment.Level > facts.RejectedAt && headcount > 0)
+            if (evt.Subject != Subjects.SimTick && assessment.Level >= TarpLevel.Orange && assessment.Level > facts.RecommendedAt && assessment.Level > facts.RejectedAt && headcount > 0)
             {
                 var (output, id) = Recommend(zone, assessment, headcount, updated, evt);
                 outputs.Add(output);
@@ -195,6 +199,11 @@ public sealed class SafetyRiskAgent : IAgent<SafetyRiskState>
             case Subjects.SensorProximity:
                 var alert = evt.Read<ProximityAlert>();
                 Update(alert.Zone, f => f with { NearMiss = new(alert, evt.Id, evt.SimTimeMs) });
+                break;
+
+            case Subjects.SimTick:
+                // Re-score every zone above green: evidence may have aged out of its window (increment 37).
+                touched.UnionWith(zones.Where(z => z.Value.Level > TarpLevel.Green).Select(z => z.Key));
                 break;
 
             case Subjects.CrewPosition:

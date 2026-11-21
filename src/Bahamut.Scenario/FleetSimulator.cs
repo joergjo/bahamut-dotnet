@@ -43,6 +43,11 @@ namespace Bahamut.Scenario;
 /// because of it become idle, and dispatch sends them on; trucks handed to people stay with people. <c>agents-off</c> is the
 /// site-wide kill switch and hands every truck to people, as the dispatcher's own kill switch does. A halt is lifted only by the
 /// exclusion zone controller (<see cref="HaltSource"/>), so nothing an agent publishes lifts a person's stop-work.</para>
+/// <para>Hand-back (increment 37): when a person switches <see cref="Dispatcher"/> back on from off (its kill switch's <c>resume</c>,
+/// or <c>agents-on</c>) and it is on again, every autonomous truck people hold goes back to it, unless a person has dispatched
+/// that truck by hand since: a truck waiting in manual dispatch becomes idle (dispatch sends it on), a halted or fail-safe truck
+/// waits for its stop to end. Approving one of dispatch's manual-dispatch recommendations hands only that truck to people;
+/// switching it on hands them back.</para>
 /// </summary>
 /// <param name="watchSafetyLayer">False turns the fail-safe off, for <c>--fast</c> runs that publish ticks faster than any
 /// heartbeat can answer.</param>
@@ -70,6 +75,8 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
     private int ticksWithoutHeartbeat;
     private bool failSafe;
     private bool autonomyOff;
+    private bool dispatcherOff;
+    private bool agentsOff;
 
     public string Name => ComponentName;
 
@@ -143,7 +150,12 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
                         SwitchAutonomyOn(changed);
                         break;
                     case HumanCommand.AgentsOff:
+                        agentsOff = true;
                         FallBackToManual(changed);
+                        break;
+                    case HumanCommand.AgentsOn when agentsOff:
+                        agentsOff = false;
+                        HandBack(changed);
                         break;
                 }
 
@@ -162,8 +174,18 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
 
                 break;
 
-            case var subject when Subjects.IsKillSwitch(subject, out var agent) && agent == Dispatcher && evt.Read<ControlCommand>().SwitchesOff:
-                FallBackToManual(changed);
+            case var subject when Subjects.IsKillSwitch(subject, out var agent) && agent == Dispatcher:
+                var wasOff = dispatcherOff;
+                dispatcherOff = evt.Read<ControlCommand>().SwitchesOff;
+                if (dispatcherOff)
+                {
+                    FallBackToManual(changed);
+                }
+                else if (wasOff)
+                {
+                    HandBack(changed);
+                }
+
                 break;
         }
 
@@ -377,7 +399,8 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
                 CommandId = command.Id,
                 LoadingPoint = MineLayout.LoadingZones.Contains(command.Route[^1]) ? command.Route[^1] : truck.State.LoadingPoint,
             };
-        trucks = trucks.SetItem(command.TruckId, truck with { State = next, DepartedSimTimeMs = now, PhaseEndsMs = null, Leg = null, Stopped = command.Route.Count == 1 });
+        var byPerson = truck.ByPerson || (truck.Manual && command.ProposedBy is not (Dispatcher or HaulCycle.Proposer));
+        trucks = trucks.SetItem(command.TruckId, truck with { State = next, DepartedSimTimeMs = now, PhaseEndsMs = null, Leg = null, Stopped = command.Route.Count == 1, ByPerson = byPerson });
         changed.Add(next);
     }
 
@@ -499,6 +522,32 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
         }
     }
 
+    /// <summary>
+    /// Fleet Dispatch is on again (increment 37): the autonomous trucks people hold go back to it, except the ones a person has
+    /// dispatched by hand. A truck waiting in manual dispatch becomes idle, or goes back to work where it stands.
+    /// </summary>
+    private void HandBack(List<FleetState> changed)
+    {
+        if (dispatcherOff || agentsOff)
+        {
+            return;
+        }
+
+        foreach (var (id, truck) in trucks)
+        {
+            if (truck is not { Manual: true, ByPerson: false } || truck.State.Type != TruckType.Autonomous)
+            {
+                continue;
+            }
+
+            trucks = trucks.SetItem(id, truck with { Manual = false });
+            if (truck.State.Status == TruckStatus.ManualDispatch && !autonomyOff)
+            {
+                Release(id, changed);
+            }
+        }
+    }
+
     /// <summary>A person takes the truck over: if autonomous and not halted, it stops where it is and waits in manual dispatch.</summary>
     private void HandOver(string truckId, List<FleetState> changed)
     {
@@ -525,6 +574,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
     /// <param name="PhaseEndsMs">When its load or dump is done (increment 26a); null otherwise.</param>
     /// <param name="Leg">The haul-cycle leg the truck waits to have approved; null otherwise.</param>
     /// <param name="Stopped">A stop command ended its cycle where it stands; a new route starts it again.</param>
+    /// <param name="ByPerson">A person dispatched it by hand while people held it; it stays with people (increment 37).</param>
     private sealed record Truck(
         FleetState State,
         long DepartedSimTimeMs,
@@ -533,5 +583,6 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
         bool OwnHalt = false,
         long? PhaseEndsMs = null,
         string? Leg = null,
-        bool Stopped = false);
+        bool Stopped = false,
+        bool ByPerson = false);
 }

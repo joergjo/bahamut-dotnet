@@ -324,12 +324,14 @@ public class EnvelopeTests
     // ---- Structure ---------------------------------------------------------------------------------
 
     [Fact]
-    public void The_envelope_references_only_contracts()
+    public void The_envelope_references_only_contracts_and_the_exclusion_zone_rules()
     {
+        // The exclusion zone controller's pure rules, for E11 (increment 37); both are package-free safety layer.
         var project = File.ReadAllText(Path.Combine(TestPaths.RepositoryRoot(), "src", "Bahamut.Safety.Envelope", "Bahamut.Safety.Envelope.csproj"));
 
         Assert.DoesNotContain("PackageReference", project, StringComparison.Ordinal);
-        Assert.Single(Regex.Matches(project, "ProjectReference"));
+        Assert.Equal(2, Regex.Matches(project, "ProjectReference").Count);
         Assert.Contains(@"..\Bahamut.Contracts\Bahamut.Contracts.csproj", project, StringComparison.Ordinal);
+        Assert.Contains(@"..\Bahamut.Safety.ExclusionZone\Bahamut.Safety.ExclusionZone.csproj", project, StringComparison.Ordinal);
     }
 }

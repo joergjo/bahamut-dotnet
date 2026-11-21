@@ -10,7 +10,7 @@ public class ScenarioCompilerTests
     {
         var items = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
 
-        Assert.Equal(15, items.Count); // with truck-d (increment 26b)
+        Assert.Equal(17, items.Count); // with truck-d (increment 26b) and act 6's pause and switch (increment 37)
         Assert.Equal(
             [Subjects.CrewPosition, Subjects.CrewPosition, Subjects.FleetState, Subjects.FleetState, Subjects.FleetState, Subjects.FleetState, Subjects.BlastFired],
             items.Take(7).Select(i => i.Event!.Subject));
@@ -28,7 +28,7 @@ public class ScenarioCompilerTests
 
         // truck-c is parked (increment 18g) and truck-d an extra truck (increment 26b): their start states have ids of their own,
         // after the other start events.
-        Assert.Equal(["sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001", "extra-0001", .. Enumerable.Range(5, 7).Select(n => $"sim-{n:D4}")], ids);
+        Assert.Equal(["sim-0001", "sim-0002", "sim-0003", "sim-0004", "parked-0001", "extra-0001", .. Enumerable.Range(5, 8).Select(n => $"sim-{n:D4}")], ids);
     }
 
     [Fact]

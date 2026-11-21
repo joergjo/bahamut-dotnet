@@ -84,12 +84,22 @@ public class DemoKernelTests
                 "fleet-dispatch-0010", "fleet-dispatch-0011", "safety-envelope-0011", "safety-envelope-0012", "fleet-sim-0010",
                 "sim-0011", "fleet-sim-0011", "fleet-sim-0012", // T+20:30: the kill switch, both autonomous trucks to manual dispatch
                 "fleet-sim-0013", "fleet-sim-0014", "fleet-sim-0015", // ticks T+22:00 to T+26:00: truck-d and truck-b haul their loads
-                "fleet-sim-0016", "exclusion-zone-0003", // tick T+30:00, after the script: section-3 released (X1)
-                "fleet-sim-0017", "fleet-sim-0018",   // ticks T+39:00 and T+41:00: truck-b dumps at the crusher and drives back
+                "safety-risk-0004",                   // tick T+27:00: the fan reading aged out, section-4 yellow (increment 37)
+                "fleet-sim-0016", "exclusion-zone-0003", // tick T+30:00: section-3 released (X1)
+                // Act 6, T+30:30 (increment 37): Fleet Dispatch switched back on, both trucks handed back and sent to work; the way
+                // through halted section-4 is rejected (E11), the one via the ramp and section-2 approved.
+                "sim-0012", "fleet-sim-0017", "fleet-sim-0018",
+                "fleet-dispatch-0012", "fleet-dispatch-0013", "safety-envelope-0013", "safety-envelope-0014", "safety-envelope-0015", "fleet-sim-0019",
+                "fleet-dispatch-0014", "safety-envelope-0016", "safety-envelope-0017", "fleet-sim-0020",
+                "fleet-sim-0021", "fleet-sim-0022", "fleet-sim-0023", "fleet-sim-0024",
                 "exclusion-zone-0004",                // tick T+42:00: the seismic halt on section-4 lifted (X5)
-                "fleet-sim-0019", "fleet-sim-0020",   // ticks T+45:00 and T+47:00: truck-d dumps and drives back
-                "fleet-sim-0021", "fleet-sim-0022", "fleet-sim-0023", "fleet-sim-0024", "fleet-sim-0025", "fleet-sim-0026",
-                "fleet-sim-0027", "fleet-sim-0028", "fleet-sim-0029", // both trucks' second loads
+                "fleet-sim-0025", "fleet-sim-0026", "safety-risk-0005", "safety-envelope-0018", "safety-envelope-0019", "fleet-sim-0027", // T+43:00: truck-a loaded, section-4 green
+                "fleet-sim-0028", "fleet-dispatch-0015", // T+45:00: truck-d dumps; advice to load in section-1
+                "fleet-sim-0029", "fleet-sim-0030", "fleet-sim-0031", "fleet-sim-0032", "fleet-sim-0033", "fleet-sim-0034", "fleet-sim-0035", "fleet-sim-0036", "fleet-sim-0037", "fleet-sim-0038", "fleet-sim-0039", "fleet-sim-0040", "fleet-sim-0041",
+                "safety-envelope-0020", "safety-envelope-0021", "fleet-sim-0042", // T+1:02:00: truck-c loaded, its leg to the crusher
+                "fleet-sim-0043", "fleet-sim-0044", "fleet-sim-0045", "fleet-sim-0046", "fleet-sim-0047", "fleet-sim-0048",
+                "safety-envelope-0022", "safety-envelope-0023", "fleet-sim-0049", // T+1:08:00: truck-a dumped, back to section-2
+                "fleet-sim-0050", "fleet-sim-0051", "fleet-sim-0052", "fleet-sim-0053", "fleet-sim-0054", "fleet-sim-0055", "fleet-sim-0056", "fleet-sim-0057", "fleet-sim-0058", "fleet-sim-0059",
             ],
             log.Select(e => e.Id));
 
@@ -200,7 +210,8 @@ public class DemoKernelTests
 
         var lines = EventLog.ToTable(log).TrimEnd('\n').Split('\n');
 
-        var withRationale = log.Count(e => e.Subject is Subjects.RiskRecommendation or Subjects.FleetCommandProposed or Subjects.FleetRecommendation or Subjects.FleetAdvice or Subjects.MaintenanceWindowProposed or Subjects.ShiftRosterProposed);
+        // The haul cycle's own legs (fleet-sim, increment 26a; in the main scenario since act 6, increment 37) carry no rationale.
+        var withRationale = log.Count(e => e.Source != FleetSimulator.ComponentName && e.Subject is Subjects.RiskRecommendation or Subjects.FleetCommandProposed or Subjects.FleetRecommendation or Subjects.FleetAdvice or Subjects.MaintenanceWindowProposed or Subjects.ShiftRosterProposed);
         Assert.Equal(2 + log.Count + withRationale, lines.Length);
         Assert.Contains(lines, l => l.StartsWith("T+00:12:00", StringComparison.Ordinal) && l.Contains("risk.recommendation", StringComparison.Ordinal) && l.Contains("[human-decision]", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("rationale (template, safety-risk/v2): Section-4 is at TARP orange", StringComparison.Ordinal));

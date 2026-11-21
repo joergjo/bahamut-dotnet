@@ -2,5 +2,7 @@
   <!-- Deterministic safety layer: safety envelope for fleet commands. Not an agent, no LLM, restrict-only. No external packages. -->
   <ItemGroup>
     <ProjectReference Include="..\Bahamut.Contracts\Bahamut.Contracts.csproj" />
+    <!-- E11 runs the controller's pure rules on the world events (increment 37). -->
+    <ProjectReference Include="..\Bahamut.Safety.ExclusionZone\Bahamut.Safety.ExclusionZone.csproj" />
   </ItemGroup>
 </Project>

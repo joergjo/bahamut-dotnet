@@ -15,8 +15,8 @@ public class PanelTests
 
     private const string Repair = "maint-fan-4b-crew-sim-0001";
 
-    /// <summary>The scripted steps people take over in a fully live run: two decisions, kill switch.</summary>
-    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009", "sim-0011"];
+    /// <summary>The scripted steps people take over in a fully live run: two decisions, the kill switch and switching back on (act 6).</summary>
+    private static readonly string[] PeoplesSteps = ["sim-0008", "sim-0009", "sim-0011", "sim-0012"];
 
     /// <summary>The simulated world (fleet, crews) comes first in <see cref="DemoComponents"/>; the rest run as hosts.</summary>
     private const int WorldComponents = 2;
@@ -166,11 +166,16 @@ public class PanelTests
         Assert.Equal(SimClock.Parse("T+20:30"), killGate.SimTimeMs);
         Assert.Contains(bus.Log, e => e.Id == "sim-0008");
         await Send(bus, panel, p => p.KillSwitch("fleet-dispatch", off: true), ct);
+
+        // Act 6 (increment 37): switching Fleet Dispatch back on is the presenter's gate too.
+        var resumeGate = await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "resume fleet-dispatch" }, ct);
+        Assert.Equal(SimClock.Parse("T+30:30"), resumeGate.SimTimeMs);
+        await Send(bus, panel, p => p.KillSwitch("fleet-dispatch", off: false), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct);
 
-        // The world reacted to the panel: truck-a in manual dispatch.
+        // The world reacted to the panel: truck-a in manual dispatch, then handed back.
         await WaitFor(bus, e => e.Subject == Subjects.FleetState && e.Read<FleetState>().Status == TruckStatus.ManualDispatch, ct);
-        Assert.DoesNotContain(bus.Log, e => e.Id == "sim-0011");
+        Assert.DoesNotContain(bus.Log, e => e.Id is "sim-0011" or "sim-0012");
         Assert.Equal(1, bus.Log.Count(e => e.Id == ScenarioRun.FirstEventId));
 
         // A second run, aborted by reset at its first pause; a third start plays again from the beginning.
@@ -218,14 +223,14 @@ public class PanelTests
         var second = await PlayAsync(bus, web, cts.Token);
         Assert.Equal(2, web.Panel.Snapshot.Run);
 
-        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003"]);
-        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0006"]);
+        AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003", "presenter-panel-0004"]);
+        AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0007", "presenter-panel-0008"]);
 
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
     }
 
-    /// <summary>One run as on stage: start, continue after act 3, approve at the inbox gate, then the act 5 gate. Returns its events.</summary>
+    /// <summary>One run as on stage: start, continue after act 3, approve at the inbox gate, then the act 5 and act 6 gates. Returns its events.</summary>
     private static async Task<IReadOnlyList<BusEvent>> PlayAsync(InMemoryEventBus bus, WebModels web, CancellationToken ct)
     {
         var from = bus.Log.Count;
@@ -249,6 +254,10 @@ public class PanelTests
         // Act 5: the presenter kills fleet dispatch at its gate.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);
         await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), ct);
+
+        // Act 6 (increment 37): the presenter switches it back on at its gate.
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "resume fleet-dispatch" }, ct, from);
+        await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: false), ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Finished, ct, from);
         await WaitFor(bus, e => e.Id == "fleet-sim-0012", ct, from); // truck-c to manual dispatch (truck-b's haul cycle comes first, increment 26a)
 

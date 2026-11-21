@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Bahamut.Contracts;
+using Bahamut.Safety.ExclusionZone;
 
 namespace Bahamut.Safety.Envelope;
 
@@ -33,6 +34,19 @@ public sealed record EnvelopeState(
     /// <summary>Time of Safety Risk's last sign of life; null before the first.</summary>
     public long? RiskLastSignMs { get; init; }
 
+    /// <summary>
+    /// Zones the exclusion zone controller has halted (a zone's <c>fleet.halt</c> until it is lifted; increment 37, rule E11): from
+    /// <see cref="Zones"/> as soon as the world event that halts the zone arrives, and from the controller's own events.
+    /// </summary>
+    public ImmutableSortedSet<string> HaltedZones { get; init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The envelope's own copy of the exclusion zone controller's state: the same pure rules (<see cref="ExclusionZoneRules"/>) on
+    /// the same world events. The controller runs in its own subscription, so live its halt can reach the bus after a proposal
+    /// that the same world event caused through Safety Risk and Fleet Dispatch; the copy knows the halt when that event arrives.
+    /// </summary>
+    public ExclusionZoneState Zones { get; init; } = ExclusionZoneState.Initial;
+
     /// <summary>A person switched every agent off (site-wide kill switch, increment 21); the agents' own switches are kept.</summary>
     public bool AgentsOff { get; init; }
 
@@ -53,6 +67,11 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// <item>E3: no autonomous route through a zone adjacent to a zone at orange or above (demo rule; hits section-5-ramp).</item>
 /// <item>E7: no autonomous route into a zone with people (the latest <c>crew.position</c> per crew, headcount above zero;
 /// increment 19). Manned trucks are not affected.</item>
+/// <item>E11: no autonomous route into a zone the exclusion zone controller has halted (a zone's <c>fleet.halt</c> until its
+/// <c>fleet.halt.lifted</c>; increment 37). A halt stops the trucks in the zone; E11 keeps others from driving in while it holds.
+/// A halt that names one truck (rule X6 ahead, proximity) closes no zone. The envelope also runs the controller's rules on the world
+/// events itself, so it knows a halt as soon as the event that causes it arrives, before the controller's <c>fleet.halt</c> may.
+/// Checked last, so the reasons of the other rules come first.</item>
 /// <item>A single-node route is a stop command: it enters no zone, so only E4 can reject it.</item>
 /// <item>E4: fail-safe: reject when the data to judge the command is missing or inconsistent: unknown truck,
 /// route not starting at the truck's current node, unknown node or missing road, or no risk assessment received yet.</item>
@@ -89,12 +108,35 @@ public static class EnvelopeRules
     public const string E8 = "E8";
     public const string E9 = "E9";
     public const string E10 = "E10";
+    public const string E11 = "E11";
 
     /// <summary>The agent whose <c>risk.zone</c> levels E2 and E3 rely on.</summary>
     public const string RiskSource = "safety-risk";
 
     /// <summary>The only source of <c>zone.lock</c> events E1 relies on (the exclusion zone controller).</summary>
     public const string LockSource = "exclusion-zone";
+
+    /// <summary>
+    /// E11: runs the controller's rules on <paramref name="evt"/> in the envelope's copy (<see cref="EnvelopeState.Zones"/>) and
+    /// applies the zone halts and lifts they would publish. The controller's own <c>fleet.halt</c> events then change nothing,
+    /// whichever comes first; a halt that names one truck closes no zone.
+    /// </summary>
+    private static EnvelopeState TrackHalts(EnvelopeState state, BusEvent evt)
+    {
+        var (zones, outputs) = ExclusionZoneRules.Apply(state.Zones, evt);
+        var halted = state.HaltedZones;
+        foreach (var output in outputs)
+        {
+            halted = output.Payload switch
+            {
+                FleetHalt { TruckId: null } halt => halted.Add(halt.Zone),
+                FleetHaltLifted { TruckId: null } lifted => halted.Remove(lifted.Zone),
+                _ => halted,
+            };
+        }
+
+        return state with { Zones = zones, HaltedZones = halted };
+    }
 
     public static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Apply(EnvelopeState state, BusEvent evt)
     {
@@ -105,6 +147,8 @@ public static class EnvelopeRules
         {
             state = state with { RiskSilentTicks = 0, RiskLastSignMs = evt.SimTimeMs };
         }
+
+        state = TrackHalts(state, evt);
 
         switch (evt.Subject)
         {
@@ -117,6 +161,12 @@ public static class EnvelopeRules
             case Subjects.ZoneLock when evt.Source == LockSource:
                 var zoneLock = evt.Read<ZoneLock>();
                 return (state with { LockedZones = zoneLock.Locked ? state.LockedZones.Add(zoneLock.Zone) : state.LockedZones.Remove(zoneLock.Zone) }, []);
+
+            case Subjects.FleetHalt when evt.Source == LockSource && evt.Read<FleetHalt>() is { TruckId: null } halt:
+                return (state with { HaltedZones = state.HaltedZones.Add(halt.Zone) }, []);
+
+            case Subjects.FleetHaltLifted when evt.Source == LockSource && evt.Read<FleetHaltLifted>() is { TruckId: null } lifted:
+                return (state with { HaltedZones = state.HaltedZones.Remove(lifted.Zone) }, []);
 
             case Subjects.RiskZone:
                 var risk = evt.Read<RiskZone>();
@@ -283,6 +333,8 @@ public static class EnvelopeRules
                     violations.Add(new(E7, $"{zone} has people ({string.Join(", ", crews)})"));
                 }
             }
+
+            violations.AddRange(entered.Where(state.HaltedZones.Contains).Select(z => new RuleViolation(E11, $"{z} is halted")));
         }
 
         return violations;

@@ -37,16 +37,18 @@ public class KpiTests
     {
         var kpis = KpiMeter.Measure(Golden(Seismic), End(Seismic));
 
-        Assert.Equal(SimClock.Parse("T+1:20:00"), kpis.UntilSimTimeMs); // the last clock tick: the script ends at T+20:30, an hour after
-        // Loads dumped at the crusher (increment 26a): truck-b at T+41:00, and truck-d at T+47:00, which Fleet Dispatch advised to load in
-        // section-2 when the blast locked section-3 (increment 26b). truck-a stops at the decline, truck-c never leaves the crusher.
-        Assert.Equal(2, kpis.Trips);
-        Assert.Equal(4 * 85 / 60.0, kpis.TruckHours, 6); // 4 trucks x 85 min
-        Assert.Equal(120 / (4 * 85 / 60.0), kpis.TonnesPerTruckHour, 6);
+        Assert.Equal(SimClock.Parse("T+1:30:00"), kpis.UntilSimTimeMs); // the last clock tick: the script ends at T+30:30 (act 6), an hour after
+        // Loads dumped at the crusher (increment 26a): truck-b at T+41:00 and T+1:27:00, truck-d at T+47:00, which Fleet Dispatch advised to
+        // load in section-2 when the blast locked section-3 (increment 26b), and truck-a at T+1:08:00, the first autonomous load (act 6,
+        // increment 37). truck-c dumps from T+1:29:00, too late for the run.
+        Assert.Equal(4, kpis.Trips);
+        Assert.Equal(4 * 95 / 60.0, kpis.TruckHours, 6); // 4 trucks x 95 min
+        Assert.Equal(240 / (4 * 95 / 60.0), kpis.TonnesPerTruckHour, 6);
         // Increment 32: only driving to work counts. truck-a drives from T-05:00 until it stops at the decline at T+12:00 (17 min);
-        // truck-c never leaves the crusher. The kill switch at T+20:30 hands two idle trucks to people and costs nothing.
-        Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
-        Assert.Equal(17.0 / 170, kpis.AutonomousUtilization, 6);
+        // truck-c waits at the crusher. The kill switch at T+20:30 hands two idle trucks to people and costs nothing. Act 6 hands
+        // them back at T+30:30, and both work until the end (59.5 min each, increment 37).
+        Assert.Equal(190 - 136, kpis.StoppedMinutes, 6);
+        Assert.Equal(136.0 / 190, kpis.AutonomousUtilization, 6);
         Assert.Equal(18, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the withdrawal at T+15:00
         Assert.Equal(120, kpis.FanDowntimeMinutes); // the window Maintenance booked for the shift change; the rejected repair changes nothing (increment 23)
     }
@@ -91,7 +93,8 @@ public class KpiTests
         // Increment 33: the people geofence halts truck-a on the ramp at T+15:00 (crew-a is in section-4 ahead), before the
         // controller's radio stop is due at T+17:00; the halt is lifted when crew-a has left. Increment 26b: the controller stops the
         // manned truck-d, on its way to section-3, at the crusher 5 minutes after the blast lock. Increment 36: 10 minutes after the
-        // lock the controller sends it to the nearest open loading point, section-1.
+        // lock the controller sends it to the nearest open loading point, section-1. Nobody re-plans an autonomous truck by radio, so
+        // act 6 has no counterpart here.
         Assert.Equal(
         [
             "T+00:05:00 | fleet.cmd.approved | radio-cmd-0001: truck-d via crusher (by controller)",
@@ -100,15 +103,15 @@ public class KpiTests
         ], RadioCalls(log));
         Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
         Assert.Contains(log, e => e.Subject == Subjects.FleetHaltLifted && e.Read<FleetHaltLifted>() is { TruckId: "truck-a" } && e.SimTime == "T+00:22:00");
-        // truck-b at T+41:00 and truck-d at T+56:00, nine minutes after its load with agents (T+47:00): the agents' advantage here
-        // is time, not loads (increment 36). truck-a stopped on the ramp before section-4, truck-c parked.
-        Assert.Equal(2, kpis.Trips);
+        // truck-b at T+41:00 and T+1:27:00, truck-d at T+56:00, nine minutes after its load with agents (T+47:00; increment 36).
+        // truck-a stopped on the ramp before section-4, truck-c parked: no autonomous load, unlike act 6 with agents (increment 37).
+        Assert.Equal(3, kpis.Trips);
         Assert.Equal(1, RadioBaseline.At(Seismic, SimClock.Parse("T+56:00")).Trips);
         Assert.Equal(2, RadioBaseline.At(Seismic, SimClock.Parse("T+56:01")).Trips);
         // Increment 32: truck-a drives to work until the halt of section-4 at T+12:00 (17 min, as with agents); from then on it
         // heads for a closed zone, and from T+15:00 it stands on the ramp. truck-c never leaves the crusher.
-        Assert.Equal(170 - 17, kpis.StoppedMinutes, 6);
-        Assert.Equal(17.0 / 170, kpis.AutonomousUtilization, 6);
+        Assert.Equal(190 - 17, kpis.StoppedMinutes, 6);
+        Assert.Equal(17.0 / 190, kpis.AutonomousUtilization, 6);
         Assert.Equal(60, kpis.ExposureMinutes, 6); // crew-a (6) in halted section-4 from T+12:00 until the radio call at T+22:00
         Assert.Equal(240, kpis.FanDowntimeMinutes); // nobody books the fan by radio: it is expected to fail (increment 23)
     }
@@ -390,16 +393,16 @@ public class KpiTests
 
         Assert.Equal(
         [
-            "t / truck-h: 21.2 / 21.2 Even", // two loads each by T+1:20; with agents truck-d's comes nine minutes earlier (increment 36)
-            "Autonomy: 10% / 10% Even",
-            "Stopped, truck-min: 153 / 153 Even",
+            "t / truck-h: 37.9 / 28.4 Better", // four loads against three: truck-a's autonomous load after act 6 (increment 37)
+            "Autonomy: 72% / 9% Better",
+            "Stopped, truck-min: 54 / 173 Better",
             "Exposure, person-min: 18 / 60 Better",
             "Fan down, min: 120 / 240 Better",
         ], tiles.Select(t => $"{t.Name}: {t.Live} / {t.Baseline} {t.Comparison}"));
         Assert.All(tiles, t => Assert.Contains("Demo values", t.Tooltip, StringComparison.Ordinal));
         Assert.Empty(KpiTiles.Of(KpiSnapshot.Empty));
         Assert.Equal(
-            "21.2 t/truck-h (2 loads, 5.67 truck-h) · autonomy 10% · not driving to work 153 truck-min · exposure 18 person-min · fan out of service, booked or expected 120 min",
+            "37.9 t/truck-h (4 loads, 6.33 truck-h) · autonomy 72% · not driving to work 54 truck-min · exposure 18 person-min · fan out of service, booked or expected 120 min",
             KpiMeter.Measure(Golden(Seismic), end).Line());
     }
 }

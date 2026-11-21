@@ -316,6 +316,7 @@ h1:focus { outline: none; }
 .agent-chip .kill-switch { font-weight: 600; white-space: nowrap; }
 .presenter-controls button.selected { border-color: var(--accent); color: var(--accent); }
 .agent-chip .kill-switch.expected { box-shadow: 0 0 0 3px var(--alert); animation: badge-pulse 1.4s ease-in-out infinite; }
+.agent-chip .kill-switch.resume.expected { background: #1c3324; color: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 3px var(--ok); } /* act 6: switch back on (increment 37) */
 .presenter-controls button:disabled, .agent-chip .kill-switch:disabled { opacity: 0.35; cursor: default; animation: none; }
 .presenter-controls button.primary:disabled { background: #24303d; color: var(--muted); border-color: var(--line); }
 

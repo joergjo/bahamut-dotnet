@@ -1,6 +1,7 @@
 @* One chip per agent (increment 18g): what it did last in plain words, a short glow when one of its outputs is revealed
    (the feed is fed by the reveal, so the glow keeps step with it), a warning when its route proposals keep being
-   rejected, and (in the control room) a neutral switch. Only the switch a presenter gate expects is red and pulses. *@
+   rejected, and (in the control room) a neutral switch. Only the switch a presenter gate expects pulses: red to switch an
+   agent off (act 5), green to switch it back on (act 6, increment 37). *@
 
 <ul class="agent-strip">
     @foreach (var agent in Agents)
@@ -38,7 +39,7 @@
     [Parameter]
     public EventCallback<AgentActivity> OnToggle { get; set; }
 
-    /// <summary>The presenter action a gate waits for ("kill fleet-dispatch"); that agent's switch is red and pulses.</summary>
+    /// <summary>The presenter action a gate waits for ("kill fleet-dispatch", "resume fleet-dispatch"); that agent's switch pulses.</summary>
     [Parameter]
     public string? ExpectedAction { get; set; }
 
@@ -67,5 +68,6 @@
 
     private bool Glows(AgentActivity agent) => agent.Outputs > baseline.GetValueOrDefault(agent.Name) && !agent.Killed;
 
-    private bool Expected(AgentActivity agent) => !agent.Killed && ExpectedAction == $"{ControlCommand.Kill} {agent.Name}";
+    private bool Expected(AgentActivity agent) =>
+        ExpectedAction == $"{(agent.Killed ? ControlCommand.Resume : ControlCommand.Kill)} {agent.Name}";
 }

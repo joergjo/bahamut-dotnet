@@ -107,16 +107,27 @@ public class ProvenanceTests
                 "exclusion-zone-0002 X2", // seismic halt in section-4
                 "safety-envelope-0003 E3", // act 3: the ramp route
                 "safety-envelope-0004 E7", // via section-1, where crew-b works (increment 19)
-                "safety-envelope-0005 E1 E2 E3 E7", // the long way through section-4 and section-3
+                "safety-envelope-0005 E1 E2 E3 E7 E11", // the long way through section-4 (halted, increment 37) and section-3
                 "safety-envelope-0006 E1–E6", // the stop at the decline
                 "safety-envelope-0007 E1–E6",
-                "safety-envelope-0008 E1 E2 E3", // act 5: truck-c's routes into locked section-3
+                "safety-envelope-0008 E1 E2 E3 E11", // act 5: truck-c's routes into locked section-3
                 "safety-envelope-0009 E1 E3",
                 "safety-envelope-0010 E1 E3 E7",
                 "safety-envelope-0011 E1–E6", // the stop at the crusher
                 "safety-envelope-0012 E1–E6",
                 "exclusion-zone-0003 X1", // re-entry window elapsed
+                "safety-envelope-0013 E1–E6", // act 6: truck-a to section-2 (increment 37)
+                "safety-envelope-0014 E1–E6",
+                "safety-envelope-0015 E11", // truck-c through halted section-4
+                "safety-envelope-0016 E1–E6", // truck-c via the ramp and section-2
+                "safety-envelope-0017 E1–E6",
                 "exclusion-zone-0004 X5", // seismic halt lifted
+                "safety-envelope-0018 E1–E6", // the haul-cycle legs: truck-a loaded, truck-c loaded, truck-a back to section-2
+                "safety-envelope-0019 E1–E6",
+                "safety-envelope-0020 E1–E6",
+                "safety-envelope-0021 E1–E6",
+                "safety-envelope-0022 E1–E6",
+                "safety-envelope-0023 E1–E6",
             ],
             Rules(Seismic));
         Assert.Equal(
@@ -260,9 +271,15 @@ public class ProvenanceTests
             ],
             Describe(MapAt(Seismic, "T+21:00")).Where(line => !line.Contains(" old: ", StringComparison.Ordinal)));
 
-        // Five minutes after that everything is old, and nothing new appears (the kill switch is no agent output).
+        // Five minutes after that everything is old, and nothing new appears until act 6 (the kill switch is no agent output).
         Assert.All(Describe(MapAt(Seismic, "T+26:00")), line => Assert.Contains(" old: ", line, StringComparison.Ordinal));
-        Assert.Equal(Describe(MapAt(Seismic, "T+26:00")).Length, Describe(MapAt(Seismic, "T+42:00")).Length);
+        Assert.Equal(Describe(MapAt(Seismic, "T+26:00")).Length, Describe(MapAt(Seismic, "T+30:00")).Length);
+
+        // Act 6 (increment 37): section-4 back to yellow at T+27:00, and Fleet Dispatch's routes for truck-a and truck-c, are the
+        // only fresh callouts.
+        Assert.Equal(
+            ["fleet-dispatch-0012", "fleet-dispatch-0013", "fleet-dispatch-0014", "safety-risk-0004"],
+            Describe(MapAt(Seismic, "T+31:00")).Where(line => !line.Contains(" old: ", StringComparison.Ordinal)).Select(line => line.Split(' ')[0]).Order(StringComparer.Ordinal));
     }
 
     [Fact]

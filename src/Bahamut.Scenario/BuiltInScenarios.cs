@@ -78,6 +78,8 @@ public static class BuiltInScenarios
             new() { At = "T+20:00", Event = "survey.report", Zone = "section-3", Status = SurveyReport.Cleared },
             new() { At = "T+20:30", Pause = true, Note = "Act 5" },
             new() { At = "T+20:30", Action = "kill", Target = "fleet-dispatch" },
+            new() { At = "T+30:30", Pause = true, Note = "Act 6" },
+            new() { At = "T+30:30", Action = "resume", Target = "fleet-dispatch" },
         ],
     };
 

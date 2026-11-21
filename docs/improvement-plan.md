@@ -54,7 +54,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Done
 
-From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). From the third review: 36 a radio controller who re-dispatches (observations 1, 3 and 4; the main scenario's loads are now even, 2 / 2, and the agents' advantage there is time). How they work: decision records 0001, 0003, 0004, 0014–0018.
+From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). From the third review: 36 a radio controller who re-dispatches (observations 1, 3 and 4; the agents' advantage on truck-d is time) · 37 act 6, back to production (observation 2; the main scenario now shows an autonomous load, autonomy 72 % / 9 %). How they work: decision records 0001, 0003, 0004, 0014–0019.
 
 ### P1: a productivity gain that holds up
 
@@ -66,13 +66,17 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - Check act 1 in a stage run: if Fleet Dispatch's advice at T+00:00 distracts from "Safety reflexes need no AI", hold it with the next act's reveal or move it to a quiet line (decision 0006).
 - Acceptance: `KpiTests` pins the new baseline values against both scenarios; a `LoadAssignmentTests` case for the radio controller's re-dispatch; README table and talk track agree.
 
+**38 · The envelope tracks locks itself (E1, E8).** Found while fixing a CI failure in increment 37 (decision 0019, "E11 without a race").
+
+- The problem: the envelope learns locks only from the exclusion zone controller's `zone.lock`, and the controller runs in its own subscription. Live, a proposal or a booking that the same world event causes can reach the envelope before the lock does: for example, a methane reading locks a zone and also makes Safety Risk report orange, which makes Fleet Dispatch or Maintenance act; or a blast; or a person's stop-work. The verdict then lacks its E1 or E8 line, so the live run differs from the kernel. If no other rule rejects it, the envelope approves a route or a booking in a zone that has just been locked. E11 had the same race at T+12:00 and is fixed (increment 37).
+- Latent today: no verdict in either golden log falls in the same minute as a lock, so no test fails and no show moment hits it. It can happen in Q&A, or as soon as a scenario changes.
+- The fix: take the locked zones, and their release, from the copy of the controller's state that the envelope already keeps for E11 (`EnvelopeState.Zones`, `ExclusionZoneState.IsLocked`). Increment 21's rule that only the controller locks a zone still holds, because the copy runs the controller's rules. Open for the user: keep the controller's `zone.lock` as a second input, as E11 does (unit tests that feed locks keep working), or read locks only from the copy.
+- Also check: the inbox's route pre-check (`RouteCheck`) and `Inbox` use the envelope's state, so the dispatch cards follow it (`ShowModeTests`). Fleet Dispatch plans from the `zone.lock` it receives and may still propose a route through a zone that was just locked; the envelope rejects it, so that is not a safety issue.
+- Acceptance: tests like `E11_holds_from_the_world_event_that_halts_the_zone_before_the_controllers_halt_arrives` for a gas lock and a stop-work lock, judged before the controller's `zone.lock` arrives, for a route (E1) and a booking (E8); both golden logs unchanged; a mutation check.
+
 ### P2: capstone coverage
 
-**37 · Act 6: back to production (main scenario).** *Deferred by the user on 2026-11-20; picked up here because it is now the only way the main scenario shows autonomous trucks delivering loads. Design fork: ask the user before writing any code for this item.*
-
-- What it needs is in `docs/implementation-plan.md` ("Deferred"): Safety Risk re-scoring when evidence ages out (seismic 30 min, fan 15 min, blast 60 min), a time jump in the script, and a decision on whether a person hands truck-a and truck-c back to Fleet Dispatch.
-- Key sentence to agree with the user, for example "Once the danger has passed, the agents bring production back, within the same guard rails."
-- Acceptance: the main golden log shows an autonomous load dumped; the KPI strip's autonomy tile differs from the baseline; the storyboard changes first.
+**37 · Act 6: back to production (main scenario).** Done (2026-11-21, decision 0019).
 
 **34 · Bookings stay within the envelope.**
 
@@ -108,7 +112,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 ### Suggested order
 
-36 is done. Then by audience: 37 for the management cut (it changes the main golden log and the storyboard), P3 for a technical follow-up session. 34 goes with whichever increment comes next.
+36 and 37 are done. 38 next: it is small and closes a race in the safety layer. Then P3 for a technical follow-up session. 34 goes with whichever increment comes next.
 
 ### Explicitly not planned
 
@@ -127,3 +131,5 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - 2026-11-20: item 26b. A check before coding showed truck-d on section-1 changes no load; the user chose a loading point the scenario closes (section-3 main, section-2 methane).
 - 2026-11-21: third review (after 26b). Items 36 and 37 added; open: the fork in item 36 (delay and scope of the radio controller's re-dispatch) and act 6's design in item 37. Ask the user about both before starting either item.
 - 2026-11-21: item 36 picked by the user. Decided with the user: the radio controller re-dispatches 10 minutes after a closure, only on a closure (not after a dump), and autonomous trucks stay stopped. Result: the main scenario's tonnes are even (2 / 2 loads); not tuned, as the item asked. Act 1's advice line checked in a stage run and left as it is.
+- 2026-11-21: item 37 picked by the user. Decided with the user: switching Fleet Dispatch back on hands back its trucks (one gate), the gate follows section-3 opening (T+30:30), key sentence "Once the danger has passed, the agents bring production back, within the same guard rails.", the end card after act 6 with six lines, and a new envelope rule E11 (no autonomous route into a halted zone), found while building the act.
+- 2026-11-21: item 38 added by the user, after CI caught E11's race on the increment 37 pull request. Open: whether the controller's `zone.lock` stays a second input. Ask the user before starting it.

@@ -26,6 +26,7 @@ public static partial class RuleText
         [EnvelopeRules.E4] = "cannot be checked safely",
         [EnvelopeRules.E6] = "its agent is switched off",
         [EnvelopeRules.E7] = "enters a zone with people",
+        [EnvelopeRules.E11] = "enters a halted zone",
         [EnvelopeRules.E8] = "books work in a locked zone",
         [EnvelopeRules.E9] = "books work in an orange zone (or red)",
         [EnvelopeRules.E10] = "people work there during the window",
@@ -47,9 +48,10 @@ public static partial class RuleText
         [EnvelopeRules.E4] = "✗ cannot be checked",
         [EnvelopeRules.E6] = "✗ agent switched off",
         [EnvelopeRules.E7] = "✗ into zone with people",
+        [EnvelopeRules.E11] = "✗ into halted zone",
     };
 
-    /// <summary>Every rule with a text: the envelope's (E1–E4, E6, E7), the exclusion zone controller's (X1, X2, X4–X7) and the approval.</summary>
+    /// <summary>Every rule with a text: the envelope's (E1–E4, E6, E7, E11), the exclusion zone controller's (X1, X2, X4–X7) and the approval.</summary>
     public static IReadOnlyCollection<string> Rules => Plain.Keys;
 
     /// <summary>The plain text of a rule, e.g. "runs next to an orange zone" for E3; null for an unknown rule.</summary>
@@ -73,6 +75,7 @@ public static partial class RuleText
             EnvelopeRules.E2 => AtLevel().Match(violation.Detail),
             EnvelopeRules.E3 => Adjacent().Match(violation.Detail),
             EnvelopeRules.E7 => People().Match(violation.Detail),
+            EnvelopeRules.E11 => Halted().Match(violation.Detail),
             EnvelopeRules.E8 => Locked().Match(violation.Detail),
             EnvelopeRules.E9 => AtLevel().Match(violation.Detail),
             EnvelopeRules.E10 => People().Match(violation.Detail),
@@ -85,6 +88,7 @@ public static partial class RuleText
             (EnvelopeRules.E2, true) => $"enters {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E3, true) => $"runs next to {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E7, true) => $"enters {match.Groups["zone"].Value}, where people work",
+            (EnvelopeRules.E11, true) => $"enters halted {match.Groups["zone"].Value}",
             (EnvelopeRules.E8, true) => $"{match.Groups["zone"].Value} is locked",
             (EnvelopeRules.E9, true) => $"{match.Groups["zone"].Value} is {match.Groups["level"].Value}",
             (EnvelopeRules.E10, true) => $"people work in {match.Groups["zone"].Value} during the window",
@@ -105,6 +109,9 @@ public static partial class RuleText
 
     [GeneratedRegex(@"^(?<zone>\S+) is locked$")]
     private static partial Regex Locked();
+
+    [GeneratedRegex(@"^(?<zone>\S+) is halted$")]
+    private static partial Regex Halted();
 
     [GeneratedRegex(@"^(?<zone>\S+) is at (?<level>\S+)$")]
     private static partial Regex AtLevel();

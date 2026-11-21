@@ -251,7 +251,8 @@ public class ExclusionZoneTests
     [Fact]
     public async Task X3_controller_output_is_the_same_with_and_without_agents_running()
     {
-        var items = ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast());
+        // With the clock (decision 0013): the lock and the halt are lifted on its ticks, with or without anything else running.
+        var items = ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast());
 
         var alone = await new DemoKernel([new ExclusionZoneController()]).RunAsync(items, TestContext.Current.CancellationToken);
         var withAgents = await new DemoKernel(DemoComponents.Create()).RunAsync(items, TestContext.Current.CancellationToken);
@@ -282,7 +283,7 @@ public class ExclusionZoneTests
             .RunAsync(ScenarioCompiler.Compile(BuiltInScenarios.SeismicAfterBlast()), TestContext.Current.CancellationToken);
 
         var safety = log.Where(e => e.Source == ExclusionZoneController.ComponentName).ToList();
-        Assert.Equal([Subjects.ZoneLock, Subjects.FleetHalt], safety.Select(e => e.Subject));
+        Assert.Equal([Subjects.ZoneLock, Subjects.FleetHalt, Subjects.ZoneLock], safety.Select(e => e.Subject)); // without the clock, section-3 opens with act 6's switch at T+30:30
 
         foreach (var group in log.Select((e, i) => (Event: e, Index: i)).GroupBy(x => x.Event.SimTimeMs))
         {

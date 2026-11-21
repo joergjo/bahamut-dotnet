@@ -30,12 +30,12 @@ public class RationaleTimingTests
                 .RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.SeismicAfterBlast()), ct);
             var golden = await File.ReadAllTextAsync(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl"), ct);
             Assert.Equal(golden, EventLog.ToJsonLines(first));
-            Assert.Equal(15, rationale.Pending); // 14, and the advice to truck-d (increment 26b)
+            Assert.Equal(19, rationale.Pending); // 14, the advice to truck-d (increment 26b), act 6's three routes and truck-d's second advice (increment 37)
             Assert.False(Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any());
 
             client.Release();
             Assert.Empty(await rationale.DrainAsync(TimeSpan.FromSeconds(10)));
-            Assert.Equal(15, Directory.EnumerateFiles(dir).Count());
+            Assert.Equal(19, Directory.EnumerateFiles(dir).Count());
             Assert.Empty(Rationales((await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, ct)).Missing));
 
             // The next run (the show) plays the model's text from the cache; decisions are unchanged.
@@ -48,7 +48,7 @@ public class RationaleTimingTests
             var texts = second.Where(e => e.Payload.TryGetProperty("rationale", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.Object)
                 .Select(e => e.Payload.GetProperty("rationale").GetProperty("text").GetString())
                 .ToList();
-            Assert.Equal(18, texts.Count); // fifteen rationales (with the advice to truck-d, increment 26b); the envelope copies two onto fleet.cmd.approved (the stops in acts 3 and 5) and one onto maint.window.booked (act 2, increment 23)
+            Assert.Equal(24, texts.Count); // nineteen rationales (with act 6, increment 37); the envelope copies four onto fleet.cmd.approved (the stops in acts 3 and 5, act 6's two approved routes) and one onto maint.window.booked (act 2, increment 23)
             Assert.All(texts, t => Assert.Equal("From the model.", t));
         });
     }
@@ -152,9 +152,9 @@ public class RationaleTimingTests
             var report = await RationaleCacheCheck.RunAsync(BuiltInScenarios.SeismicAfterBlast(), dir, Model, TestContext.Current.CancellationToken);
 
             Assert.False(report.Complete);
-            Assert.Equal(15, Rationales(report.Missing).Count);
+            Assert.Equal(19, Rationales(report.Missing).Count);
             Assert.Equal(
-                [("fleet-advice", 1), ("fleet-dispatch", 10), ("maintenance", 2), ("safety-risk", 1), ("shift-planning", 1)],
+                [("fleet-advice", 2), ("fleet-dispatch", 13), ("maintenance", 2), ("safety-risk", 1), ("shift-planning", 1)],
                 Rationales(report.Entries).GroupBy(e => e.PromptVersion.Split('/', '_', '@')[0]).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
             Assert.All(report.Entries, e => Assert.StartsWith(Path.Combine(dir, "gemma4_26b-"), e.File, StringComparison.Ordinal));
         });
