@@ -42,8 +42,9 @@ public sealed record EnvelopeState(
 
     /// <summary>
     /// The envelope's own copy of the exclusion zone controller's state: the same pure rules (<see cref="ExclusionZoneRules"/>) on
-    /// the same world events. The controller runs in its own subscription, so live its halt can reach the bus after a proposal
-    /// that the same world event caused through Safety Risk and Fleet Dispatch; the copy knows the halt when that event arrives.
+    /// the same world events. The controller runs in its own subscription, so live its lock or halt can reach the bus after a
+    /// proposal or booking that the same world event caused through an agent; the copy knows it when that event arrives (E1, E8,
+    /// E11; increments 37 and 38).
     /// </summary>
     public ExclusionZoneState Zones { get; init; } = ExclusionZoneState.Initial;
 
@@ -88,7 +89,9 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// reject every agent's proposal and E4 distrust the risk levels at once; <c>agents-on</c> lifts it, and the agents' own switches
 /// still count. A person's dispatch by hand (<see cref="FleetCommand.Controller"/>) is never switched off.</item>
 /// <item>Locks count only from the exclusion zone controller (<see cref="LockSource"/>, increment 21): a <c>zone.lock</c> from
-/// anyone else, an agent above all, neither locks nor releases a zone here, so nothing an agent publishes lifts a person's lock.</item>
+/// anyone else, an agent above all, neither locks nor releases a zone here, so nothing an agent publishes lifts a person's lock.
+/// The envelope also runs the controller's rules on the world events itself (increment 38, as for E11), so a zone counts as
+/// locked as soon as the event that locks it arrives, before the controller's <c>zone.lock</c> may.</item>
 /// <item>Maintenance an agent books on its own (increment 23, <c>maint.window.proposed</c> with
 /// <see cref="DecisionType.Autonomous"/>): E6 and E4 as for routes (its agent switched off; no or untrusted risk levels, an
 /// unknown zone or an empty window), then E8: no booking in a locked zone; E9: none in a zone at orange or above; E10: none while
@@ -117,25 +120,33 @@ public static class EnvelopeRules
     public const string LockSource = "exclusion-zone";
 
     /// <summary>
-    /// E11: runs the controller's rules on <paramref name="evt"/> in the envelope's copy (<see cref="EnvelopeState.Zones"/>) and
-    /// applies the zone halts and lifts they would publish. The controller's own <c>fleet.halt</c> events then change nothing,
-    /// whichever comes first; a halt that names one truck closes no zone.
+    /// E1, E8 and E11: runs the controller's rules on <paramref name="evt"/> in the envelope's copy (<see cref="EnvelopeState.Zones"/>)
+    /// and applies the zone locks, releases, halts and lifts they would publish (increments 37 and 38). The controller's own
+    /// <c>zone.lock</c> and <c>fleet.halt</c> events then change nothing, whichever comes first; a halt that names one truck closes
+    /// no zone.
     /// </summary>
-    private static EnvelopeState TrackHalts(EnvelopeState state, BusEvent evt)
+    private static EnvelopeState TrackZones(EnvelopeState state, BusEvent evt)
     {
         var (zones, outputs) = ExclusionZoneRules.Apply(state.Zones, evt);
+        var locked = state.LockedZones;
         var halted = state.HaltedZones;
         foreach (var output in outputs)
         {
-            halted = output.Payload switch
+            switch (output.Payload)
             {
-                FleetHalt { TruckId: null } halt => halted.Add(halt.Zone),
-                FleetHaltLifted { TruckId: null } lifted => halted.Remove(lifted.Zone),
-                _ => halted,
-            };
+                case ZoneLock zoneLock:
+                    locked = zoneLock.Locked ? locked.Add(zoneLock.Zone) : locked.Remove(zoneLock.Zone);
+                    break;
+                case FleetHalt { TruckId: null } halt:
+                    halted = halted.Add(halt.Zone);
+                    break;
+                case FleetHaltLifted { TruckId: null } lifted:
+                    halted = halted.Remove(lifted.Zone);
+                    break;
+            }
         }
 
-        return state with { Zones = zones, HaltedZones = halted };
+        return state with { Zones = zones, LockedZones = locked, HaltedZones = halted };
     }
 
     public static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Apply(EnvelopeState state, BusEvent evt)
@@ -148,7 +159,7 @@ public static class EnvelopeRules
             state = state with { RiskSilentTicks = 0, RiskLastSignMs = evt.SimTimeMs };
         }
 
-        state = TrackHalts(state, evt);
+        state = TrackZones(state, evt);
 
         switch (evt.Subject)
         {

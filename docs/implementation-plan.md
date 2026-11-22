@@ -35,7 +35,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | --- | --- | --- |
 | 0001 | Agent Framework for rationales, prompts, rubric; Ask with the model (read-only answers from an evidence chain, grounding check, preset answers) | 0b, 1b, 27 |
 | 0002 | Deterministic kernel, event components, event-driven time | 1–3 |
-| 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks, people geofence (E7, X6, X6 ahead), proximity signal (X6 on an alert, dispatch after a lifted halt), halted zones (E11) | 3–5, 10a, 18g, 19, 33, 25, 37 |
+| 0003 | Fleet commands, safety envelope, dispatch, loading point, survey report, parked trucks, people geofence (E7, X6, X6 ahead), proximity signal (X6 on an alert, dispatch after a lifted halt), halted zones (E11) | 3–5, 10a, 18g, 19, 33, 25, 37, 38 |
 | 0004 | Human decisions, crew withdrawal, shift planning (skills rules since 24), the second gate | 7, 8, 18e, 24 |
 | 0005 | Kill switch, manual dispatch; cloud link (removed in 18a) | 9, 18a |
 | 0006 | Web UI, agent feed, mine map, control room, provenance and callouts, living map and act captions, storyline (reveal, quiet window, end card), plain language, pacing (chapters) and agent chips, cards after the reveal, badge layout, people on the map and person chips, the proximity signal on screen | 10, 11, 18b–18g, 19, 22a–22c, 25 |
@@ -79,7 +79,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37 | Finished | See "Finished increments" | – | – |
+| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37, 38 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
@@ -87,14 +87,14 @@ No increment is open. Pick the next one from the sources below, with the user.
 
 The act 6 deferred on 2026-11-20 is done (increment 37, decision 0019).
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Items 29–31, 34 and 38 of the improvement plan are the backlog; move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Items 29–31 and 34 of the improvement plan are the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
 - People (22c, decision 0006): a person an agent's output is about is a `PersonChip` on the card and, if `People.HasFigure`, a figure on the map; a new output that needs a person gets a `PersonLine`. Never show a person id. A new pair of outputs where one builds on the other's finding in the same moment may need an order in `RevealQueue` like roster before window.
 - UI goes into the control room (`ControlRoom.razor`, decision 0006), not into the old pages. Decide for every new control whether an act uses it (show mode) or it is for questions (Q&A mode, `ModeControls`; `docs/storyboard.md` "Q&A · after Show summary"), and extend `showModeOnly` in `stage-run.mjs` if it is a Q&A control. The header is full at 1920×1080 (presenter's controls, site-wide switches; increment 22 had to put the KPI strip over the map instead); check every addition there with a screenshot. Use the provenance look of 18c for anything new. A new "Needs a person" item shows only after the reveal has shown its event (`NeedsAPerson`, 19). Route badges are placed by `MapLayout.BadgePoints` (19).
 - Heartbeats (20, decision 0014): every agent that is switched on and the safety host (`safety-layer`) publish one per clock tick; the kernel does not log them. A test that runs only part of `DemoComponents` (like `PanelTests`) must host the rest as they are, heartbeat included, or run the world with `FleetSimulator(watchSafetyLayer: false)`; otherwise autonomous trucks stop `fail-safe` on the third tick.
-- People's commands (21, decision 0015): `human.command` counts only from a people's source (`HumanCommand.FromPerson`); a new component that reacts to one must use it. The envelope takes `zone.lock` and the fleet `fleet.halt.lifted` only from the exclusion zone controller.
+- People's commands (21, decision 0015): `human.command` counts only from a people's source (`HumanCommand.FromPerson`); a new component that reacts to one must use it. The envelope takes `zone.lock` and the fleet `fleet.halt.lifted` only from the exclusion zone controller; the envelope also runs the controller's rules itself (`EnvelopeState.Zones`, 37 and 38), so a new way the controller locks or halts a zone reaches E1, E8 and E11 on its own.
 - A person's dispatch goes through the inbox's route pre-check (`RouteCheck`, 22a, decision 0012): a change to the envelope's rules or inputs changes the dispatch cards too; `ShowModeTests` pins that both agree.
 - Fan downtime (decisions 0016, 0017) counts planned windows (booked by the envelope or approved by a person) against an expected failure (10 h after the first rising reading, out 4 h), over the fan's horizon. A new scenario with a failing fan changes both runs' tile; check the README's table.
 - Halts (25, decision 0003): Fleet Dispatch sends a truck on when its halt is lifted (halted → idle), so a new kind of halt or lift moves trucks again on its own; the fleet holds a truck while its zone's halt or a halt naming it holds. A new world event that people should see as a step goes into `RevealQueue.IsStep`.
@@ -159,6 +159,7 @@ Notes that hold for the next increments:
 | 25 | Proximity signal (X6 on an alert, near miss in Safety Risk) | 0003, 0006, 0011 and 0016 (implementation notes), `docs/storyboard.md` (rules), README (pre-generating rationales, success measures and the radio baseline, safety envelope, fleet dispatch, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts, methane follow-up) |
 | 36 | Radio controller who re-dispatches (the baseline's tonnes) | 0016 (implementation notes), README (success measures and the radio baseline, known limitations, next steps), `docs/rehearsal-checklist.md` (business case) |
 | 37 | Back to production (act 6) | 0019 (new); 0003, 0005 and 0016 (implementation notes); `docs/storyboard.md` (act 6, end card, Q&A, rules; written first), README (projects, success measures and the radio baseline, stage operation, control room, safety officer inbox, presenter controls, safety envelope, fleet dispatch, control and resilience, expected flow, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts, act 6, end card, Q&A, business case) |
+| 38 | The envelope tracks locks itself (E1, E8) | 0003 (implementation notes), README (safety envelope, next steps) |
 
 ## Status
 
@@ -213,3 +214,4 @@ Notes that hold for the next increments:
 - [x] 26b Dispatch assigns loads and advises manned trucks
 - [x] 36 Radio controller who re-dispatches
 - [x] 37 Back to production (act 6)
+- [x] 38 The envelope tracks locks itself
