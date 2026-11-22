@@ -486,3 +486,6 @@ rationale-cache/
 .envrc
 # Stage operation: logs, process ids and recordings of scripts/demo.sh
 .demo/
+
+# Claude Code local settings (personal, never commit)
+.claude/settings.local.json
