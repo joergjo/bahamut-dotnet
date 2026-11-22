@@ -68,7 +68,9 @@ public class KpiTests
         Assert.Equal(5, kpis.StoppedMinutes, 6);
         Assert.Equal(87.0 / 92, kpis.AutonomousUtilization, 6);
         Assert.Equal(0, kpis.ExposureMinutes, 6); // crew-c left at T+08:00, before the lock at T+10:00
-        Assert.Equal(120, kpis.FanDowntimeMinutes); // fan-2a's window booked for the shift change (increment 23)
+        // fan-2a's window was booked for the shift change (increment 23), but the envelope withdrew the booking when section-2 was
+        // locked at T+10:00 (increment 34); nobody approves the window in the show, so the fan is expected to fail: 4 h unplanned.
+        Assert.Equal(240, kpis.FanDowntimeMinutes);
     }
 
     [Theory]
@@ -316,6 +318,16 @@ public class KpiTests
         Assert.Equal(120, meter.At(SimClock.Parse("T+22:00")).FanDowntimeMinutes);
         meter.Add(Event("presenter-panel-0001", Subjects.HumanCommand, "T+22:00", "presenter-panel", new HumanCommand(HumanCommand.CancelBooking, "safety-officer", Item: "maint-a")));
         Assert.Equal(240, meter.At(SimClock.Parse("T+23:00")).FanDowntimeMinutes);
+
+        // The envelope withdraws a booking (increment 34): the fan is expected to fail again. Only the envelope's withdrawal counts.
+        var withdrawn = Meter();
+        withdrawn.Add(Event("sim-0001", Subjects.SensorVentVibration, "T+00:00", ScenarioRun.Source, new VentVibration("fan-4b", "section-4", "rising")));
+        withdrawn.Add(Event("safety-envelope-0001", Subjects.MaintenanceWindowBooked, "T+00:00", "safety-envelope", booking));
+        var withdrawal = new MaintenanceWithdrawal("maint-a", "fan-4b", "section-4", booking.StartSimTimeMs, [new RuleViolation("E8", "section-4 is locked")]);
+        withdrawn.Add(Event("maintenance-0009", Subjects.MaintenanceWindowWithdrawn, "T+10:00", "maintenance", withdrawal));
+        Assert.Equal(120, withdrawn.At(SimClock.Parse("T+11:00")).FanDowntimeMinutes);
+        withdrawn.Add(Event("safety-envelope-0002", Subjects.MaintenanceWindowWithdrawn, "T+10:00", "safety-envelope", withdrawal));
+        Assert.Equal(240, withdrawn.At(SimClock.Parse("T+11:00")).FanDowntimeMinutes);
 
         // A window that starts after the failure is too late.
         var late = Meter();

@@ -337,6 +337,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             {
                 Subjects.HumanDecision => evt.Read<HumanDecision>().RecommendationId,
                 Subjects.HumanCommand => evt.Read<HumanCommand>().Item, // a cancelled booking (increment 23)
+                Subjects.MaintenanceWindowWithdrawn => evt.Read<MaintenanceWithdrawal>().WindowId, // a withdrawn booking (increment 34)
                 _ => null,
             },
             Comment = evt.Subject == Subjects.HumanDecision ? evt.Read<HumanDecision>().Comment : null,
@@ -405,6 +406,7 @@ public sealed class Feed(int capacity = Feed.DefaultCapacity)
             Subjects.RiskRecommendation => FeedTone.Alert,
             Subjects.EnvelopeVerdict => evt.Read<EnvelopeVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
             Subjects.MaintenanceVerdict => evt.Read<MaintenanceVerdict>().Approved ? FeedTone.Normal : FeedTone.Warning,
+            Subjects.MaintenanceWindowWithdrawn => FeedTone.Warning,
             Subjects.FleetRecommendation => FeedTone.Warning,
             Subjects.FleetAdvice => FeedTone.Notice,
             Subjects.ShiftRosterProposed => evt.Read<ShiftRosterProposal>().Violations.Count > 0 ? FeedTone.Warning : FeedTone.Normal,

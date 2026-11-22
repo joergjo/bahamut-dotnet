@@ -207,6 +207,8 @@ public static class PlainText
                 ? $"Booked: service {v.Equipment} {When(v.StartSimTimeMs)}"
                 : $"Service {v.Equipment} {When(v.StartSimTimeMs)}: not booked, {(v.Violations.Count == 0 ? "breaks a safety rule" : RuleText.Of(v.Violations[0]))}",
             Subjects.MaintenanceWindowBooked when evt.Read<MaintenanceWindow>() is var m => $"Booked: service {m.Equipment} {When(m.StartSimTimeMs)}",
+            Subjects.MaintenanceWindowWithdrawn when evt.Read<MaintenanceWithdrawal>() is var w =>
+                $"Booking withdrawn: service {w.Equipment} {When(w.StartSimTimeMs)}, {(w.Violations.Count == 0 ? "breaks a safety rule" : RuleText.Of(w.Violations[0]))}",
             Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is var m => m.BroughtForward
                 ? $"Repair {m.Equipment} now, needs a {m.RequiredQualification}"
                 : $"Service {m.Equipment} at the next shift change",

@@ -38,6 +38,9 @@ public static class Subjects
     /// <summary>A maintenance window the envelope let an agent book (increment 23): the proposal, unchanged, like an approved command.</summary>
     public const string MaintenanceWindowBooked = "bahamut.maint.window.booked";
 
+    /// <summary>A booking the envelope takes back (increment 34): its zone was locked, or the window broke E8-E10 when it started.</summary>
+    public const string MaintenanceWindowWithdrawn = "bahamut.maint.window.withdrawn";
+
     // Agents
     public const string RiskZone = "bahamut.risk.zone";
     public const string RiskRecommendation = "bahamut.risk.recommendation";
