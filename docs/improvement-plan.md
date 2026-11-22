@@ -21,7 +21,7 @@ The weak spot is now the **credibility of the productivity gain**, not how it is
 | Safety Risk Agent, L2: fuses gas, seismic, ventilation, proximity; alarms human-triggered | Yes. Seismic, blast, fan vibration, methane, crew presence and near misses (proximity alerts, reserve scenario) feed a TARP score; withdrawal is a person's decision. Methane is the only gas. | `SafetyRiskAgent`, `MethaneTarp`, 0004, 0011, 0003 |
 | Fleet Dispatch Agent, L3: assigns autonomous and manned trucks to loads, sequences routes | Yes. Haul cycle with queues at loading points and the crusher; load assignment by earliest finish; autonomous re-plans through the envelope (every autonomous leg is judged); advice to manned drivers, who decide. | `FleetDispatchAgent`, `HaulCycle`, 0003, 0018 |
 | Exclusion Zone Agent, L4: geofences autonomous equipment around people and blasting | Yes. Blast, seismic, gas, people in the same zone and ahead of the truck (X6), proximity alerts (X6) and a person's stop-work (X7), with lifting (X5). Start plans stay unjudged (user, 2026-11-20). | `ExclusionZoneRules`, `EnvelopeRules`, 0003, 0015 |
-| Maintenance Trigger Agent, L3: predicts failures, books windows | Yes. Books the routine window itself, checked by the envelope (E8–E10), cancellable by a person. A booking is checked only once (item 34). | `MaintenanceAgent`, 0017 |
+| Maintenance Trigger Agent, L3: predicts failures, books windows | Yes. Books the routine window itself, checked by the envelope (E8–E10), cancellable by a person. A lock withdraws a booking, and it is checked again when its window starts (item 34). | `MaintenanceAgent`, 0017 |
 | Shift Planning Agent, L2: rosters within fatigue and skills rules | Yes. 10-hour fatigue rule, supervisor per working section, fitter on shift for a failing fan. | `ShiftPlanningAgent`, 0004 |
 | Edge orchestrator, intermittent connectivity; cloud for training and cross-site | Edge: yes, everything runs offline. Cloud training and cross-site optimisation stay in the talk track (item 28 dropped). | 0005, 0010 |
 | Safety-critical logic outside the LLM | **Yes, and strongly.** Rationales, advice texts and Ask answers are text only: stateless, no tools, cached, template fallback, no effect on any decision. | 0001, 0007 |
@@ -46,7 +46,7 @@ The weak spot is now the **credibility of the productivity gain**, not how it is
     - The first loads are dumped at T+41:00 (truck-b) and T+45:00–T+47:00 (truck-d); the end card comes at T+23:00. At the end card the tile reads 0.0 / 0.0 and turns green about 50 s later at ×1, while the presenter talks.
     - `docs/rehearsal-checklist.md` ("If asked for the business case") still says "safer, with no loss in productivity" and does not mention truck-d or the tile's timing; the README says "safer and more productive". Item 36.
 4. **An agent acts in act 1.** Fleet Dispatch's advice to truck-d's driver shows at T+00:00, in the act whose key sentence is "Safety reflexes need no AI". It is about productivity, not safety, but the audience sees an agent's line in the act without AI. Check it in a stage run (item 36).
-5. **Still open from the last review:** bookings are checked once (item 34); without P3, "who may approve?", "can a process forge an approval?" and "what about worker data?" have only talk-track answers (see below).
+5. **Still open from the last review:** without P3, "who may approve?", "can a process forge an approval?" and "what about worker data?" have only talk-track answers (see below).
 
 ## Improvement plan
 
@@ -54,7 +54,7 @@ Each item is an increment in the usual workflow: branch, tests, golden log, deci
 
 ### Done
 
-From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). From the third review: 36 a radio controller who re-dispatches (observations 1, 3 and 4; the agents' advantage on truck-d is time) · 37 act 6, back to production (observation 2; the main scenario now shows an autonomous load, autonomy 72 % / 9 %). Found on the way: 38 the envelope tracks locks itself. How they work: decision records 0001, 0003, 0004, 0014–0019.
+From the first review: 19 people geofence · 20 fail-safe on stale or missing safety inputs · 21 people's stop-work, evacuation and kill switches · 22 KPI strip with radio baseline · 23 maintenance at L3 · 24 skills rules in shift planning · 27 Ask with the model. From the second review: 32 fair success measures (with 35, documentation drift) · 33 geofence ahead of the truck · 25 proximity signal · 26 haul cycle and load assignment (26a, 26b). From the third review: 36 a radio controller who re-dispatches (observations 1, 3 and 4; the agents' advantage on truck-d is time) · 37 act 6, back to production (observation 2; the main scenario now shows an autonomous load, autonomy 72 % / 9 %). Found on the way: 38 the envelope tracks locks itself. Backlog: 34 bookings stay within the envelope. How they work: decision records 0001, 0003, 0004, 0014–0019.
 
 ### P1: a productivity gain that holds up
 
@@ -78,7 +78,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 **37 · Act 6: back to production (main scenario).** Done (2026-11-21, decision 0019).
 
-**34 · Bookings stay within the envelope.**
+**34 · Bookings stay within the envelope.** Done (2026-11-22, decision 0017, implementation notes for increment 34). Decided with the user: a lock withdraws a booking at once, the window's start re-checks E8–E10, orange alone withdraws nothing (it would take back the main show's act 2 booking at T+12:00); the optional part (the fan out of service during a window) stays out.
 
 - The envelope re-checks an agent's booking when its zone is locked or turns orange or above, and at the window's start; a booking that no longer passes is withdrawn and goes to a person, as a rejected booking does today.
 - Optional: a booked window takes the fan out of service for Safety Risk (the remaining part of the original item 23).
@@ -112,7 +112,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 ### Suggested order
 
-36, 37 and 38 are done. Next, P3 for a technical follow-up session. 34 goes with whichever increment comes next.
+36, 37, 38 and 34 are done. Next, P3 for a technical follow-up session.
 
 ### Explicitly not planned
 
