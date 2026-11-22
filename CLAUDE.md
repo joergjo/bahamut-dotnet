@@ -37,31 +37,12 @@ Agent skills for .NET and the Microsoft Agent Framework are installed. Load the 
 
 ## Tests
 
-- xUnit v3 on Microsoft Testing Platform v2 (`xunit.v3.mtp-v2`); the test project is already set up for it. Run with `dotnet test`.
 - Pass `TestContext.Current.CancellationToken` to async calls in tests (xUnit analyzers flag missing tokens, and warnings are errors).
 - Golden-log tests (from increment 1) guard deterministic behaviour; update the golden file only on intended changes.
 
 ## Verifying without NuGet access (Claude cloud workspace only)
 
-The Claude cloud workspace cannot reach nuget.org. Locally with Claude Code, just use `dotnet build && dotnet test`. In the cloud workspace:
-
-- Build the package-free projects (`Contracts`, `Scenario`, `Agents.Core`, kernel, safety components) directly.
-- Compile agent logic files plus the test files into a scratch console project together with a minimal xUnit shim (`Fact`, `Theory`, `InlineData`, `TestContext.Current.CancellationToken`, the `Assert` methods in use; mark `NotNull` with `[NotNull]`) and run all `[Fact]` methods via reflection.
-- Exclude files that need packages or ASP.NET Core (NATS, YamlDotNet, Agent Framework, Blazor, `Bahamut.Web` and its tests in `FeedTests`). Those are verified by CI.
-
-## Layout
-
-- `src/Bahamut.Contracts` events, subjects, layout, bus abstraction, in-memory bus
-- `src/Bahamut.Scenario` scenario model and compiler, fleet and crew simulators
-- `src/Bahamut.Agents.Core` agent contract, host, replay, rationale providers
-- `src/Bahamut.Agents` (from increment 1) decision logic and prompt templates of all agents, package-free
-- `src/Bahamut.Demo.Kernel` (from increment 1) deterministic kernel and golden-log run, package-free
-- `src/Bahamut.Safety.*` (from increment 2) deterministic safety layer components, package-free; `Bahamut.Safety.Host` runs them on NATS
-- `src/Bahamut.Presentation` (from increment 10) event texts and UI state models (feed; later map, inbox), package-free
-- `src/Bahamut.Web` (from increment 10) Blazor Server UI (global Interactive Server)
-- `src/Bahamut.Llm` (from increment 0b) chat client factory, Agent Framework rationale provider, shared agent hosting
-- `src/Bahamut.Bus.Nats`, `src/Bahamut.Simulator`, `src/Bahamut.Agents.*` hosts
-- `scenarios/*.yaml` demo scripts; `tests/Bahamut.Tests` xUnit tests
+The cloud workspace cannot reach nuget.org; load the `cloud-verify` skill there before building or testing.
 
 ## Git workflow
 
