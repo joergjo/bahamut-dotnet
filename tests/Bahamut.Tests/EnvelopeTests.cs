@@ -50,6 +50,53 @@ public class EnvelopeTests
         Assert.Empty(Rules(World(), Command(truck, ViaSection1)));
     }
 
+    // ---- E1 and E8 from the world event (increment 38) ---------------------------------------------
+
+    private static BusEvent At(string id, string subject, string time, string source, object payload) =>
+        BusEvent.Create(id, subject, SimClock.Parse(time), source, payload);
+
+    private static EnvelopeState Feed(EnvelopeState state, params BusEvent[] events) =>
+        events.Aggregate(state, (s, e) => EnvelopeRules.Apply(s, e).State);
+
+    private static MaintenanceWindow Booking(string zone) =>
+        new("w-1", "maintenance", "0", "fan-2a", zone, "fitter", SimClock.Parse("T+20:00"), SimClock.Parse("T+24:00"), false, "test", DecisionType.Autonomous, [], "h");
+
+    [Fact]
+    public void A_gas_lock_counts_from_the_methane_reading_before_the_controllers_zone_lock_arrives()
+    {
+        // Live the controller runs in its own subscription: a proposal or a booking the reading caused through an agent can
+        // reach the envelope before the controller's zone.lock does (the race E11 had, increment 37).
+        var now = SimClock.Parse("T+10:00");
+        var state = Feed(World(), At("g-1", Subjects.SensorGas, "T+10:00", ScenarioRun.Source, new GasReading("ch4-2", "section-2", GasReading.Methane, MethaneTarp.Orange)));
+
+        Assert.Equal([EnvelopeRules.E1], Rules(state, Command("manned", ViaRamp)));
+        Assert.Equal([EnvelopeRules.E1, EnvelopeRules.E11], Rules(state, Command("auto", ViaRamp))); // the gas lock halts the zone too (X4)
+        var booking = Assert.Single(EnvelopeRules.CheckBooking(state, Booking("section-2"), now));
+        Assert.Equal((EnvelopeRules.E8, "section-2 is locked"), (booking.Rule, booking.Detail));
+
+        // The controller's own lock changes nothing; a reading below yellow releases it here as it does there.
+        state = Feed(state, At("x-1", Subjects.ZoneLock, "T+10:00", "exclusion-zone", new ZoneLock("section-2", true, "flammable gas")));
+        Assert.Equal([EnvelopeRules.E1], Rules(state, Command("manned", ViaRamp)));
+        state = Feed(state, At("g-2", Subjects.SensorGas, "T+15:00", ScenarioRun.Source, new GasReading("ch4-2", "section-2", GasReading.Methane, MethaneTarp.Yellow / 2)));
+        Assert.Empty(Rules(state, Command("manned", ViaRamp)));
+        Assert.Empty(EnvelopeRules.CheckBooking(state, Booking("section-2"), now));
+    }
+
+    [Fact]
+    public void A_persons_stop_work_locks_the_zone_from_the_command_and_only_their_resume_work_releases_it()
+    {
+        var state = Feed(World(), At("h-1", Subjects.HumanCommand, "T+05:00", ScenarioRun.Source, new HumanCommand(HumanCommand.StopWork, "safety-officer", "section-2")));
+        Assert.Equal([EnvelopeRules.E1], Rules(state, Command("manned", ViaRamp)));
+
+        // An agent's command is not a person's: it neither locks nor releases (increment 21).
+        var agents = Feed(World(), At("a-1", Subjects.HumanCommand, "T+05:00", "fleet-dispatch", new HumanCommand(HumanCommand.StopWork, "safety-officer", "section-2")));
+        Assert.Empty(Rules(agents, Command("manned", ViaRamp)));
+        Assert.Equal([EnvelopeRules.E1], Rules(Feed(state, At("a-2", Subjects.HumanCommand, "T+06:00", "fleet-dispatch", new HumanCommand(HumanCommand.ResumeWork, "safety-officer", "section-2"))), Command("manned", ViaRamp)));
+
+        state = Feed(state, At("h-2", Subjects.HumanCommand, "T+08:00", ScenarioRun.Source, new HumanCommand(HumanCommand.ResumeWork, "safety-officer", "section-2")));
+        Assert.Empty(Rules(state, Command("manned", ViaRamp)));
+    }
+
     // ---- E2 ----------------------------------------------------------------------------------------
 
     [Fact]
