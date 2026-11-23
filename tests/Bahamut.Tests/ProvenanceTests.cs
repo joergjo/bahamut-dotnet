@@ -71,6 +71,7 @@ public class ProvenanceTests
             ["fleet.cmd.approved"] = Provenance.SafetyLayer,
             ["envelope.maint.verdict"] = Provenance.SafetyLayer,
             ["maint.window.booked"] = Provenance.SafetyLayer,
+            ["maint.window.withdrawn"] = Provenance.SafetyLayer,
             ["risk.zone"] = Provenance.Agent,
             ["risk.recommendation"] = Provenance.Agent,
             ["fleet.cmd.proposed"] = Provenance.Agent,
@@ -138,16 +139,17 @@ public class ProvenanceTests
                 "safety-envelope-0004 E1–E6",
                 "exclusion-zone-0001 X4", // gas lock
                 "exclusion-zone-0002 X4", // gas halt
+                "safety-envelope-0005 E8", // fan-2a's booking withdrawn: section-2 is locked (increment 34)
                 "exclusion-zone-0003 X4", // gas lock released
                 "exclusion-zone-0004 X5", // gas halt lifted
                 "exclusion-zone-0005 X6", // proximity alert halts truck-a on the ramp (increment 25)
                 "exclusion-zone-0006 X5", // truck-a's halt lifted after 5 min without an alert
-                "safety-envelope-0005 E1–E6", // dispatch sends truck-a on once the halt is lifted
-                "safety-envelope-0006 E1–E6",
-                "safety-envelope-0007 E1–E6", // truck-a's haul-cycle legs: to the crusher at T+39:00, back at T+1:04:00 (increment 26a)
-                "safety-envelope-0008 E1–E6",
+                "safety-envelope-0006 E1–E6", // dispatch sends truck-a on once the halt is lifted
+                "safety-envelope-0007 E1–E6",
+                "safety-envelope-0008 E1–E6", // truck-a's haul-cycle legs: to the crusher at T+39:00, back at T+1:04:00 (increment 26a)
                 "safety-envelope-0009 E1–E6",
                 "safety-envelope-0010 E1–E6",
+                "safety-envelope-0011 E1–E6",
             ],
             Rules(Methane));
     }
@@ -295,16 +297,17 @@ public class ProvenanceTests
             Describe(MapAt(Methane, "T+06:00")));
         Assert.Equal(
             [
-                "maintenance-0002 Maintenance section-2 fresh: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
+                // The lock withdraws fan-2a's booking (increment 34); the window Maintenance then hands to a person keeps this callout.
                 "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-c / section-2 → section-1 / flag: no fitter on shift",
+                "safety-envelope-0005 Maintenance section-2 fresh: Maintenance · fan-2a / booking withdrawn / by the safety layer",
                 "safety-risk-0005 Risk section-2 fresh: Safety Risk · orange / from: fan-2a vibration, / methane 1.3%",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 fresh: ✓ approved",
             ],
             Describe(MapAt(Methane, "T+10:00")));
         Assert.Equal(
             [
-                "maintenance-0002 Maintenance section-2 old: Maintenance · fan-2a / repair now, needs a fitter / T+00:08:00 to T+02:08:00",
                 "shift-planning-0001 Roster section-1 old: Shift Planning · crew-c / section-2 → section-1 / flag: no fitter on shift",
+                "safety-envelope-0005 Maintenance section-2 old: Maintenance · fan-2a / booking withdrawn / by the safety layer",
                 "safety-risk-0006 Risk section-2 fresh: Safety Risk · green / from: fan-2a vibration",
                 "fleet-dispatch-0001 Fleet Dispatch crusher>decline>section-5-ramp>section-4 old: ✓ approved",
             ],

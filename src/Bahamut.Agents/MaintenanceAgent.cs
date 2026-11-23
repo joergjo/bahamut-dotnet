@@ -13,6 +13,9 @@ public sealed record FanWindow(string Fan, string Zone, string? ProposalId, bool
 {
     public bool Booked { get; init; }
 
+    /// <summary>The booked window's id while <see cref="Booked"/> (a brought-forward proposal may have taken <see cref="ProposalId"/>).</summary>
+    public string? BookingId { get; init; }
+
     public bool Cancelled { get; init; }
 
     /// <summary>The window waiting for the envelope's verdict on the booking, with its rationale's situation.</summary>
@@ -37,7 +40,9 @@ public sealed record MaintenanceState(
 /// routine slot, when nobody works there. It books once it knows the zone's risk level from Safety Risk, so the envelope, which
 /// checks the booking (E4, E6, E8-E10), knows it too. Booked, the window stands; a person may cancel it
 /// (<c>human.command</c> cancel-booking), and then the agent proposes nothing more for that fan in this run.</item>
-/// <item>If the envelope rejects the booking, the same window goes to a person instead (<see cref="DecisionType.HumanDecision"/>).</item>
+/// <item>If the envelope rejects the booking, the same window goes to a person instead (<see cref="DecisionType.HumanDecision"/>).
+/// So does a booking the envelope withdraws later (increment 34, <c>maint.window.withdrawn</c>: its zone was locked, or the window
+/// broke a rule when it started).</item>
 /// <item>If the fan's zone is at orange or above and nobody is in it, production there is stopped anyway: the agent proposes
 /// to bring the window forward to now, once per fan. That stays a person's decision (maintenance in an orange zone needs
 /// clearance for re-entry); approved, it supersedes the booking, rejected, the booking stands. This is checked on every
@@ -62,6 +67,9 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
     /// <summary>Who decides, in the rationale's words: a window a person approves.</summary>
     public const string PersonDecision = "a person approves the window";
 
+    /// <summary>The only source whose withdrawals count (the safety envelope; Bahamut.Agents does not reference it).</summary>
+    public const string SafetyEnvelopeSource = "safety-envelope";
+
     public string Name => AgentName;
 
     public string Version => "0.3.0";
@@ -79,6 +87,7 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
         Subjects.RiskZone,
         Subjects.CrewPosition,
         Subjects.MaintenanceVerdict,
+        Subjects.MaintenanceWindowWithdrawn,
         Subjects.HumanCommand,
     ];
 
@@ -118,7 +127,7 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
                 {
                     if (verdict.Approved)
                     {
-                        state = state with { Windows = state.Windows.SetItem(judged.Fan, judged with { Booked = true, Pending = null }) };
+                        state = state with { Windows = state.Windows.SetItem(judged.Fan, judged with { Booked = true, BookingId = pending.Id, Pending = null }) };
                     }
                     else
                     {
@@ -134,10 +143,25 @@ public sealed class MaintenanceAgent : IAgent<MaintenanceState>
 
                 break;
 
-            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.CancelBooking, Item: { } item }:
-                if (state.Windows.Values.FirstOrDefault(w => w.Booked && w.ProposalId == item) is { } cancelled)
+            case Subjects.MaintenanceWindowWithdrawn when evt.Source == SafetyEnvelopeSource:
+                var withdrawal = evt.Read<MaintenanceWithdrawal>();
+                if (state.Windows.Values.FirstOrDefault(w => w.Booked && w.BookingId == withdrawal.WindowId) is { } taken)
                 {
-                    state = state with { Windows = state.Windows.SetItem(cancelled.Fan, cancelled with { Booked = false, Cancelled = true }) };
+                    // The envelope took the booking back: the same window goes to a person (increment 34).
+                    var reasons = string.Join("; ", withdrawal.Violations.Select(v => v.Detail));
+                    var evidence = taken.Evidence.Add(evt.Id);
+                    var reason = $"vibration on {taken.Fan} is rising; the safety layer took back the agent's booking ({reasons})";
+                    var window = Propose(taken.Fan, taken.Zone, withdrawal.StartSimTimeMs, broughtForward: false, reason, evidence, withdrawal.WindowId, DecisionType.HumanDecision, evt);
+                    state = state with { Windows = state.Windows.SetItem(taken.Fan, taken with { ProposalId = window.Id, Booked = false, BookingId = null, Evidence = evidence }) };
+                    outputs.Add(Output(window, taken.Fan, taken.Zone, $"{reason}; next shift change is the regular slot", PersonDecision));
+                }
+
+                break;
+
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.CancelBooking, Item: { } item }:
+                if (state.Windows.Values.FirstOrDefault(w => w.Booked && w.BookingId == item) is { } cancelled)
+                {
+                    state = state with { Windows = state.Windows.SetItem(cancelled.Fan, cancelled with { Booked = false, BookingId = null, Cancelled = true }) };
                 }
 
                 break;

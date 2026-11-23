@@ -39,6 +39,10 @@ else if (Line is not null && Ask.IsBooking(Line) && Cancelled)
 {
     <p class="booking-cancelled muted">Booking cancelled by a person</p>
 }
+else if (Line is not null && Ask.IsBooking(Line) && Withdrawn)
+{
+    <p class="booking-cancelled muted">Booking withdrawn by the safety layer</p>
+}
 @* Ask with the model (increment 27): a Q&A control, after Show summary. *@
 @if (Line is not null && Controls?.Ask == true)
 {
@@ -75,10 +79,14 @@ else if (Line is not null && Ask.IsBooking(Line) && Cancelled)
 
     private static readonly string CommandSubject = EventText.ShortSubject(Subjects.HumanCommand);
 
-    // A booking the envelope made (its verdict approved it) and nobody has cancelled yet.
-    private bool CanCancel => Controls?.CancelBooking == true && Line is { Verdict.Tone: not FeedTone.Warning } line && Ask.IsBooking(line) && !Cancelled;
+    private static readonly string WithdrawnSubject = EventText.ShortSubject(Subjects.MaintenanceWindowWithdrawn);
+
+    // A booking the envelope made (its verdict approved it) that nobody has cancelled and the envelope has not withdrawn (increment 34).
+    private bool CanCancel => Controls?.CancelBooking == true && Line is { Verdict.Tone: not FeedTone.Warning } line && Ask.IsBooking(line) && !Cancelled && !Withdrawn;
 
     private bool Cancelled => Line is { } line && Entries.Any(e => e.Subject == CommandSubject && e.Decides == line.Entry.ItemId);
+
+    private bool Withdrawn => Line is { } line && Entries.Any(e => e.Subject == WithdrawnSubject && e.Decides == line.Entry.ItemId);
 
     private async Task ConfirmAsync()
     {

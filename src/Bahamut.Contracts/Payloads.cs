@@ -187,6 +187,13 @@ public sealed record EnvelopeVerdict(string CommandId, string TruckId, bool Appr
 /// </summary>
 public sealed record MaintenanceVerdict(string WindowId, string Equipment, string Zone, long StartSimTimeMs, bool Approved, IReadOnlyList<RuleViolation> Violations);
 
+/// <summary>
+/// The safety envelope takes back a booking it let an agent make (increment 34): its zone was locked before the window
+/// started (E8), or the window broke E8-E10 when it started. The agent's window then goes to a person, as a rejected
+/// booking does.
+/// </summary>
+public sealed record MaintenanceWithdrawal(string WindowId, string Equipment, string Zone, long StartSimTimeMs, IReadOnlyList<RuleViolation> Violations);
+
 // Safety layer and agents -------------------------------------------------------------------
 
 /// <summary>Zone locked or released by the exclusion zone controller. <paramref name="UntilSimTimeMs"/>: earliest release while locked.</summary>

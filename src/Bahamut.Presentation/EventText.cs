@@ -49,6 +49,8 @@ public static class EventText
             Subjects.MaintenanceVerdict when evt.Read<MaintenanceVerdict>() is var v => v.Approved
                 ? $"{v.WindowId} BOOKED"
                 : $"{v.WindowId} NOT BOOKED: {string.Join("; ", v.Violations.Select(x => $"{x.Rule} {x.Detail}"))}",
+            Subjects.MaintenanceWindowWithdrawn when evt.Read<MaintenanceWithdrawal>() is var w =>
+                $"{w.WindowId} WITHDRAWN: {string.Join("; ", w.Violations.Select(x => $"{x.Rule} {x.Detail}"))}",
             Subjects.MaintenanceWindowBooked when evt.Read<MaintenanceWindow>() is var m =>
                 $"{m.Id}: {m.Equipment} in {m.Zone} booked {SimClock.Format(m.StartSimTimeMs)}-{SimClock.Format(m.EndSimTimeMs)}",
             Subjects.RiskZone when evt.Read<RiskZone>() is var r => Inv($"{r.Zone}: {Level(r.Level)}, score {r.Score:0.00}"),

@@ -498,6 +498,9 @@ public sealed class MineMap
     private ImmutableDictionary<string, EvidenceMark> marks = ImmutableDictionary.Create<string, EvidenceMark>(StringComparer.Ordinal);
     private ImmutableList<MapCallout> callouts = [];
     private ImmutableDictionary<string, (MaintenanceWindow Window, string Agent)> windows = ImmutableDictionary.Create<string, (MaintenanceWindow, string)>(StringComparer.Ordinal);
+
+    // Bookings the envelope withdrew (increment 34): the window Maintenance then hands to a person keeps the withdrawal's callout.
+    private ImmutableHashSet<string> withdrawnBookings = ImmutableHashSet.Create<string>(StringComparer.Ordinal);
     private ImmutableList<RouteProposal> routes = [];
     private ImmutableDictionary<string, BusEvent> legs = ImmutableDictionary.Create<string, BusEvent>(StringComparer.Ordinal);
     private ImmutableList<MapEffect> effects = [];
@@ -701,11 +704,20 @@ public sealed class MineMap
         {
             var window = evt.Read<MaintenanceWindow>();
             windows = windows.SetItem(window.Id, (window, evt.Source));
+            if (window.Supersedes is { } replaced && withdrawnBookings.Contains(replaced))
+            {
+                return false;
+            }
+
             forward = forward.RemoveAll(f => f.Window.Id == window.Supersedes || f.Window.Id == window.Id);
             if (window.BroughtForward)
             {
                 forward = forward.Add((window, evt.Id));
             }
+        }
+        else if (evt.Subject == Subjects.MaintenanceWindowWithdrawn)
+        {
+            withdrawnBookings = withdrawnBookings.Add(evt.Read<MaintenanceWithdrawal>().WindowId);
         }
         else if (evt.Subject == Subjects.HumanDecision)
         {
@@ -717,7 +729,9 @@ public sealed class MineMap
             ? Callouts.Decided(evt, decided.Window, decided.Agent)
             : HumanCommand.FromPerson(evt) is { Kind: HumanCommand.CancelBooking, Item: { } item } && windows.TryGetValue(item, out var cancelled)
                 ? Callouts.Cancelled(evt, cancelled.Window, cancelled.Agent)
-                : Callouts.CalloutOf(evt, marks);
+                : evt.Subject == Subjects.MaintenanceWindowWithdrawn && windows.TryGetValue(evt.Read<MaintenanceWithdrawal>().WindowId, out var withdrawn)
+                    ? Callouts.Withdrawn(evt, withdrawn.Window, withdrawn.Agent)
+                    : Callouts.CalloutOf(evt, marks);
         if (callout is null || !Callouts.IsZone(callout.Zone))
         {
             return false;
@@ -809,6 +823,7 @@ public sealed class MineMap
         marks = marks.Clear();
         callouts = [];
         windows = windows.Clear();
+        withdrawnBookings = withdrawnBookings.Clear();
         routes = [];
         legs = legs.Clear();
         effects = [];

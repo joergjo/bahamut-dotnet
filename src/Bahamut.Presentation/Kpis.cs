@@ -187,6 +187,11 @@ public sealed class KpiMeter
             case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.CancelBooking, Item: { } cancelled }:
                 planned = planned.Remove(cancelled);
                 break;
+
+            // The envelope took a booking back (increment 34): no longer planned, unless a person approves its window again.
+            case Subjects.MaintenanceWindowWithdrawn when evt.Source == SafetyEnvelope.ComponentName:
+                planned = planned.Remove(evt.Read<MaintenanceWithdrawal>().WindowId);
+                break;
         }
     }
 

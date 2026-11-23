@@ -72,6 +72,48 @@ public class MaintenanceTests
         Assert.Contains("section-4 is locked", windows[1].Reason, StringComparison.Ordinal);
     }
 
+    private BusEvent Withdrawn(string time, MaintenanceWindow window, string source = "safety-envelope") =>
+        Event(Subjects.MaintenanceWindowWithdrawn, time, new MaintenanceWithdrawal(window.Id, window.Equipment, window.Zone, window.StartSimTimeMs, [new RuleViolation("E8", "section-4 is locked")]), source);
+
+    [Fact]
+    public void A_booking_the_envelope_withdraws_goes_to_a_person()
+    {
+        // Increment 34: the envelope takes a booking back when its zone is locked; the same window goes to a person.
+        var events = new List<BusEvent> { Crew("T-05:00", "section-4"), Risk("T+00:00", TarpLevel.Yellow), Vibration("T+11:30") };
+        var booking = Assert.Single(Windows(events));
+        events.Add(Verdict("T+11:30", booking));
+        events.Add(Withdrawn("T+13:00", booking, source: "fleet-dispatch")); // not the envelope: ignored
+        events.Add(Withdrawn("T+13:00", booking with { Id = "maint-other" })); // not this booking: ignored
+        Assert.Single(Windows(events));
+
+        events.Add(Withdrawn("T+14:00", booking));
+        var windows = Windows(events);
+        Assert.Equal([DecisionType.Autonomous, DecisionType.HumanDecision], windows.Select(w => w.DecisionType));
+        Assert.Equal((booking.StartSimTimeMs, booking.EndSimTimeMs, booking.Id, false), (windows[1].StartSimTimeMs, windows[1].EndSimTimeMs, windows[1].Supersedes, windows[1].BroughtForward));
+        Assert.Contains("took back the agent's booking (section-4 is locked)", windows[1].Reason, StringComparison.Ordinal);
+        Assert.Equal(events[^1].Id, windows[1].Evidence[^1]);
+
+        // No longer booked: a person's cancel and a second withdrawal change nothing.
+        events.Add(Cancel("T+15:00", booking.Id));
+        events.Add(Withdrawn("T+16:00", booking));
+        Assert.Equal(2, Windows(events).Count);
+    }
+
+    [Fact]
+    public void A_person_can_cancel_a_booking_after_rejecting_its_repair()
+    {
+        // The brought-forward repair takes the fan's latest proposal; the booking keeps its own id (increment 34).
+        var events = new List<BusEvent> { Risk("T+00:00", TarpLevel.Yellow), Vibration("T+11:30") };
+        var booking = Assert.Single(Windows(events));
+        events.Add(Verdict("T+11:30", booking));
+        events.Add(Risk("T+12:00", TarpLevel.Orange));
+        Assert.True(Windows(events)[1].BroughtForward);
+        events.Add(Cancel("T+20:00", booking.Id));
+        events.Add(Withdrawn("T+21:00", booking));
+
+        Assert.Equal(2, Windows(events).Count); // cancelled, so the withdrawal hands nothing to a person
+    }
+
     [Fact]
     public void An_approved_booking_stands_and_a_person_can_cancel_it()
     {

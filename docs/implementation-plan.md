@@ -1,6 +1,6 @@
 # Bahamut implementation plan
 
-As of: 2026-11-21 · Target: management cut of the demo (acts 2–6, English, about 11 minutes)
+As of: 2026-11-22 · Target: management cut of the demo (acts 2–6, English, about 11 minutes)
 
 The plan splits the demo into small increments. Each increment builds, has its own tests and ends with something that can be shown. This file keeps only what open increments need; how finished increments work is in the decision records (`docs/decisions/`) and the README.
 
@@ -49,7 +49,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0014 | Fail-safe on stale or missing safety inputs: heartbeats, untrusted risk levels (E4), fail-safe stop in the fleet | 20 |
 | 0015 | People's commands: stop-work (X7), evacuate, autonomy off/on, all agents off/on; only people's sources, locks and lifts only from the safety layer | 21 |
 | 0016 | KPI strip and radio baseline: success measures from the event stream, exposure against the safety layer's closed zones, people on the radio with fixed delays (re-dispatch since 36), autonomy as driving to work | 22, 23, 32, 33, 25, 36, 37 |
-| 0017 | Maintenance at L3: autonomous bookings within the envelope (E8–E10), a person's cancel-booking, fan downtime planned against unplanned | 23 |
+| 0017 | Maintenance at L3: autonomous bookings within the envelope (E8–E10), a person's cancel-booking, fan downtime planned against unplanned; bookings withdrawn on a lock and re-checked at the window's start | 23, 34 |
 | 0018 | Haul cycle (load, haul, dump, return; one truck at a time; autonomous legs judged by the envelope), load assignment by earliest finish, advice to manned drivers, extra trucks | 26a, 26b |
 | 0019 | Back to production (act 6): Safety Risk lets evidence age out, E11 (no autonomous route into a halted zone), switching Fleet Dispatch back on hands back its trucks, the end card after act 6 | 37 |
 
@@ -79,7 +79,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37, 38 | Finished | See "Finished increments" | – | – |
+| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37, 38, 34 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
@@ -87,7 +87,7 @@ No increment is open. Pick the next one from the sources below, with the user.
 
 The act 6 deferred on 2026-11-20 is done (increment 37, decision 0019).
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Items 29–31 and 34 of the improvement plan are the backlog; move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Items 29–31 of the improvement plan are the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -102,6 +102,7 @@ Notes that hold for the next increments:
 - Load assignment (26b, decision 0018): a new output of Fleet Dispatch shifts every later `fleet-dispatch-` event id, and a new truck every later `fleet-sim-` id; map pinned ids with the two golden logs (old against new by subject, time and payload) rather than shifting them by hand. A truck added to a scenario: `extra: true`.
 - Rationale cache (25): `demo.sh prerun` plays the hour after the script (`--run-on`), as the cache check does; a scripted run without it stops with the script.
 - Act 6 (37, decision 0019): the main script ends at T+30:30 and its run at T+1:30:00; scripted `sim-` ids run to `sim-0012` (the switch-on). A scripted step at a whole minute takes that minute's clock tick, and with it anything the tick would trigger (locks released, halts lifted, evidence ageing): place a gate half a minute after what the audience should see first. Tests that pin acts 1 to 5 use `TestScenarios.MainUpToAct6()` (without the clock, where nothing ages) or `MainScheduleWithoutAct6()` (with it, nobody switches dispatch back on). An agent's output that cites a person's live event (a switch, a decision) differs between kernel and live and misses the rationale cache: cite a world event of the same moment instead (`PanelTests` checks it). Safety Risk re-scores on every tick, so a new evidence kind needs its window; a new way a zone closes to trucks belongs in E11's inputs or its own rule.
+- Bookings (34, decision 0017): the envelope keeps the bookings it approved (`EnvelopeState.Bookings`) until their window starts and withdraws one on `maint.window.withdrawn`; a new way to close a zone to work belongs in its lock check, a new way a booking ends (like cancel or an approved repair) must drop it there, or the envelope withdraws a booking that no longer stands.
 - Agents acting on their own (decision 0017): a new autonomous action goes through the envelope as a proposal with `DecisionType.Autonomous`, gets a sibling verdict and a plain line merged with it in the activity column (`ActivityStream` matches proposal and verdict by `Feed.CommandOf`), and a person's way to take it back as a Q&A control. Two more envelope events renumber every later `safety-envelope-` id: shift the ids in the tests that pin them.
 
 ## Finished increments
@@ -160,6 +161,7 @@ Notes that hold for the next increments:
 | 36 | Radio controller who re-dispatches (the baseline's tonnes) | 0016 (implementation notes), README (success measures and the radio baseline, known limitations, next steps), `docs/rehearsal-checklist.md` (business case) |
 | 37 | Back to production (act 6) | 0019 (new); 0003, 0005 and 0016 (implementation notes); `docs/storyboard.md` (act 6, end card, Q&A, rules; written first), README (projects, success measures and the radio baseline, stage operation, control room, safety officer inbox, presenter controls, safety envelope, fleet dispatch, control and resilience, expected flow, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts, act 6, end card, Q&A, business case) |
 | 38 | The envelope tracks locks itself (E1, E8) | 0003 (implementation notes), README (safety envelope, next steps) |
+| 34 | Bookings stay within the envelope | 0017 (implementation notes), README (projects, success measures and the radio baseline, control room, human decisions, safety envelope, maintenance, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts, methane follow-up) |
 
 ## Status
 
@@ -215,3 +217,4 @@ Notes that hold for the next increments:
 - [x] 36 Radio controller who re-dispatches
 - [x] 37 Back to production (act 6)
 - [x] 38 The envelope tracks locks itself
+- [x] 34 Bookings stay within the envelope

@@ -51,6 +51,16 @@ public sealed record EnvelopeState(
     /// <summary>A person switched every agent off (site-wide kill switch, increment 21); the agents' own switches are kept.</summary>
     public bool AgentsOff { get; init; }
 
+    /// <summary>
+    /// The bookings the envelope let an agent make whose window has not started yet, by window id (increment 34). A booking
+    /// leaves when the envelope withdraws it, when its window starts, when a person cancels it or when a window a person
+    /// approved replaces it.
+    /// </summary>
+    public ImmutableSortedDictionary<string, MaintenanceWindow> Bookings { get; init; } = ImmutableSortedDictionary.Create<string, MaintenanceWindow>(StringComparer.Ordinal);
+
+    /// <summary>Windows waiting for a person that would replace a booking (a brought-forward window): proposal id to booking id.</summary>
+    public ImmutableSortedDictionary<string, string> Replacing { get; init; } = ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal);
+
     /// <summary>True when <paramref name="agent"/> has no say: its own switch is engaged, or a person switched all agents off.</summary>
     public bool IsSwitchedOff(string agent) => SwitchedOff.Contains(agent) || (AgentsOff && agent != FleetCommand.Controller);
 }
@@ -98,6 +108,12 @@ public sealed record EnvelopeOutput(string Subject, object Payload);
 /// people are in the zone during the window (a crew there now counts until its shift ends, <see cref="ShiftCalendar"/>; the
 /// next shift's roster is not known). Approved, the window goes out unchanged on <c>maint.window.booked</c>. Windows a person
 /// decides are not the envelope's business.</item>
+/// <item>A booking stays within the envelope (increment 34): the envelope keeps the bookings it approved until their window starts
+/// and withdraws one (<c>maint.window.withdrawn</c>) as soon as its zone is locked (E8), and when the window starts if it then
+/// breaks E8, E9 or E10. Maintenance then hands the window to a person, as it does a rejected booking. Orange alone does not
+/// withdraw a booking before its window: a level comes and goes, and the window is hours away. A switched-off agent or untrusted
+/// risk levels do not withdraw a booking either; they only stop new ones. A person's cancel and an approved window that replaces
+/// the booking (<c>supersedes</c>) end it without a withdrawal.</item>
 /// </list>
 /// </summary>
 public static class EnvelopeRules
@@ -154,6 +170,46 @@ public static class EnvelopeRules
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(evt);
 
+        var (judged, outputs) = Judge(state, evt);
+        var (kept, withdrawn) = Withdraw(judged, evt);
+        return withdrawn.Count == 0 ? (kept, outputs) : (kept, [.. outputs, .. withdrawn]);
+    }
+
+    /// <summary>
+    /// Increment 34: withdraws every booking whose zone is now locked (E8), and, on a clock tick, re-checks E8-E10 for every
+    /// booking whose window has started; a booking that passes then stands and is no longer watched.
+    /// </summary>
+    private static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Withdraw(EnvelopeState state, BusEvent evt)
+    {
+        if (state.Bookings.IsEmpty)
+        {
+            return (state, []);
+        }
+
+        var bookings = state.Bookings;
+        var outputs = new List<EnvelopeOutput>();
+        foreach (var booking in state.Bookings.Values)
+        {
+            var started = evt.Subject == Subjects.SimTick && booking.StartSimTimeMs <= evt.SimTimeMs;
+            IReadOnlyList<RuleViolation> broken = started
+                ? ZoneChecks(state, booking, evt.SimTimeMs)
+                : state.LockedZones.Contains(booking.Zone) ? [new(E8, $"{booking.Zone} is locked")] : [];
+            if (broken.Count > 0)
+            {
+                outputs.Add(new(Subjects.MaintenanceWindowWithdrawn, new MaintenanceWithdrawal(booking.Id, booking.Equipment, booking.Zone, booking.StartSimTimeMs, broken)));
+            }
+
+            if (broken.Count > 0 || started)
+            {
+                bookings = bookings.Remove(booking.Id);
+            }
+        }
+
+        return (state with { Bookings = bookings }, outputs);
+    }
+
+    private static (EnvelopeState State, IReadOnlyList<EnvelopeOutput> Outputs) Judge(EnvelopeState state, BusEvent evt)
+    {
         if (evt.Source == RiskSource)
         {
             state = state with { RiskSilentTicks = 0, RiskLastSignMs = evt.SimTimeMs };
@@ -168,6 +224,16 @@ public static class EnvelopeRules
 
             case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.AgentsOff or HumanCommand.AgentsOn } person:
                 return (state with { AgentsOff = person.Kind == HumanCommand.AgentsOff }, []);
+
+            case Subjects.HumanCommand when HumanCommand.FromPerson(evt) is { Kind: HumanCommand.CancelBooking, Item: { } cancelled }:
+                return (state with { Bookings = state.Bookings.Remove(cancelled) }, []);
+
+            case Subjects.HumanDecision when evt.Read<HumanDecision>() is var decision && state.Replacing.TryGetValue(decision.RecommendationId, out var replaced):
+                return (state with
+                {
+                    Bookings = decision.Outcome == DecisionOutcome.Approved ? state.Bookings.Remove(replaced) : state.Bookings,
+                    Replacing = state.Replacing.Remove(decision.RecommendationId),
+                }, []);
 
             case Subjects.ZoneLock when evt.Source == LockSource:
                 var zoneLock = evt.Read<ZoneLock>();
@@ -210,7 +276,10 @@ public static class EnvelopeRules
                 IReadOnlyList<EnvelopeOutput> booked = judged.Approved
                     ? [new(Subjects.MaintenanceVerdict, judged), new(Subjects.MaintenanceWindowBooked, window)]
                     : [new(Subjects.MaintenanceVerdict, judged)];
-                return (state, booked);
+                return (judged.Approved ? state with { Bookings = state.Bookings.SetItem(window.Id, window) } : state, booked);
+
+            case Subjects.MaintenanceWindowProposed when evt.Read<MaintenanceWindow>() is { Supersedes: { } supersedes } replacement && state.Bookings.ContainsKey(supersedes):
+                return (state with { Replacing = state.Replacing.SetItem(replacement.Id, supersedes) }, []);
 
             default:
                 return (state, []);
@@ -251,11 +320,12 @@ public static class EnvelopeRules
             missing.Add(new(E4, distrust));
         }
 
-        if (missing.Count > 0)
-        {
-            return missing;
-        }
+        return missing.Count > 0 ? missing : ZoneChecks(state, window, nowMs);
+    }
 
+    /// <summary>E8-E10 for a booking at <paramref name="nowMs"/>: locked, orange or above, people in the zone during the window.</summary>
+    private static List<RuleViolation> ZoneChecks(EnvelopeState state, MaintenanceWindow window, long nowMs)
+    {
         var violations = new List<RuleViolation>();
         if (state.LockedZones.Contains(window.Zone))
         {

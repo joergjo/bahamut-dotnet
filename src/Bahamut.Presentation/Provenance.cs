@@ -129,6 +129,7 @@ public static class Origins
                 ? RuleText.BookingChecks
                 : string.Join(' ', v.Violations.Select(x => x.Rule).Distinct(StringComparer.Ordinal)),
             Subjects.MaintenanceWindowBooked => RuleText.BookingChecks,
+            Subjects.MaintenanceWindowWithdrawn => string.Join(' ', evt.Read<MaintenanceWithdrawal>().Violations.Select(x => x.Rule).Distinct(StringComparer.Ordinal)),
             _ => null,
         };
     }

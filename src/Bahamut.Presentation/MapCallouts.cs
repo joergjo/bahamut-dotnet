@@ -260,5 +260,17 @@ internal static class Callouts
         return new MapCallout(commandEvent.Id, CalloutKind.Maintenance, agent, window.Zone, lines, [window.Id], commandEvent.SimTimeMs, Alert: false);
     }
 
+    /// <summary>
+    /// The maintenance callout after the envelope withdrew an agent's booking (increment 34): "booking withdrawn by the safety
+    /// layer". It replaces the booking's callout and carries the withdrawal's event id.
+    /// </summary>
+    public static MapCallout Withdrawn(BusEvent withdrawalEvent, MaintenanceWindow window, string agent)
+    {
+        ArgumentNullException.ThrowIfNull(withdrawalEvent);
+        ArgumentNullException.ThrowIfNull(window);
+        string[] lines = [$"{Origins.AgentDisplayName(agent)} · {window.Equipment}", "booking withdrawn", "by the safety layer"];
+        return new MapCallout(withdrawalEvent.Id, CalloutKind.Maintenance, agent, window.Zone, lines, [window.Id], withdrawalEvent.SimTimeMs, Alert: false);
+    }
+
     public static bool IsZone(string zone) => MineLayout.Zones.Contains(zone);
 }
