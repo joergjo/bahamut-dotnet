@@ -245,11 +245,11 @@ public class PanelTests
         // Act 4: the safety officer approves in the inbox at the gate, then rejects the repair at the second gate.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Recommendation }, ct, from);
         web.CatchUp();
-        await bus.PublishAsync(web.Inbox.Decide(Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!, ct);
+        await bus.PublishAsync(web.Inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!, ct);
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Repair }, ct, from);
         await WaitFor(bus, e => e.Id == "maintenance-0002", ct, from);
         web.CatchUp();
-        await bus.PublishAsync(web.Inbox.Decide(Repair, DecisionOutcome.Rejected, "Section-4 is orange and the fitter would exceed the 10-hour limit")!, ct);
+        await bus.PublishAsync(web.Inbox.Decide(SignedIn.SafetyOfficer, Repair, DecisionOutcome.Rejected, "Section-4 is orange and the fitter would exceed the 10-hour limit")!, ct);
 
         // Act 5: the presenter kills fleet dispatch at its gate.
         await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, ct, from);

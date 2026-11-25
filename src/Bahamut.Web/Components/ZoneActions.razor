@@ -19,7 +19,7 @@
     }
     else
     {
-        <p class="muted">@Status</p>
+        <p class="muted">@Status@(MayGive ? "" : " Needs the safety officer.")</p>
         <div class="zone-actions-buttons">
             @if (Zone.StoppedBy is null)
             {
@@ -58,7 +58,13 @@
     [Parameter]
     public EventCallback OnClose { get; set; }
 
-    private bool Enabled => CanSend && !Busy;
+    /// <summary>The signed-in person (increment 29): only the safety officer gives a zone command.</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
+
+    private bool MayGive => Person?.Role == Staff.SafetyOfficer;
+
+    private bool Enabled => CanSend && !Busy && MayGive;
 
     private string Status => Zone.StoppedBy is { } role
         ? $"Work stopped by the {role.Replace('-', ' ')}. {PeopleText}"
@@ -92,6 +98,9 @@
         }
 
         confirming = null;
-        await OnSend.InvokeAsync(Control.PersonCommand(kind, Zone.Zone));
+        if (Person is { } person && Control.PersonCommand(person, kind, Zone.Zone) is { } command)
+        {
+            await OnSend.InvokeAsync(command);
+        }
     }
 }

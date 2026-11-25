@@ -239,7 +239,7 @@ public class StorylineTests
     {
         var rejection = Logs[Seismic].Single(e => e.Id == "sim-0009");
         Assert.Equal(
-            new HumanDecision("maint-fan-4b-crew-sim-0001", DecisionOutcome.Rejected, "safety-officer", "Section-4 is orange and the fitter would exceed the 10-hour limit"),
+            new HumanDecision("maint-fan-4b-crew-sim-0001", DecisionOutcome.Rejected, "safety-officer", "Section-4 is orange and the fitter would exceed the 10-hour limit", "Thandi Mokoena"),
             rejection.Read<HumanDecision>());
         Assert.Equal(SimClock.Parse("T+16:00"), rejection.SimTimeMs);
 

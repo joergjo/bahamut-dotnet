@@ -163,8 +163,8 @@ public sealed record InboxSnapshot(int Run, IReadOnlyList<InboxItem> Open, IRead
 /// </summary>
 public sealed class Inbox
 {
-    /// <summary>The role every decision from this inbox carries.</summary>
-    public const string Role = "safety-officer";
+    /// <summary>The role every decision from this inbox carries: only the safety officer decides (increment 29).</summary>
+    public const string Role = Staff.SafetyOfficer;
 
     /// <summary>Source and id prefix of the inbox's events.</summary>
     public const string Source = "inbox";
@@ -264,22 +264,24 @@ public sealed class Inbox
     /// <summary>
     /// The decision event for an open item, or null if the item is unknown or already decided or sent.
     /// The item becomes <see cref="InboxItemState.Sent"/> until the decision comes back from the bus;
-    /// call <see cref="Revert"/> if publishing it failed.
+    /// call <see cref="Revert"/> if publishing it failed. It records <paramref name="person"/> (increment 29), who must be the
+    /// safety officer (<see cref="Role"/>); null for anyone else.
     /// </summary>
-    public BusEvent? Decide(string itemId, DecisionOutcome outcome, string? comment = null)
+    public BusEvent? Decide(StaffMember person, string itemId, DecisionOutcome outcome, string? comment = null)
     {
+        ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(itemId);
         BusEvent decision;
         lock (gate)
         {
-            if (items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open } item || item.Kind == InboxItemKind.DispatchTruck)
+            if (person.Role != Role || items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open } item || item.Kind == InboxItemKind.DispatchTruck)
             {
                 return null;
             }
 
             var id = $"{Source}-{itemId}";
             var at = latest ?? item.SimTimeMs;
-            decision = BusEvent.Create(id, Subjects.HumanDecision, at, Source, new HumanDecision(itemId, outcome, Role, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim()));
+            decision = BusEvent.Create(id, Subjects.HumanDecision, at, Source, new HumanDecision(itemId, outcome, Role, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), person.Name));
             items = items.Replace(item, item with { State = InboxItemState.Sent, DecisionEventId = id });
         }
 
@@ -291,16 +293,18 @@ public sealed class Inbox
     /// A person's dispatch command for an open <see cref="InboxItemKind.DispatchTruck"/> item on one of its
     /// <see cref="InboxItem.DispatchRoutes"/>, or null if the item is not open or the route is not offered. The
     /// item becomes <see cref="InboxItemState.Sent"/> until the envelope's verdict comes back; call
-    /// <see cref="Revert"/> if publishing it failed.
+    /// <see cref="Revert"/> if publishing it failed. Only the controller dispatches (increment 29); the command's reason names
+    /// <paramref name="person"/>.
     /// </summary>
-    public BusEvent? Dispatch(string itemId, IReadOnlyList<string> route)
+    public BusEvent? Dispatch(StaffMember person, string itemId, IReadOnlyList<string> route)
     {
+        ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(itemId);
         ArgumentNullException.ThrowIfNull(route);
         BusEvent command;
         lock (gate)
         {
-            if (items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open, Kind: InboxItemKind.DispatchTruck, TruckId: { } truckId } item ||
+            if (person.Role != Staff.Controller || items.FirstOrDefault(i => i.Id == itemId) is not { State: InboxItemState.Open, Kind: InboxItemKind.DispatchTruck, TruckId: { } truckId } item ||
                 !RouteCheck.For(envelope, truckId).Any(r => r.Allowed && r.Nodes.SequenceEqual(route, StringComparer.Ordinal)))
             {
                 return null;
@@ -313,7 +317,7 @@ public sealed class Inbox
                 Subjects.FleetCommandProposed,
                 latest ?? item.SimTimeMs,
                 Source,
-                new FleetCommand(commandId, truckId, [.. route], FleetCommand.Controller, "dispatched by hand from the inbox", [item.EventId]));
+                new FleetCommand(commandId, truckId, [.. route], FleetCommand.Controller, $"dispatched by hand from the inbox by {person.Name}", [item.EventId]));
             items = items.Replace(item, item with { State = InboxItemState.Sent, CommandId = commandId, Comment = $"via {string.Join(" > ", route)}", Rejection = null });
         }
 
@@ -404,7 +408,7 @@ public sealed class Inbox
                 items = items.Remove(decided).Add(decided with
                 {
                     State = decision.Outcome == DecisionOutcome.Approved ? InboxItemState.Approved : InboxItemState.Rejected,
-                    DecidedBy = evt.Source == Source ? $"{decision.Role} (inbox)" : $"{decision.Role} ({evt.Source})",
+                    DecidedBy = $"{Origins.PersonLabel(decision.Person, decision.Role)} ({(evt.Source == Source ? "inbox" : evt.Source)})",
                     Comment = decision.Comment,
                     DecisionEventId = evt.Id,
                     DecidedAtSimTimeMs = evt.SimTimeMs,

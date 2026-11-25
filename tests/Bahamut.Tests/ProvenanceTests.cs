@@ -92,7 +92,7 @@ public class ProvenanceTests
         Assert.All(feed.Where(e => e.Provenance == Provenance.Agent), e => Assert.Equal(Origins.AgentDisplayName(e.Source), e.By));
         Assert.All(feed.Where(e => e.Provenance == Provenance.SafetyLayer), e => Assert.Equal(("Safety layer", true), (e.By, e.Rule is { Length: > 0 })));
         Assert.All(feed.Where(e => e.Provenance != Provenance.SafetyLayer), e => Assert.Null(e.Rule));
-        Assert.All(feed.Where(e => e.Subject == "human.decision"), e => Assert.Equal("safety officer", e.By));
+        Assert.All(feed.Where(e => e.Subject == "human.decision"), e => Assert.Equal("T. Mokoena, safety officer", e.By));
     }
 
     [Fact]

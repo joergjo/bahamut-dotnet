@@ -16,6 +16,7 @@ var noLlm = args.Contains("--no-llm");
 var builder = WebApplication.CreateBuilder([.. args.Where(a => a != "--no-llm")]);
 var natsUrl = builder.Configuration["NATS_URL"] ?? "nats://localhost:4222";
 
+builder.Services.AddDemoSignIn();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
@@ -33,7 +34,7 @@ builder.Services.AddSingleton<BusPublisher>();
 builder.Services.AddSingleton(sp => AskService.Create(builder.Configuration, noLlm, sp.GetRequiredService<ILogger<AskService>>()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Func<CancellationToken, Task<IEventBus>>>(
-    _ => async ct => await NatsEventBus.ConnectAsync(natsUrl, "bahamut-web", ct));
+    _ => async ct => await NatsEventBus.ConnectAsync(natsUrl, BusPermissions.Web, ct));
 builder.Services.AddHostedService<FeedListener>();
 
 var app = builder.Build();
@@ -45,9 +46,12 @@ if (!app.Environment.IsDevelopment())
 
 // Runs on the presenter's machine over plain HTTP (offline stage), so no HTTPS redirection or HSTS.
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapStaticAssets();
+app.MapStaticAssets().AllowAnonymous();
+app.MapDemoSignIn();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

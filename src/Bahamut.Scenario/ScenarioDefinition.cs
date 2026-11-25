@@ -136,5 +136,8 @@ public sealed class ScenarioStep
     /// <summary>For a <c>decision:</c> step: who decides (default "safety-officer").</summary>
     public string? Role { get; set; }
 
+    /// <summary>For a <c>decision:</c> step: the person, by name (increment 29; default the control room's person in the role, <see cref="Staff"/>).</summary>
+    public string? Person { get; set; }
+
     public string? Comment { get; set; }
 }

@@ -42,7 +42,7 @@ public class HumanDecisionTests
         var log = await RunKernel(BuiltInScenarios.SeismicAfterBlast());
 
         var decision = log.First(e => e.Subject == Subjects.HumanDecision);
-        Assert.Equal(new HumanDecision(MainRecommendation, DecisionOutcome.Approved, "safety-officer", "Withdraw crew-a as recommended"), decision.Read<HumanDecision>());
+        Assert.Equal(new HumanDecision(MainRecommendation, DecisionOutcome.Approved, "safety-officer", "Withdraw crew-a as recommended", "Thandi Mokoena"), decision.Read<HumanDecision>());
 
         var withdrawal = log.Single(e => e.Source == CrewSimulator.ComponentName);
         var moved = withdrawal.Read<CrewPosition>();
@@ -251,7 +251,7 @@ public class HumanDecisionTests
 
         var evt = Assert.Single(ScenarioCompiler.Compile(scenario)).Event!;
         Assert.Equal(Subjects.HumanDecision, evt.Subject);
-        Assert.Equal(new HumanDecision("rec-1", DecisionOutcome.Rejected, "safety-officer"), evt.Read<HumanDecision>());
+        Assert.Equal(new HumanDecision("rec-1", DecisionOutcome.Rejected, "safety-officer", Person: "Thandi Mokoena"), evt.Read<HumanDecision>());
     }
 
     [Fact]

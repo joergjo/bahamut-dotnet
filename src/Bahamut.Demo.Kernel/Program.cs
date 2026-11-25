@@ -1,4 +1,5 @@
 using Bahamut.Contracts;
+using Bahamut.Contracts.Messaging;
 using Bahamut.Demo.Kernel;
 using Bahamut.Presentation;
 using Bahamut.Scenario;
@@ -13,6 +14,15 @@ using Bahamut.Scenario;
 //                  complete, 2 if entries are missing. Cache directory: --cache=, else
 //                  BAHAMUT_RATIONALE_CACHE, else rationale-cache. Model tag: --model=, else Llm__Model,
 //                  else gemma4:26b (the agent hosts' default).
+//        dotnet run --project src/Bahamut.Demo.Kernel -- --nats-config
+//   --nats-config  print the NATS server configuration rendered from the bus permissions (increment 29); the repository
+//                  keeps it in deploy/nats/nats.conf
+if (args.Contains("--nats-config"))
+{
+    Console.Write(BusPermissions.NatsConfig());
+    return 0;
+}
+
 var name = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? BuiltInScenarios.SeismicAfterBlastName;
 if (!BuiltInScenarios.Names.Contains(name))
 {

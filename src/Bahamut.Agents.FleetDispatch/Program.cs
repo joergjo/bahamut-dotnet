@@ -1,5 +1,6 @@
 using Bahamut.Agents.FleetDispatch;
 using Bahamut.Bus.Nats;
+using Bahamut.Contracts.Messaging;
 using Bahamut.Llm;
 
 // Fleet Dispatch agent on NATS. LLM settings: appsettings.json, overridable by environment variables
@@ -7,4 +8,4 @@ using Bahamut.Llm;
 await AgentHosting.RunAsync(
     new FleetDispatchAgent(),
     args,
-    async ct => await NatsEventBus.ConnectAsync(AgentHosting.NatsUrl, "bahamut-fleet-dispatch", ct));
+    async ct => await NatsEventBus.ConnectAsync(AgentHosting.NatsUrl, BusPermissions.FleetDispatch, ct));

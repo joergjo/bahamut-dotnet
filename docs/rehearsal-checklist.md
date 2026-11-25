@@ -4,7 +4,7 @@ For the management cut (acts 2–6, about 11 minutes) on the MacBook. How the sc
 
 ## The day before
 
-- [ ] `git pull` on main, then `scripts/demo.sh start` once with network access: it builds, pulls nothing new, and shows whether the rationale cache is complete.
+- [ ] `git pull` on main, then `scripts/demo.sh start` once with network access: it builds, pulls nothing new, and shows whether the rationale cache is complete. If it says "NATS runs without the bus permissions" (a NATS container from before increment 29): `scripts/demo.sh stop --nats`, then start again.
 - [ ] `docker image ls nats` lists `nats:2.11` (the show starts NATS from it offline).
 - [ ] If the cache check reports missing entries (after a scenario or prompt change): `scripts/demo.sh stop`, then `scripts/demo.sh prerun` (needs Ollama with `gemma4:26b`, about three minutes), until it reports "Complete: 19 of 19 rationales and 70 of 70 preset answers cached". The preset answers of Ask (increment 27) come after the rationales; prerun lists any answer that failed the grounding check ("NOT GROUNDED"): that preset shows the template answer, so pick another for the show.
 - [ ] Reserve scenario for follow-up questions (decision 0011): `scripts/demo.sh check --scenario=methane-section-2` must report "Complete: 9 of 9 rationales and 61 of 61 preset answers cached"; if not, `scripts/demo.sh prerun --scenario=methane-section-2`.
@@ -19,7 +19,7 @@ For the management cut (acts 2–6, about 11 minutes) on the MacBook. How the sc
 - [ ] Docker Desktop running; Wi-Fi may be off.
 - [ ] `scripts/demo.sh start --no-build --open`. It must say "demo ready" and "Complete: 19 of 19 rationales and 70 of 70 preset answers cached". A warning about the cache means the model's texts are missing: use the backup (`cp ~/bahamut-rationale-cache-*/* rationale-cache/`) and start again.
 - [ ] One browser window with the control room (`/`, opened by `--open`), mirrored to the projector at 1920×1080, zoom 100 %. The page must not scroll; if it does, check the zoom.
-- [ ] The header shows "READY" and a green bus dot. Do not press Start yet.
+- [ ] Sign in as **Thandi Mokoena** (safety officer; increment 29): the gates are hers. The header shows "T. Mokoena · safety officer", "READY" and a green bus dot. Do not press Start yet.
 - [ ] Have the fallback video open in a player, paused at the start.
 
 ## During the show
@@ -40,6 +40,8 @@ The talk track and the key sentence of every act are in `docs/storyboard.md`; th
 
 The show has no optional steps (increment 22a). Questions come after the end card: **Show summary** switches the control room to Q&A mode, which adds the site-wide switches, the zone commands, every agent's switch and the truck cards' controls (`docs/storyboard.md`, "Q&A · after Show summary"). Hide the summary to see the map; Q&A mode stays until the next Start or Reset. The clock runs on for about two minutes at ×1 after the end; heartbeats come with ticks, so do the questions that need a tick (Safety Risk back on) while it runs.
 
+- If asked "who may approve?" or "can a process forge an approval?" (increment 29): every decision on screen names the person ("T. Mokoena, safety officer"); the controls of another role are greyed ("Needs the controller"). On the bus, NATS lets only the safety host publish approvals and halts; a test shows it refusing an agent's forged approval (decision 0020).
+- Autonomy off, all agents off and the dispatch by hand are the controller's: press **Switch** in the header and pick **Pieter Botha** first (the page reloads; Q&A mode stays). Switch back to Thandi Mokoena for zone commands and Cancel booking.
 - If asked who moves the truck now: after act 6 both trucks work for Fleet Dispatch, so first press **Switch off** on its chip (as in act 5): both autonomous trucks stop and wait for a person. Under "Needs a person", "truck-a waits safely" lists one route per destination, allowed ones first (preselected), the others greyed with the reason. Press **Dispatch**: approved, the truck drives. Switching Fleet Dispatch on again hands `truck-c` back, but not `truck-a`: a person dispatched it, so it stays with people (increment 37).
 - If asked what happens when an agent the safety layer relies on fails (increment 20): with Fleet Dispatch switched off (above), press **Switch off** on the Safety Risk chip; truck-c's card now greys every route ("cannot be checked: Safety Risk is switched off") and says "No safe route right now". Press **Switch on**, wait one clock tick (about 2 s at ×1), and its routes are allowed again.
 - If asked "can you switch everything off?" or "who decides to stop work?" (increment 21): press **All agents off** in the header and **Confirm**. Every chip says "all agents off"; both autonomous trucks wait for a person; truck-a's card greys the way back to the crusher too ("cannot be checked: all agents are switched off"). Press **All agents on** and **Confirm**, wait one clock tick, and the route is allowed again; Fleet Dispatch gets back the trucks no person dispatched (increment 37). For stop-work, click a zone on the map, **Stop work**, **Confirm**: the zone is hatched "stop-work by safety-officer" and stays locked until **Resume work**. **Autonomy off** / **Autonomy on** work the same way.

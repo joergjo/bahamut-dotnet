@@ -9,10 +9,20 @@
         <NavLink href="" Match="NavLinkMatch.All">Control room</NavLink>
         <NavLink href="log">Log</NavLink>
     </nav>
+    @if (person is not null)
+    {
+        @* Who is signed in (increment 29); Switch goes back to the sign-in page, which signs the next person in. *@
+        <span class="signed-in" title="Every decision and command records this person">
+            <strong>@Staff.Short(person.Name)</strong> · @person.RoleText
+            <a href="@($"{Bahamut.Web.SignIn.Path}?returnUrl={Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri))}")" data-enhance-nav="false">Switch</a>
+        </span>
+    }
 </header>
 
 <main class="app-main">
-    @Body
+    <CascadingValue Value="person">
+        @Body
+    </CascadingValue>
 </main>
 
 <div id="blazor-error-ui" data-nosnippet>
@@ -24,4 +34,15 @@
 @code {
     /// <summary>The header section a page can fill (<c>SectionContent</c>).</summary>
     public const string HeaderSection = "app-header";
+
+    private StaffMember? person;
+
+    [CascadingParameter]
+    private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? AuthState { get; set; }
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync() =>
+        person = AuthState is null ? null : (await AuthState).User.Person();
 }

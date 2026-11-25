@@ -1,13 +1,15 @@
 # Local infrastructure for the Bahamut demo: NATS with JetStream (file storage) and monitoring on :8222.
+# deploy/nats/nats.conf (increment 29) gives every process its own user, which may publish only its own subjects.
 services:
   nats:
     image: nats:2.11
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    command: ["-c", "/etc/nats/nats.conf"]
     ports:
       - "4222:4222"
       - "8222:8222"
     volumes:
       - nats-data:/data
+      - ./deploy/nats/nats.conf:/etc/nats/nats.conf:ro
 
 volumes:
   nats-data:

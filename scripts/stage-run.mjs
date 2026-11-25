@@ -143,7 +143,7 @@ async function startRecording(show) {
 
 // ---- The show ---------------------------------------------------------------------------------------------
 // Acts 2-5 of the main scenario, all in the control room.
-async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption }) {
+async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption, signIn }) {
     // Act 2: the simulator pauses at T+12:00; the control room reveals the chain step by step (increment 18e), from the
     // seismic event to Safety Risk's recommendation, and stops there (increment 18g). Maintenance books the fan's window at the
     // shift change itself (increment 23): one activity line and a callout, no card and no "later" line.
@@ -260,6 +260,7 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     // people, as in act 5, and truck-a's card offers its routes (increment 37).
     if (qaDispatch) {
         await evaluate("[...document.querySelectorAll('.agent-chip')].find(c => c.textContent.includes('Fleet Dispatch')).querySelector('.kill-switch').click(); true");
+        await signIn('pieter-botha', 'P. Botha'); // only the controller dispatches by hand (increment 29)
         const truckA = "[...document.querySelectorAll('.inbox-item')].find(i => i.textContent.includes('truck-a waits safely'))";
         await waitFor("truck-a waits for a person", `!!${truckA}?.querySelector('button.dispatch')`, 30);
         await evaluate(`${truckA}.querySelector('button.dispatch').click(); true`);
@@ -334,6 +335,13 @@ try {
         throw new Error(`timed out waiting for: ${what}`);
     };
     const open = async path => { await send('Page.navigate', { url: `${web}/${path}` }); await sleep(1500); };
+    // The demo sign-in (increment 29): pick the person on the sign-in page; it returns to the control room.
+    const signIn = async (person, name) => {
+        await open('sign-in?returnUrl=%2F');
+        await evaluate(`document.querySelector('input[name=person][value="${person}"]').form.submit(); true`);
+        await sleep(1500);
+        await waitFor(`signed in as ${name}`, `(document.querySelector('.signed-in strong')?.textContent ?? '') === ${JSON.stringify(name)}`, 30);
+    };
     const click = async text => {
         const clicked = await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)} && !b.disabled); if (b) b.click(); return !!b; })()`);
         if (!clicked) throw new Error(`no enabled button "${text}"`);
@@ -363,6 +371,7 @@ try {
     const approveAtGate = label => decideAtGate(label, 'approve');
 
     if (shots) await mkdir(shots, { recursive: true });
+    await signIn('thandi-mokoena', 'T. Mokoena'); // the safety officer decides at the gates
     if (record) stopRecording = await startRecording(show);
 
     log(`scenario ${scenario}`);
@@ -387,7 +396,7 @@ try {
         throw new Error(`the demo plays another scenario than ${scenario} (no ${plan.crew} on the map); start it with scripts/demo.sh start --scenario=${scenario}`);
     }
 
-    await plan.show({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption });
+    await plan.show({ waitFor, click, evaluate, scene, approveAtGate, decideAtGate, state, caption, signIn });
     await waitFor('finished', `${state} === 'finished'`, 120);
     await sleep(2000);
     await scene('end');

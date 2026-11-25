@@ -99,8 +99,12 @@ launch() {
     echo "$pid"
 }
 
+# True if NATS asks for a user (increment 29: deploy/nats/nats.conf), i.e. it enforces the bus permissions.
+nats_requires_auth() { curl -fsS -m 2 "http://localhost:8222/varz" 2>/dev/null | grep -q '"auth_required": *true'; }
+
 ensure_nats() {
     if nats_monitor_up; then
+        nats_requires_auth || fail "NATS runs without the bus permissions (an older container?): scripts/demo.sh stop --nats, then start again"
         say "NATS is up"
         return
     fi

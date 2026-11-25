@@ -101,7 +101,7 @@ public class KpiTests
         [
             "T+00:05:00 | fleet.cmd.approved | radio-cmd-0001: truck-d via crusher (by controller)",
             "T+00:10:00 | fleet.cmd.approved | radio-cmd-0002: truck-d via crusher > decline > section-1 (by controller)",
-            "T+00:22:00 | human.command | shift-boss EVACUATE section-4: radio: section-4 is closed, everybody out",
+            "T+00:22:00 | human.command | shift-boss (Sipho Ndlovu) EVACUATE section-4: radio: section-4 is closed, everybody out",
         ], RadioCalls(log));
         Assert.Contains(log, e => e.Subject == Subjects.FleetHalt && e.Read<FleetHalt>() is { TruckId: "truck-a", Zone: "section-5-ramp" } && e.SimTime == "T+00:15:00");
         Assert.Contains(log, e => e.Subject == Subjects.FleetHaltLifted && e.Read<FleetHaltLifted>() is { TruckId: "truck-a" } && e.SimTime == "T+00:22:00");

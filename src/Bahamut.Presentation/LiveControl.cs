@@ -130,13 +130,15 @@ public sealed class LiveControl
     /// A person's command from the control room (increment 21): stop-work, resume-work and evacuate on a zone as the safety
     /// officer, autonomy and all agents off or on as the controller; cancel-booking on an agent's booked window (increment 23,
     /// <paramref name="item"/>) as the safety officer. Stamped with the simulator's latest time, like every panel event; the safety
-    /// layer, the simulated world and Maintenance execute it.
+    /// layer, the simulated world and Maintenance execute it. It records <paramref name="person"/> (increment 29), who must hold the
+    /// command's role (<see cref="Staff.RoleFor"/>); null otherwise.
     /// </summary>
-    public BusEvent PersonCommand(string kind, string? zone = null, string? item = null)
+    public BusEvent? PersonCommand(StaffMember person, string kind, string? zone = null, string? item = null)
     {
+        ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(kind);
-        var role = HumanCommand.ZoneKinds.Contains(kind) || kind == HumanCommand.CancelBooking ? Inbox.Role : FleetCommand.Controller;
-        return Create(Subjects.HumanCommand, new HumanCommand(kind, role, zone, Item: item));
+        var role = Staff.RoleFor(kind);
+        return person.Role == role ? Create(Subjects.HumanCommand, new HumanCommand(kind, role, zone, Item: item, Person: person.Name)) : null;
     }
 
     private BusEvent Create(string subject, object payload)

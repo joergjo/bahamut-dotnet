@@ -69,8 +69,9 @@ public static class Origins
     }
 
     /// <summary>
-    /// The label next to the provenance mark: the agent's name, "Safety layer", the person's role ("safety officer",
-    /// "controller", "presenter"), "survey" for a survey report (increment 18g), or the source for the rest of the world.
+    /// The label next to the provenance mark: the agent's name, "Safety layer", the person by name and role ("T. Mokoena, safety
+    /// officer", increment 29; the role alone for an event without a person), "survey" for a survey report (increment 18g), or the
+    /// source for the rest of the world.
     /// </summary>
     public static string LabelOf(BusEvent evt, Provenance provenance)
     {
@@ -81,14 +82,22 @@ public static class Origins
             Provenance.SafetyLayer => "Safety layer",
             Provenance.Person => evt.Subject switch
             {
-                Subjects.HumanDecision => evt.Read<HumanDecision>().Role.Replace('-', ' '),
-                Subjects.HumanCommand => evt.Read<HumanCommand>().Role.Replace('-', ' '),
+                Subjects.HumanDecision when evt.Read<HumanDecision>() is var d => PersonLabel(d.Person, d.Role),
+                Subjects.HumanCommand when evt.Read<HumanCommand>() is var c => PersonLabel(c.Person, c.Role),
                 Subjects.FleetCommandProposed => FleetCommand.Controller,
                 _ => Presenter,
             },
             _ when evt.Subject == Subjects.SurveyReport => Survey,
             _ => evt.Source,
         };
+    }
+
+    /// <summary>A person's label: "T. Mokoena, safety officer", or "safety officer" without a name.</summary>
+    public static string PersonLabel(string? person, string role)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        var roleText = role.Replace('-', ' ');
+        return person is { Length: > 0 } name ? $"{Staff.Short(name)}, {roleText}" : roleText;
     }
 
     /// <summary>The label of a survey report (increment 18g).</summary>

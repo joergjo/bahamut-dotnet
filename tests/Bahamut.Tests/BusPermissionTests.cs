@@ -1,0 +1,236 @@
+using Bahamut.Bus.Nats;
+using Bahamut.Contracts;
+using Bahamut.Contracts.Messaging;
+using Bahamut.Demo.Kernel;
+using Bahamut.Presentation;
+using Bahamut.Scenario;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Configurations;
+using DotNet.Testcontainers.Containers;
+
+namespace Bahamut.Tests;
+
+/// <summary>
+/// Increment 29, accountability and access: only the safety host publishes approvals and halts, only people's processes publish
+/// people's decisions. One table (<see cref="BusPermissions"/>) for both runs: NATS enforces it live, the kernel in tests.
+/// </summary>
+public class BusPermissionTests
+{
+    // ---- The table and the NATS config ------------------------------------------------------------------
+
+    [Fact]
+    public void The_checked_in_nats_config_is_the_one_the_table_renders()
+    {
+        var file = File.ReadAllText(Path.Combine(TestPaths.RepositoryRoot(), "deploy", "nats", "nats.conf")).ReplaceLineEndings("\n");
+        Assert.Equal(BusPermissions.NatsConfig(), file);
+    }
+
+    [Fact]
+    public void Every_component_of_both_runs_belongs_to_one_process()
+    {
+        var names = DemoComponents.Create().Concat(RadioBaseline.Components()).Select(c => c.Name).Distinct();
+        Assert.All(names, name => Assert.NotNull(BusPermissions.ForSource(name)));
+        Assert.All(BusPermissions.Principals.SelectMany(p => p.Sources).GroupBy(s => s), g => Assert.Single(g));
+    }
+
+    [Fact]
+    public void Only_the_safety_host_publishes_approvals_bookings_locks_and_halts()
+    {
+        string[] safetyOnly =
+        [
+            Subjects.FleetCommandApproved, Subjects.EnvelopeVerdict, Subjects.MaintenanceWindowBooked, Subjects.MaintenanceWindowWithdrawn,
+            Subjects.MaintenanceVerdict, Subjects.FleetHalt, Subjects.FleetHaltLifted, Subjects.ZoneLock,
+        ];
+        foreach (var subject in safetyOnly)
+        {
+            Assert.Equal([BusPermissions.Safety], BusPermissions.Live.Where(p => p.MayPublish(subject)).Select(p => p.User));
+        }
+
+        // People's decisions and commands: the control room, and the simulator for a scenario's scripted people.
+        foreach (var subject in new[] { Subjects.HumanDecision, Subjects.HumanCommand })
+        {
+            Assert.Equal([BusPermissions.Simulator, BusPermissions.Web], BusPermissions.Live.Where(p => p.MayPublish(subject)).Select(p => p.User));
+        }
+    }
+
+    [Fact]
+    public async Task Both_shows_and_the_radio_baseline_stay_within_the_table()
+    {
+        // The kernel throws on an output outside its process's subjects, so every golden-log run passes through the table; here
+        // the whole hour after each script, and the radio baseline.
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var name in BuiltInScenarios.Names)
+        {
+            var scenario = BuiltInScenarios.ByName(name);
+            var log = await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Compile(scenario), ct);
+            Assert.All(log, e => Assert.True(BusPermissions.ForSource(e.Source)?.MayPublish(e.Subject), $"{e.Source} on {e.Subject}"));
+            Assert.NotEmpty(await new DemoKernel(RadioBaseline.Components()).RunAsync(RadioBaseline.Schedule(scenario), ct));
+        }
+    }
+
+    [Fact]
+    public async Task The_kernel_refuses_an_agent_that_publishes_an_approval_itself()
+    {
+        var kernel = new DemoKernel([new Forger()]);
+        var tick = BusEvent.Create("sim-0001", Subjects.SimTick, 0, ScenarioRun.Source, new SimTick());
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => kernel.RunAsync([new ScheduledItem(0, tick, null, StepActor.World)], TestContext.Current.CancellationToken));
+        Assert.Contains("bahamut.fleet.cmd.approved", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Bahamut.Agents.FleetDispatch", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Calls itself Fleet Dispatch and answers every event with an approval of its own.</summary>
+    private sealed class Forger : IEventComponent
+    {
+        public string Name => BusPermissions.FleetDispatch;
+
+        public Task<IReadOnlyList<BusEvent>> HandleAsync(BusEvent evt, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<BusEvent>>(
+                [BusEvent.Create("fleet-dispatch-0001", Subjects.FleetCommandApproved, evt.SimTimeMs, "safety-envelope", Approval())]);
+    }
+
+    internal static FleetCommand Approval() => new("fd-cmd-0001", "truck-a", ["decline", "section-3"], BusPermissions.FleetDispatch, "forged", []);
+}
+
+/// <summary>
+/// The same table enforced by a real NATS server, started from the checked-in <c>deploy/nats/nats.conf</c> in a container
+/// (Testcontainers). Skipped locally without Docker; in CI (<c>CI</c> set) a missing Docker fails the test.
+/// </summary>
+public sealed class NatsPermissionTests : IAsyncLifetime
+{
+    private IContainer? nats;
+    private string url = "";
+
+    public async ValueTask InitializeAsync()
+    {
+        var config = await File.ReadAllBytesAsync(Path.Combine(TestPaths.RepositoryRoot(), "deploy", "nats", "nats.conf"), TestContext.Current.CancellationToken);
+        try
+        {
+            nats = new ContainerBuilder("nats:2.11")
+                .WithResourceMapping(config, FilePath.Of("/etc/nats/nats.conf"))
+                .WithCommand("-c", "/etc/nats/nats.conf")
+                .WithPortBinding(4222, assignRandomHostPort: true)
+                .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server is ready"))
+                .Build();
+            await nats.StartAsync(TestContext.Current.CancellationToken);
+            url = $"nats://{nats.Hostname}:{nats.GetMappedPublicPort(4222)}";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && Environment.GetEnvironmentVariable("CI") is null)
+        {
+            nats = null;
+            Console.WriteLine($"NATS container did not start ({ex.GetType().Name}: {ex.Message}); NATS permission tests are skipped.");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (nats is not null)
+        {
+            await nats.DisposeAsync();
+        }
+    }
+
+    private Task<NatsEventBus> Connect(string user)
+    {
+        if (nats is null)
+        {
+            Assert.Skip("Docker is not available: the NATS permission tests need a container.");
+        }
+
+        return NatsEventBus.ConnectAsync(url, user, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Publishes <paramref name="evt"/> as <paramref name="user"/>; true if the server took it.</summary>
+    private async Task<bool> TryPublish(string user, BusEvent evt)
+    {
+        await using var bus = await Connect(user);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            await bus.PublishAsync(evt, timeout.Token);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !TestContext.Current.CancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private static BusEvent Event(string id, string subject, string source, object payload) => BusEvent.Create(id, subject, 0, source, payload);
+
+    [Fact]
+    public async Task The_bus_refuses_an_approval_from_an_agent_and_takes_it_from_the_safety_host()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var listener = await Connect(BusPermissions.Web);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var received = new List<BusEvent>();
+        var listening = Task.Run(async () =>
+        {
+            await foreach (var evt in listener.SubscribeAsync(Subjects.All, stop.Token))
+            {
+                received.Add(evt);
+                if (evt.Subject == Subjects.FleetCommandApproved)
+                {
+                    break;
+                }
+            }
+        }, ct);
+        await Task.Delay(200, ct); // the subscription reaches the server
+
+        // Fleet Dispatch forges the envelope's approval, source and all: refused.
+        var forged = Event("safety-envelope-0001", Subjects.FleetCommandApproved, "safety-envelope", BusPermissionTests.Approval());
+        Assert.False(await TryPublish(BusPermissions.FleetDispatch, forged));
+
+        // The safety host's own approval goes through, and it is the first and only approval anyone sees.
+        var real = Event("safety-envelope-0002", Subjects.FleetCommandApproved, "safety-envelope", BusPermissionTests.Approval());
+        Assert.True(await TryPublish(BusPermissions.Safety, real));
+        await listening.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        Assert.Equal("safety-envelope-0002", Assert.Single(received, e => e.Subject == Subjects.FleetCommandApproved).Id);
+    }
+
+    [Fact]
+    public async Task An_agent_cannot_halt_the_fleet_decide_for_a_person_or_delete_the_audit_trail()
+    {
+        var halt = Event("exclusion-zone-0001", Subjects.FleetHalt, "exclusion-zone", new FleetHalt("section-3", "forged"));
+        Assert.False(await TryPublish(BusPermissions.SafetyRisk, halt));
+
+        var decision = Event("inbox-0001", Subjects.HumanDecision, Inbox.Source, new HumanDecision("rec-0001", DecisionOutcome.Approved, Inbox.Role));
+        Assert.False(await TryPublish(BusPermissions.Maintenance, decision));
+        Assert.True(await TryPublish(BusPermissions.Web, decision));
+
+        // The JetStream API: an agent may set up the stream, never delete or purge it.
+        var ct = TestContext.Current.CancellationToken;
+        Assert.NotNull(nats);
+        await using var raw = new NATS.Client.Core.NatsConnection(new NATS.Client.Core.NatsOpts
+        {
+            Url = url,
+            AuthOpts = new NATS.Client.Core.NatsAuthOpts { Username = BusPermissions.ShiftPlanning, Password = BusPermissions.DemoPassword(BusPermissions.ShiftPlanning) },
+        });
+        var js = new NATS.Client.JetStream.NatsJSContext(raw);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAnyAsync<Exception>(async () => await js.DeleteStreamAsync(NatsEventBus.StreamName, timeout.Token));
+        Assert.Equal(NatsEventBus.StreamName, (await js.GetStreamAsync(NatsEventBus.StreamName, cancellationToken: ct)).Info.Config.Name);
+    }
+
+    [Fact]
+    public async Task Every_process_connects_with_its_demo_password_and_publishes_its_own_subjects()
+    {
+        foreach (var principal in BusPermissions.Live)
+        {
+            var own = principal.Publish.First(s => !s.Contains('*', StringComparison.Ordinal) && !s.Contains('>', StringComparison.Ordinal));
+            Assert.True(await TryPublish(principal.User, Event($"{principal.User}-0001", own, principal.Sources[0], new SimTick())), $"{principal.User} on {own}");
+        }
+
+        var wrong = new NATS.Client.Core.NatsConnection(new NATS.Client.Core.NatsOpts
+        {
+            Url = url,
+            AuthOpts = new NATS.Client.Core.NatsAuthOpts { Username = BusPermissions.Safety, Password = "wrong" },
+            MaxReconnectRetry = 0,
+        });
+        await Assert.ThrowsAnyAsync<Exception>(async () => await wrong.ConnectAsync());
+        await wrong.DisposeAsync();
+    }
+}

@@ -17,6 +17,9 @@ namespace Bahamut.Demo.Kernel;
 /// carry nothing but the time, and what they cause (a truck arriving, a lock released) is logged. The same goes for the
 /// heartbeats they trigger (increment 20): their absence is what matters, and what it causes (a fail-safe stop, an E4
 /// rejection) is logged.
+/// <para>The bus permissions hold here too (increment 29, <see cref="BusPermissions"/>): an output on a subject its component's
+/// process may not publish stops the run, as NATS refuses it live. Scheduled events are not checked: tests feed forged ones on
+/// purpose, to show that the components ignore what does not come from the right source.</para>
 /// </summary>
 public sealed class DemoKernel
 {
@@ -71,6 +74,12 @@ public sealed class DemoKernel
                 {
                     foreach (var output in await component.HandleAsync(evt, cancellationToken))
                     {
+                        if (BusPermissions.ForSource(component.Name) is { } process && !process.MayPublish(output.Subject))
+                        {
+                            throw new InvalidOperationException(
+                                $"{component.Name} published {output.Id} on {output.Subject}, which its process ({process.Process}) may not publish (BusPermissions).");
+                        }
+
                         if (output.SimTimeMs != evt.SimTimeMs)
                         {
                             throw new InvalidOperationException(

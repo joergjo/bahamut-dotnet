@@ -81,6 +81,7 @@ steps:
     decision: approved
     recommendation: rec-section-2-orange-sim-0007
     role: safety-officer
+    person: Thandi Mokoena
     comment: Withdraw crew-c as recommended
 
   # Methane passes the limit: the exclusion zone controller locks section-2 and halts autonomous
