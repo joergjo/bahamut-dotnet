@@ -52,6 +52,8 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0017 | Maintenance at L3: autonomous bookings within the envelope (E8–E10), a person's cancel-booking, fan downtime planned against unplanned; bookings withdrawn on a lock and re-checked at the window's start | 23, 34 |
 | 0018 | Haul cycle (load, haul, dump, return; one truck at a time; autonomous legs judged by the envelope), load assignment by earliest finish, advice to manned drivers, extra trucks | 26a, 26b |
 | 0019 | Back to production (act 6): Safety Risk lets evidence age out, E11 (no autonomous route into a halted zone), switching Fleet Dispatch back on hands back its trucks, the end card after act 6 | 37 |
+| 0020 | Accountability and access: named people, one role each, demo sign-in, one permission table for NATS and the kernel | 29 |
+| 0021 | Worker data: two streams with their retention, only the safety officer sees a worker's hours | 31 |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -79,7 +81,7 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37, 38, 34, 29 | Finished | See "Finished increments" | – | – |
+| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37, 38, 34, 29, 31 | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
@@ -87,7 +89,7 @@ No increment is open. Pick the next one from the sources below, with the user.
 
 The act 6 deferred on 2026-11-20 is done (increment 37, decision 0019).
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Items 30 and 31 of the improvement plan are the backlog; move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Item 30 of the improvement plan is the backlog; move one here when it is picked, with the user.
 
 Notes that hold for the next increments:
 
@@ -104,6 +106,7 @@ Notes that hold for the next increments:
 - Act 6 (37, decision 0019): the main script ends at T+30:30 and its run at T+1:30:00; scripted `sim-` ids run to `sim-0012` (the switch-on). A scripted step at a whole minute takes that minute's clock tick, and with it anything the tick would trigger (locks released, halts lifted, evidence ageing): place a gate half a minute after what the audience should see first. Tests that pin acts 1 to 5 use `TestScenarios.MainUpToAct6()` (without the clock, where nothing ages) or `MainScheduleWithoutAct6()` (with it, nobody switches dispatch back on). An agent's output that cites a person's live event (a switch, a decision) differs between kernel and live and misses the rationale cache: cite a world event of the same moment instead (`PanelTests` checks it). Safety Risk re-scores on every tick, so a new evidence kind needs its window; a new way a zone closes to trucks belongs in E11's inputs or its own rule.
 - Bookings (34, decision 0017): the envelope keeps the bookings it approved (`EnvelopeState.Bookings`) until their window starts and withdraws one on `maint.window.withdrawn`; a new way to close a zone to work belongs in its lock check, a new way a booking ends (like cancel or an approved repair) must drop it there, or the envelope withdraws a booking that no longer stands.
 - Bus permissions and people (29, decision 0020): a new subject needs its publisher in `BusPermissions` (the kernel stops a run otherwise), then `dotnet run --project src/Bahamut.Demo.Kernel -- --nats-config > deploy/nats/nats.conf`; a new component needs its process there too. A new control that changes the mine takes the signed-in person (`[CascadingParameter] StaffMember? Person`), is disabled outside its role and records the person on its event.
+- Worker data (31, decision 0021): a new subject's first token must go into one of `AuditStreams`' two streams (`WorkerDataTests` fails otherwise); data about workers goes to `BAHAMUT_PEOPLE`. New text on screen that shows a worker's hours goes through `WorkerData` with the signed-in person. A change to `nats.conf` needs the NATS container restarted (`demo.sh` refuses an older one).
 - Agents acting on their own (decision 0017): a new autonomous action goes through the envelope as a proposal with `DecisionType.Autonomous`, gets a sibling verdict and a plain line merged with it in the activity column (`ActivityStream` matches proposal and verdict by `Feed.CommandOf`), and a person's way to take it back as a Q&A control. Two more envelope events renumber every later `safety-envelope-` id: shift the ids in the tests that pin them.
 
 ## Finished increments
@@ -164,6 +167,7 @@ Notes that hold for the next increments:
 | 38 | The envelope tracks locks itself (E1, E8) | 0003 (implementation notes), README (safety envelope, next steps) |
 | 34 | Bookings stay within the envelope | 0017 (implementation notes), README (projects, success measures and the radio baseline, control room, human decisions, safety envelope, maintenance, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts, methane follow-up) |
 | 29 | Accountability and access (named people, sign-in, bus permissions) | 0020 (new), README (guiding principles, projects, getting started, stage operation, control room, human decisions, known limitations, next steps), `docs/rehearsal-checklist.md`, `docs/improvement-plan.md` (talk track) |
+| 31 | POPIA and union notes (worker data's stream and retention, hours only for the safety officer) | 0021 (new), `docs/governance.md` (new), README (guiding principles, projects, stage operation, control room, known limitations, next steps), `docs/rehearsal-checklist.md` (Q&A), `docs/improvement-plan.md` |
 
 ## Status
 
@@ -221,3 +225,4 @@ Notes that hold for the next increments:
 - [x] 38 The envelope tracks locks itself
 - [x] 34 Bookings stay within the envelope
 - [x] 29 Accountability and access
+- [x] 31 POPIA and union notes
