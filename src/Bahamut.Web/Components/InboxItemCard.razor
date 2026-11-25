@@ -33,7 +33,7 @@
         }
         else if (Item.Flag is { } flag)
         {
-            <p class="flag">@flag</p>
+            <p class="flag">@WorkerData.For(flag, Person)</p>
         }
         @if (Item.Rationale is { } why)
         {
@@ -65,7 +65,7 @@
             <ul class="flags">
                 @foreach (var flag in Item.Flags)
                 {
-                    <li>@flag</li>
+                    <li>@WorkerData.For(flag, Person)</li>
                 }
             </ul>
         }
@@ -74,7 +74,7 @@
             <ul class="flags conflicts">
                 @foreach (var conflict in Item.ConflictFlags)
                 {
-                    <li>@conflict</li>
+                    <li>@WorkerData.For(conflict, Person)</li>
                 }
             </ul>
         }
@@ -199,7 +199,10 @@
 
     private bool ShowsDispatch => Controls?.Dispatch ?? true;
 
-    /// <summary>The signed-in person (increment 29): the safety officer decides, the controller dispatches by hand.</summary>
+    /// <summary>
+    /// The signed-in person (increment 29): the safety officer decides, the controller dispatches by hand. Only the safety
+    /// officer sees a worker's hours in a flag (increment 31).
+    /// </summary>
     [CascadingParameter]
     public StaffMember? Person { get; set; }
 
