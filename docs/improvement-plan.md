@@ -88,7 +88,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 **28 · Store-and-forward to the cloud.** *Dropped (user, 2026-11-19): the system works only on site. Cloud training and cross-site optimisation stay in the talk track.*
 
-**29 · Accountability and access.**
+**29 · Accountability and access.** Done (2026-11-25, decision 0020). Decided with the user: pick a person to sign in (one role each, controls outside the role disabled), the scripted decisions name the safety officer, one permission table for NATS and the kernel, the forged approval tested against NATS in a container (Testcontainers).
 
 - Named demo sign-in for the control room, with roles: safety officer, controller, presenter. `human.decision` and `human.command` record the person as well as the role.
 - NATS accounts or permissions so that only the envelope publishes `fleet.cmd.approved` and only the exclusion zone controller publishes `fleet.halt` (in `compose.yaml`).
@@ -106,13 +106,13 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 ### Talk track until P3 exists
 
-- "Who may approve?": the demo has roles, not sign-ins; in production every decision carries a named person (item 29).
-- "Can a process forge an approval?": in the demo the bus is open; in production NATS permissions let only the safety layer publish approvals and halts (item 29).
+- "Who may approve?": since item 29 every decision and command names the person signed in, and only the safety officer decides; in production the mine's identity provider signs people in.
+- "Can a process forge an approval?": since item 29 NATS lets only the safety host publish approvals and halts, and a test shows the bus refusing an agent's forged approval; in production with per-process credentials from a secret store.
 - "What about worker data?": crews are pseudonymous; fatigue data serves the fatigue rule only, with retention and role-based visibility in production (item 31).
 
 ### Suggested order
 
-36, 37, 38 and 34 are done. Next, P3 for a technical follow-up session.
+36, 37, 38, 34 and 29 are done. Next, 30 or 31 (31 can start now that roles exist).
 
 ### Explicitly not planned
 
