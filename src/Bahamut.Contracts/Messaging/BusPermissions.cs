@@ -35,11 +35,15 @@ public static class BusPermissions
     public static IReadOnlyList<string> Subscribe { get; } = [Subjects.All, "_INBOX.>"];
 
     /// <summary>
-    /// The JetStream API calls every host makes on connect (<c>CreateOrUpdateStreamAsync</c> on the stream <c>BAHAMUT</c>).
-    /// Deleting or purging the stream, or deleting a message from it, is not allowed: the audit trail stays whole.
+    /// The JetStream API calls every host makes on connect (<c>CreateOrUpdateStreamAsync</c> on each of
+    /// <see cref="AuditStreams.All"/>, increment 31). Deleting or purging a stream, or deleting a message from it, is not
+    /// allowed: the audit trail stays whole, and only a stream's retention (its <c>MaxAge</c>) removes messages.
     /// </summary>
     public static IReadOnlyList<string> StreamSetup { get; } =
-        ["$JS.API.INFO", "$JS.API.STREAM.INFO.BAHAMUT", "$JS.API.STREAM.CREATE.BAHAMUT", "$JS.API.STREAM.UPDATE.BAHAMUT"];
+    [
+        "$JS.API.INFO",
+        .. AuditStreams.All.SelectMany(s => new[] { $"$JS.API.STREAM.INFO.{s.Name}", $"$JS.API.STREAM.CREATE.{s.Name}", $"$JS.API.STREAM.UPDATE.{s.Name}" }),
+    ];
 
     public static IReadOnlyList<BusPrincipal> Principals { get; } =
     [

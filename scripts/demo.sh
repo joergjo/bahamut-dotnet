@@ -102,9 +102,24 @@ launch() {
 # True if NATS asks for a user (increment 29: deploy/nats/nats.conf), i.e. it enforces the bus permissions.
 nats_requires_auth() { curl -fsS -m 2 "http://localhost:8222/varz" 2>/dev/null | grep -q '"auth_required": *true'; }
 
+# True if the compose NATS container started before deploy/nats/nats.conf last changed: NATS reads its config only at start,
+# so it still enforces older permissions (increment 31 added the worker-data stream). False if NATS is not ours or unknown.
+nats_older_than_config() {
+    local id started conf_mtime started_epoch
+    command -v docker >/dev/null || return 1
+    id=$(cd "$ROOT" && docker compose ps -q nats 2>/dev/null) || return 1
+    [ -n "$id" ] || return 1
+    started=$(docker inspect -f '{{.State.StartedAt}}' "$id" 2>/dev/null) || return 1
+    started="${started:0:19}"
+    started_epoch=$(TZ=UTC date -j -f "%Y-%m-%dT%H:%M:%S" "$started" +%s 2>/dev/null || TZ=UTC date -d "${started}Z" +%s 2>/dev/null) || return 1
+    conf_mtime=$(stat -c %Y "$ROOT/deploy/nats/nats.conf" 2>/dev/null || stat -f %m "$ROOT/deploy/nats/nats.conf" 2>/dev/null) || return 1
+    [ "$started_epoch" -lt "$conf_mtime" ]
+}
+
 ensure_nats() {
     if nats_monitor_up; then
         nats_requires_auth || fail "NATS runs without the bus permissions (an older container?): scripts/demo.sh stop --nats, then start again"
+        nats_older_than_config && fail "NATS runs an older deploy/nats/nats.conf (it reads it only at start): scripts/demo.sh stop --nats, then start again"
         say "NATS is up"
         return
     fi

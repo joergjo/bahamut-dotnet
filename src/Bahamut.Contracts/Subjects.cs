@@ -1,6 +1,9 @@
 namespace Bahamut.Contracts;
 
-/// <summary>All bus subjects. Everything lives below "bahamut." so one JetStream stream captures the audit trail.</summary>
+/// <summary>
+/// All bus subjects. Everything lives below "bahamut."; two JetStream streams keep it, split by the subject's first token
+/// (increment 31, <c>Messaging.AuditStreams</c>): a new first token must go into one of them.
+/// </summary>
 public static class Subjects
 {
     public const string Prefix = "bahamut";
