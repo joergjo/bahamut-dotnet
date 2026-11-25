@@ -33,7 +33,7 @@ builder.Services.AddSingleton<BusPublisher>();
 builder.Services.AddSingleton(sp => AskService.Create(builder.Configuration, noLlm, sp.GetRequiredService<ILogger<AskService>>()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Func<CancellationToken, Task<IEventBus>>>(
-    _ => async ct => await NatsEventBus.ConnectAsync(natsUrl, "bahamut-web", ct));
+    _ => async ct => await NatsEventBus.ConnectAsync(natsUrl, BusPermissions.Web, ct));
 builder.Services.AddHostedService<FeedListener>();
 
 var app = builder.Build();

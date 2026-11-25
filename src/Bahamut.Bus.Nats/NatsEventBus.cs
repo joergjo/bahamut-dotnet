@@ -26,9 +26,19 @@ public sealed class NatsEventBus : IEventBus
         _jetStream = new NatsJSContext(connection);
     }
 
-    public static async Task<NatsEventBus> ConnectAsync(string url, string clientName, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Connects as the bus user <paramref name="user"/> (increment 29, <see cref="BusPermissions"/>): NATS lets the process publish
+    /// only its own subjects. It signs in with the user's demo password.
+    /// </summary>
+    public static async Task<NatsEventBus> ConnectAsync(string url, string user, CancellationToken cancellationToken = default)
     {
-        var connection = new NatsConnection(new NatsOpts { Url = url, Name = clientName });
+        BusPermissions.For(user);
+        var connection = new NatsConnection(new NatsOpts
+        {
+            Url = url,
+            Name = $"bahamut-{user}",
+            AuthOpts = new NatsAuthOpts { Username = user, Password = BusPermissions.DemoPassword(user) },
+        });
         await connection.ConnectAsync();
 
         var bus = new NatsEventBus(connection);
