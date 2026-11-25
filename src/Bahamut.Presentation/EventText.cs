@@ -57,9 +57,9 @@ public static class EventText
             Subjects.RiskRecommendation when evt.Read<RiskRecommendation>() is var r =>
                 $"{r.Zone}: {r.Tarp.Id} {Level(r.Tarp.Level)} -> {r.Recommendation} [{Kebab(r.DecisionType)}]",
             Subjects.HumanDecision when evt.Read<HumanDecision>() is var d =>
-                $"{d.Role} {Kebab(d.Outcome).ToUpperInvariant()} {d.RecommendationId}{(d.Comment is null ? "" : $": {d.Comment}")}",
+                $"{d.Role}{By(d.Person)} {Kebab(d.Outcome).ToUpperInvariant()} {d.RecommendationId}{(d.Comment is null ? "" : $": {d.Comment}")}",
             Subjects.HumanCommand when evt.Read<HumanCommand>() is var c =>
-                $"{c.Role} {c.Kind.ToUpperInvariant()}{(c.Zone is null ? "" : $" {c.Zone}")}{(c.Item is null ? "" : $" {c.Item}")}{(c.Comment is null ? "" : $": {c.Comment}")}",
+                $"{c.Role}{By(c.Person)} {c.Kind.ToUpperInvariant()}{(c.Zone is null ? "" : $" {c.Zone}")}{(c.Item is null ? "" : $" {c.Item}")}{(c.Comment is null ? "" : $": {c.Comment}")}",
             Subjects.Control when evt.Read<ControlCommand>() is var c => c.Target is null ? c.Action : $"{c.Action} {c.Target}",
             Subjects.SimStatus when evt.Read<SimStatus>() is var s => s.State switch
             {
@@ -126,6 +126,9 @@ public static class EventText
     }
 
     private static string Level(TarpLevel level) => level.ToString().ToLowerInvariant();
+
+    /// <summary>" (Thandi Mokoena)" after a person's role (increment 29), or nothing for an event without a person.</summary>
+    private static string By(string? person) => person is { Length: > 0 } ? $" ({person})" : "";
 
     private static string Kebab<TEnum>(TEnum value) where TEnum : struct, Enum => JsonNamingPolicy.KebabCaseLower.ConvertName(value.ToString());
 

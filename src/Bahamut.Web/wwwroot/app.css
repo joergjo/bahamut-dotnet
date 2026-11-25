@@ -615,3 +615,15 @@ h1:focus { outline: none; }
 .cancel-booking { margin-top: 0.4rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.8rem; cursor: default; }
 .cancel-booking-button { font-size: 0.8rem; padding: 0.15rem 0.5rem; }
 .booking-cancelled { margin: 0.3rem 0 0; font-size: 0.8rem; }
+
+/* Increment 29: the demo sign-in and who is signed in. */
+.app-header .signed-in { flex: none; color: var(--muted); white-space: nowrap; }
+.app-header .signed-in strong { color: var(--person); }
+.app-header .signed-in a { color: var(--accent); margin-left: 0.4rem; }
+.sign-in { max-width: 44rem; margin: 4rem auto; }
+.sign-in h1 { margin-bottom: 0.25rem; }
+.sign-in-people { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
+.sign-in-people form { margin: 0; }
+.sign-in-person { width: 100%; display: grid; gap: 0.2rem; text-align: left; padding: 0.9rem 1.1rem; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font: inherit; }
+.sign-in-person:hover, .sign-in-person:focus-visible { border-color: var(--person); }
+.sign-in-person strong { font-size: 1.15rem; }

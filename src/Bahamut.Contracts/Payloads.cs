@@ -269,7 +269,14 @@ public enum DecisionOutcome
 /// A person's decision on a recommendation (safety officer, controller). Scripted in kernel runs,
 /// from the inbox live. Only the simulated world acts on it; agents may only take note.
 /// </summary>
-public sealed record HumanDecision(string RecommendationId, DecisionOutcome Outcome, string Role, string? Comment = null);
+/// <param name="Person">Who decided, by name (increment 29, <see cref="Staff"/>): the person signed in to the control room, or the
+/// scenario's scripted person. Null (and not serialized) only for events written before increment 29.</param>
+public sealed record HumanDecision(
+    string RecommendationId,
+    DecisionOutcome Outcome,
+    string Role,
+    string? Comment = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Person = null);
 
 /// <summary>
 /// A command a person starts on <c>bahamut.human.command</c> (increment 21), not an answer to a recommendation. Only a person
@@ -287,15 +294,18 @@ public sealed record HumanDecision(string RecommendationId, DecisionOutcome Outc
 /// <item><see cref="CancelBooking"/> (with <paramref name="Item"/>, increment 23): a person takes back what an agent did on its
 /// own, a maintenance window it booked. Maintenance drops the booking and does not book that equipment again in this run.</item>
 /// </list>
-/// <paramref name="Role"/> stands for the person (the demo has no log-in), e.g. "safety-officer" or "controller".
+/// <paramref name="Role"/> is the role the person acted in, e.g. "safety-officer" or "controller"; <paramref name="Person"/> who
+/// it was, by name (increment 29, <see cref="Staff"/>).
 /// </summary>
 /// <param name="Item">The id of what the command acts on: the booked window for <see cref="CancelBooking"/>; else null (and not serialized).</param>
+/// <param name="Person">Who gave the command, by name; null (and not serialized) only for events written before increment 29.</param>
 public sealed record HumanCommand(
     string Kind,
     string Role,
     string? Zone = null,
     string? Comment = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Item = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Item = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Person = null)
 {
     public const string StopWork = "stop-work";
     public const string ResumeWork = "resume-work";

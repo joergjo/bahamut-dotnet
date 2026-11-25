@@ -113,7 +113,7 @@ public class InboxTests
 
         // The inbox stamps its decision with the gate's time. (No agents run here; the recommendation comes from the golden log.)
         var inbox = Fill([.. bus.Log, Golden.Value.Single(e => e.Id == "safety-risk-0003")]);
-        var decision = inbox.Decide(Recommendation, DecisionOutcome.Approved, "go")!;
+        var decision = inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Approved, "go")!;
         Assert.Equal(waiting.SimTimeMs, decision.SimTimeMs);
         await bus.PublishAsync(decision, ct);
 
@@ -123,7 +123,7 @@ public class InboxTests
             (SimClock.Parse("T+16:00"), (DecisionOutcome?)DecisionOutcome.Rejected, "Section-4 is orange and the fitter would exceed the 10-hour limit"),
             (repairGate.SimTimeMs, repairGate.Read<SimStatus>().ScriptedOutcome, repairGate.Read<SimStatus>().ScriptedComment));
         inbox = Fill([.. bus.Log, Golden.Value.Single(e => e.Id == "safety-risk-0003"), Golden.Value.Single(e => e.Id == "maintenance-0002")]);
-        await bus.PublishAsync(inbox.Decide(Repair, DecisionOutcome.Rejected, "no")!, ct);
+        await bus.PublishAsync(inbox.Decide(SignedIn.SafetyOfficer, Repair, DecisionOutcome.Rejected, "no")!, ct);
         await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
         var log = bus.Log;
@@ -194,7 +194,7 @@ public class InboxTests
         // What the inbox has seen when the simulator waits at T+15:00.
         var inbox = Fill([.. Golden.Value.TakeWhile(e => e.Id != ScriptedDecisionId), Status("sim-status-0003", gateTime, new SimStatus(SimState.Waiting, null, "safety-officer", Recommendation))]);
         Assert.Equal(Recommendation, inbox.Snapshot.Gate?.WaitingFor);
-        var decision = inbox.Decide(Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!;
+        var decision = inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Approved, "Withdraw crew-a as recommended")!;
         items[index] = new ScheduledItem(decision.SimTimeMs, decision, null, StepActor.SafetyOfficer);
 
         var live = await new DemoKernel(DemoComponents.Create()).RunAsync(items, ct);
@@ -230,7 +230,7 @@ public class InboxTests
         Assert.Equal((InboxItemKind.ShiftRoster, 1, false), (roster.Kind, roster.Flags.Count, roster.Effect.ApproveHasEffect));
 
         var withdraw = inbox.Decided.Single(i => i.Id == Recommendation);
-        Assert.Equal((InboxItemState.Approved, InboxItemKind.WithdrawCrew, TarpLevel.Orange, "safety-officer (simulator)", ScriptedDecisionId),
+        Assert.Equal((InboxItemState.Approved, InboxItemKind.WithdrawCrew, TarpLevel.Orange, "T. Mokoena, safety officer (simulator)", ScriptedDecisionId),
             (withdraw.State, withdraw.Kind, withdraw.Level, withdraw.DecidedBy, withdraw.DecisionEventId));
         Assert.True(withdraw.Effect.ApproveHasEffect);
         Assert.NotNull(withdraw.Rationale);
@@ -249,10 +249,16 @@ public class InboxTests
         var changes = 0;
         inbox.Changed += () => changes++;
 
-        var decision = inbox.Decide(Recommendation, DecisionOutcome.Rejected, "  Hold on  ");
+        // Increment 29: only the safety officer decides; the controller's or the presenter's click builds nothing.
+        Assert.Null(inbox.Decide(SignedIn.Controller, Recommendation, DecisionOutcome.Approved));
+        Assert.Null(inbox.Decide(SignedIn.Presenter, Recommendation, DecisionOutcome.Approved));
+        Assert.Equal(0, changes);
+
+        var decision = inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Rejected, "  Hold on  ");
         Assert.NotNull(decision);
-        Assert.Null(inbox.Decide(Recommendation, DecisionOutcome.Approved)); // second click, other browser
-        Assert.Null(inbox.Decide("rec-unknown", DecisionOutcome.Approved));
+        Assert.Null(inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Approved)); // second click, other browser
+        Assert.Null(inbox.Decide(SignedIn.SafetyOfficer, "rec-unknown", DecisionOutcome.Approved));
+        Assert.Equal("Thandi Mokoena", decision!.Read<HumanDecision>().Person);
         Assert.Equal(InboxItemState.Sent, inbox.Snapshot.Open.Single(i => i.Id == Recommendation).State);
 
         var payload = decision.Read<HumanDecision>();
@@ -263,7 +269,7 @@ public class InboxTests
         Assert.True(inbox.Add(decision));
         Assert.False(inbox.Add(decision)); // redelivered
         var decided = inbox.Snapshot.Decided.Single(i => i.Id == Recommendation);
-        Assert.Equal((InboxItemState.Rejected, "safety-officer (inbox)", "Hold on"), (decided.State, decided.DecidedBy, decided.Comment));
+        Assert.Equal((InboxItemState.Rejected, "T. Mokoena, safety officer (inbox)", "Hold on"), (decided.State, decided.DecidedBy, decided.Comment));
         Assert.DoesNotContain(inbox.Snapshot.Open, i => i.Id == Recommendation);
         Assert.Equal(2, changes);
     }
@@ -272,12 +278,12 @@ public class InboxTests
     public void A_failed_publish_reopens_the_item()
     {
         var inbox = Fill(Golden.Value.TakeWhile(e => e.Id != ScriptedDecisionId));
-        Assert.NotNull(inbox.Decide(Recommendation, DecisionOutcome.Approved));
+        Assert.NotNull(inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Approved));
 
         inbox.Revert(Recommendation);
 
         Assert.Equal(InboxItemState.Open, inbox.Snapshot.Open.Single(i => i.Id == Recommendation).State);
-        Assert.NotNull(inbox.Decide(Recommendation, DecisionOutcome.Approved));
+        Assert.NotNull(inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Approved));
     }
 
     [Fact]

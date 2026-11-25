@@ -88,7 +88,7 @@ public partial class MaintenanceBookingTests
 
         // The item is left out of the JSON when there is none, so earlier commands read as before.
         Assert.DoesNotContain("item", JsonSerializer.Serialize(new HumanCommand(HumanCommand.StopWork, "safety-officer", "section-4"), BahamutJson.Options), StringComparison.Ordinal);
-        var panel = new LiveControl().PersonCommand(HumanCommand.CancelBooking, item: "maint-fan-4b-sim-0006").Read<HumanCommand>();
+        var panel = new LiveControl().PersonCommand(SignedIn.SafetyOfficer, HumanCommand.CancelBooking, item: "maint-fan-4b-sim-0006")!.Read<HumanCommand>();
         Assert.Equal(("safety-officer", "maint-fan-4b-sim-0006", null), (panel.Role, panel.Item, panel.Zone));
     }
 

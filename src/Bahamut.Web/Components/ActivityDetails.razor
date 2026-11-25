@@ -31,7 +31,7 @@
         }
         else
         {
-            <button class="cancel-booking-button" disabled="@Busy" @onclick="() => confirming = true">Cancel booking</button>
+            <button class="cancel-booking-button" disabled="@(Busy || Person?.Role != Staff.SafetyOfficer)" title="@(Person?.Role == Staff.SafetyOfficer ? null : "Needs the safety officer")" @onclick="() => confirming = true">Cancel booking</button>
         }
     </div>
 }
@@ -71,6 +71,10 @@ else if (Line is not null && Ask.IsBooking(Line) && Withdrawn)
     /// <summary>Sends a person's cancel-booking for the window id (increment 23); the parent publishes it.</summary>
     [Parameter]
     public EventCallback<string> OnCancelBooking { get; set; }
+
+    /// <summary>The signed-in person (increment 29): only the safety officer cancels a booking.</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
 
     [Parameter]
     public bool Busy { get; set; }

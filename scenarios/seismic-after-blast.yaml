@@ -101,11 +101,13 @@ steps:
     decision: approved
     recommendation: rec-section-4-orange-sim-0007
     role: safety-officer
+    person: Thandi Mokoena
     comment: Withdraw crew-a as recommended
   - at: "T+16:00"
     decision: rejected
     recommendation: maint-fan-4b-crew-sim-0001
     role: safety-officer
+    person: Thandi Mokoena
     comment: Section-4 is orange and the fitter would exceed the 10-hour limit
 
   # Act 5 - an agent goes wrong: a wrong survey report says section-3 is cleared (the blast's re-entry window runs

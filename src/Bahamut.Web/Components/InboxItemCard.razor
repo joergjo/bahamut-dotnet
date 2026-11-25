@@ -128,7 +128,7 @@
                                 class="@(option.Allowed ? "" : "blocked")">@(option.Allowed ? option.Text : $"{option.Text}: {option.Blocked}")</option>
                     }
                 </select>
-                <button class="approve dispatch" @onclick="DispatchAsync" disabled="@(Item.State != InboxItemState.Open || Chosen is null)">Dispatch</button>
+                <button class="approve dispatch" @onclick="DispatchAsync" disabled="@(Item.State != InboxItemState.Open || Chosen is null || !MayDispatch)" title="@(MayDispatch ? null : "Needs the controller")">Dispatch</button>
                 @if (Item.State == InboxItemState.Sent)
                 {
                     <span class="muted">Sent @Item.Comment, waiting for the safety envelope...</span>
@@ -152,8 +152,8 @@
                 @* At a gate, the script's comment as one line the presenter may still edit (increment 18f). *@
                 <input type="text" class="comment-line" aria-label="Comment" value="@comment" @onchange="e => comment = e.Value?.ToString() ?? string.Empty" disabled="@(Item.State != InboxItemState.Open)" />
             }
-            <button class="approve @(Awaited && ScriptedOutcome == DecisionOutcome.Approved ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Approved)" disabled="@(Item.State != InboxItemState.Open)">Approve</button>
-            <button class="reject @(Awaited && ScriptedOutcome == DecisionOutcome.Rejected ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Rejected)" disabled="@(Item.State != InboxItemState.Open)">Reject</button>
+            <button class="approve @(Awaited && ScriptedOutcome == DecisionOutcome.Approved ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Approved)" disabled="@(Item.State != InboxItemState.Open || !MayDecide)" title="@(MayDecide ? null : "Needs the safety officer")">Approve</button>
+            <button class="reject @(Awaited && ScriptedOutcome == DecisionOutcome.Rejected ? "expected" : "")" @onclick="() => DecideAsync(DecisionOutcome.Rejected)" disabled="@(Item.State != InboxItemState.Open || !MayDecide)" title="@(MayDecide ? null : "Needs the safety officer")">Reject</button>
             @if (Item.State == InboxItemState.Sent)
             {
                 <span class="muted">Sent, waiting for the bus...</span>
@@ -198,6 +198,14 @@
     public ModeControls? Controls { get; set; }
 
     private bool ShowsDispatch => Controls?.Dispatch ?? true;
+
+    /// <summary>The signed-in person (increment 29): the safety officer decides, the controller dispatches by hand.</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
+
+    private bool MayDecide => Person?.Role == Staff.SafetyOfficer;
+
+    private bool MayDispatch => Person?.Role == Staff.Controller;
 
     // The route the person picked while it is still allowed, else the first allowed one (the routes are re-judged as the
     // mine changes).
@@ -253,7 +261,7 @@
 
     private async Task DecideAsync(DecisionOutcome outcome)
     {
-        if (Inbox.Decide(Item.Id, outcome, comment) is not { } decision)
+        if (Person is not { } person || Inbox.Decide(person, Item.Id, outcome, comment) is not { } decision)
         {
             return; // already decided or sent, e.g. from another browser
         }
@@ -273,7 +281,7 @@
 
     private async Task DispatchAsync()
     {
-        if (Chosen is not { } route || Inbox.Dispatch(Item.Id, route.Nodes) is not { } command)
+        if (Chosen is not { } route || Person is not { } person || Inbox.Dispatch(person, Item.Id, route.Nodes) is not { } command)
         {
             return; // already sent, e.g. from another browser
         }

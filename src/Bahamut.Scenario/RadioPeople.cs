@@ -173,7 +173,7 @@ public sealed class RadioPeople(long? dispatchDelay = null, long? withdrawalDela
     {
         if (crews.Values.Any(c => c.Zone == zone && c.Headcount > 0))
         {
-            yield return (Subjects.HumanCommand, new HumanCommand(HumanCommand.Evacuate, ShiftBoss, zone, $"radio: {zone} is closed, everybody out"));
+            yield return (Subjects.HumanCommand, new HumanCommand(HumanCommand.Evacuate, ShiftBoss, zone, $"radio: {zone} is closed, everybody out", Person: Staff.RadioShiftBoss.Name));
         }
     }
 

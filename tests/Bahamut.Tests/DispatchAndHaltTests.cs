@@ -205,11 +205,11 @@ public class DispatchAndHaltTests
         string[] viaRamp = [MineLayout.Decline, "section-5-ramp", "section-2"];
         string[] back = [MineLayout.Decline, MineLayout.Crusher];
         Assert.Equal("runs next to orange section-4", item.DispatchRoutes.Single(r => r.Nodes.SequenceEqual(viaRamp)).Blocked);
-        Assert.Null(inbox.Dispatch(item.Id, viaRamp));
+        Assert.Null(inbox.Dispatch(SignedIn.Controller, item.Id, viaRamp));
         Assert.Equal(back, item.DispatchRoutes[0].Nodes);
 
-        var second = inbox.Dispatch(item.Id, back)!;
-        Assert.Null(inbox.Dispatch(item.Id, back)); // a second click sends nothing
+        var second = inbox.Dispatch(SignedIn.Controller, item.Id, back)!;
+        Assert.Null(inbox.Dispatch(SignedIn.Controller, item.Id, back)); // a second click sends nothing
         Assert.Equal((Subjects.FleetCommandProposed, SimClock.Parse("T+20:30")), (second.Subject, second.SimTimeMs));
         var proposal = second.Read<FleetCommand>();
         Assert.Equal(("controller-cmd-0001", FleetCommand.Controller, item.EventId), (proposal.Id, proposal.ProposedBy, proposal.Evidence!.Single()));
@@ -237,7 +237,7 @@ public class DispatchAndHaltTests
         // the click and the verdict (here: section-4 at red the moment the command arrives).
         var inbox = Fill(await RunMain());
         var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
-        var command = inbox.Dispatch(item.Id, item.DispatchRoutes[0].Nodes)!;
+        var command = inbox.Dispatch(SignedIn.Controller, item.Id, item.DispatchRoutes[0].Nodes)!;
         var proposal = command.Read<FleetCommand>();
         inbox.Add(BusEvent.Create("safety-envelope-9001", Subjects.EnvelopeVerdict, command.SimTimeMs, "safety-envelope",
             new EnvelopeVerdict(proposal.Id, "truck-a", false, [new RuleViolation("E2", "section-4 is at red")])));
@@ -253,9 +253,14 @@ public class DispatchAndHaltTests
         var inbox = Fill(await RunMain());
         var item = inbox.Snapshot.Open.Single(i => i.Kind == InboxItemKind.DispatchTruck && i.TruckId == "truck-a");
 
-        Assert.Null(inbox.Decide(item.Id, DecisionOutcome.Approved));
-        Assert.Null(inbox.Dispatch(item.Id, ["section-1", "decline", "crusher"]));
-        Assert.NotNull(inbox.Dispatch(item.Id, item.DispatchRoutes[0].Nodes));
+        Assert.Null(inbox.Decide(SignedIn.SafetyOfficer, item.Id, DecisionOutcome.Approved));
+        Assert.Null(inbox.Dispatch(SignedIn.Controller, item.Id, ["section-1", "decline", "crusher"]));
+
+        // Increment 29: only the controller dispatches by hand, and the command names them.
+        Assert.Null(inbox.Dispatch(SignedIn.SafetyOfficer, item.Id, item.DispatchRoutes[0].Nodes));
+        Assert.Null(inbox.Dispatch(SignedIn.Presenter, item.Id, item.DispatchRoutes[0].Nodes));
+        var dispatched = inbox.Dispatch(SignedIn.Controller, item.Id, item.DispatchRoutes[0].Nodes);
+        Assert.Equal("dispatched by hand from the inbox by Pieter Botha", dispatched!.Read<FleetCommand>().Reason);
 
         inbox.Revert(item.Id);
         var reverted = inbox.Snapshot.Open.Single(i => i.Id == item.Id);

@@ -295,7 +295,12 @@
     }
 
     // A person cancels an agent's booking (increment 23, Q&A mode).
-    private Task CancelBookingAsync(string windowId) => SendAsync(Control.PersonCommand(HumanCommand.CancelBooking, item: windowId));
+    /// <summary>The signed-in person (increment 29), from the layout.</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
+
+    private Task CancelBookingAsync(string windowId) =>
+        Person is { } person && Control.PersonCommand(person, HumanCommand.CancelBooking, item: windowId) is { } command ? SendAsync(command) : Task.CompletedTask;
 
     private Task ToggleAsync(AgentActivity agent) => SendAsync(Control.KillSwitch(agent.Name, off: !agent.Killed));
 

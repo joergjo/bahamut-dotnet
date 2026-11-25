@@ -13,10 +13,10 @@
     else
     {
         <button class="@(AutonomyOff ? "resume" : "danger")" disabled="@(!Enabled)"
-                title="@(AutonomyOff ? "Autonomous trucks take their jobs from Fleet Dispatch again" : "Stop every autonomous truck; people dispatch them by hand")"
+                title="@(Needs ?? (AutonomyOff ? "Autonomous trucks take their jobs from Fleet Dispatch again" : "Stop every autonomous truck; people dispatch them by hand"))"
                 @onclick="() => Ask(AutonomyOff ? HumanCommand.AutonomyOn : HumanCommand.AutonomyOff)">@(AutonomyOff ? "Autonomy on" : "Autonomy off")</button>
         <button class="@(AgentsOff ? "resume" : "danger")" disabled="@(!Enabled)"
-                title="@(AgentsOff ? "Every agent works again (unless switched off on its own)" : "Switch every agent off: their proposals are rejected and trucks wait for a person")"
+                title="@(Needs ?? (AgentsOff ? "Every agent works again (unless switched off on its own)" : "Switch every agent off: their proposals are rejected and trucks wait for a person"))"
                 @onclick="() => Ask(AgentsOff ? HumanCommand.AgentsOn : HumanCommand.AgentsOff)">@(AgentsOff ? "All agents on" : "All agents off")</button>
     }
 </div>
@@ -40,7 +40,15 @@
     [Parameter]
     public EventCallback<BusEvent> OnSend { get; set; }
 
-    private bool Enabled => CanSend && !Busy;
+    /// <summary>The signed-in person (increment 29): only the controller switches autonomy and the agents.</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
+
+    private bool MayGive => Person?.Role == Staff.Controller;
+
+    private bool Enabled => CanSend && !Busy && MayGive;
+
+    private string? Needs => MayGive ? null : "Needs the controller";
 
     private void Ask(string kind) => confirming = kind;
 
@@ -54,6 +62,9 @@
         }
 
         confirming = null;
-        await OnSend.InvokeAsync(Control.PersonCommand(kind));
+        if (Person is { } person && Control.PersonCommand(person, kind) is { } command)
+        {
+            await OnSend.InvokeAsync(command);
+        }
     }
 }

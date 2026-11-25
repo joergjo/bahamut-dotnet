@@ -172,11 +172,13 @@ public static class ScenarioCompiler
                     "rejected" => DecisionOutcome.Rejected,
                     _ => throw new InvalidOperationException($"{where}: decision must be 'approved' or 'rejected', not '{decision}'."),
                 };
+                var role = step.Role ?? Staff.SafetyOfficer;
                 var payload = new HumanDecision(
                     step.Recommendation ?? throw Missing("recommendation", where),
                     outcome,
-                    step.Role ?? "safety-officer",
-                    step.Comment);
+                    role,
+                    step.Comment,
+                    step.Person ?? Staff.ForRole(role)?.Name);
                 lines.Add((at, order++, id => Event(id, Subjects.HumanDecision, at, payload, StepActor.SafetyOfficer)));
                 continue;
             }

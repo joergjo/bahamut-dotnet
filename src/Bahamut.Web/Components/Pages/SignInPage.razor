@@ -1,0 +1,39 @@
+@page "/sign-in"
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+
+<PageTitle>Bahamut · Sign in</PageTitle>
+
+@* The demo sign-in (increment 29): pick a person, no password. Static: the form posts to the sign-in endpoint, which sets the
+   cookie. Every decision and command in the control room then records this person. *@
+<section class="sign-in">
+    <h1>Who is at the control room?</h1>
+    <p class="muted">Every decision and command records your name and role. Demo people, no password.</p>
+    <div class="sign-in-people">
+        @foreach (var person in Staff.ControlRoom)
+        {
+            <form method="post" action="@Bahamut.Web.SignIn.Endpoint">
+                <AntiforgeryToken />
+                <input type="hidden" name="person" value="@person.Id" />
+                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                <button type="submit" class="sign-in-person">
+                    <strong>@person.Name</strong>
+                    <span>@person.RoleText</span>
+                    <span class="muted">@Duties(person.Role)</span>
+                </button>
+            </form>
+        }
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private static string Duties(string role) => role switch
+    {
+        Staff.SafetyOfficer => "decides what agents recommend; stop-work, evacuation, cancelling a booking",
+        Staff.Controller => "dispatches by hand; autonomy and all agents off or on",
+        _ => "runs the show; decides nothing for the mine",
+    };
+}

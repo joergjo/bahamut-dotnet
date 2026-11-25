@@ -1,0 +1,7 @@
+@* Without a signed-in person, every page goes to the sign-in page (increment 29), and back after it. *@
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized() =>
+        Navigation.NavigateTo($"{Bahamut.Web.SignIn.Path}?returnUrl={Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri))}", forceLoad: true);
+}

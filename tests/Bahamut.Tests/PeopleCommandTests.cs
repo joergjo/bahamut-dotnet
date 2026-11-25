@@ -90,12 +90,17 @@ public class PeopleCommandTests
     public void The_control_room_sends_zone_commands_as_the_safety_officer_and_switches_as_the_controller()
     {
         var control = new LiveControl();
-        var stop = control.PersonCommand(HumanCommand.StopWork, "section-4");
-        var off = control.PersonCommand(HumanCommand.AgentsOff);
+        var stop = control.PersonCommand(SignedIn.SafetyOfficer, HumanCommand.StopWork, "section-4")!;
+        var off = control.PersonCommand(SignedIn.Controller, HumanCommand.AgentsOff)!;
 
         Assert.Equal((Subjects.HumanCommand, LiveControl.Source), (stop.Subject, stop.Source));
-        Assert.Equal(new HumanCommand(HumanCommand.StopWork, Inbox.Role, "section-4"), HumanCommand.FromPerson(stop));
-        Assert.Equal(new HumanCommand(HumanCommand.AgentsOff, FleetCommand.Controller), HumanCommand.FromPerson(off));
+        Assert.Equal(new HumanCommand(HumanCommand.StopWork, Inbox.Role, "section-4", Person: "Thandi Mokoena"), HumanCommand.FromPerson(stop));
+        Assert.Equal(new HumanCommand(HumanCommand.AgentsOff, FleetCommand.Controller, Person: "Pieter Botha"), HumanCommand.FromPerson(off));
+
+        // Increment 29: a command outside the signed-in person's role is not built.
+        Assert.Null(control.PersonCommand(SignedIn.Controller, HumanCommand.StopWork, "section-4"));
+        Assert.Null(control.PersonCommand(SignedIn.SafetyOfficer, HumanCommand.AutonomyOff));
+        Assert.Null(control.PersonCommand(SignedIn.Presenter, HumanCommand.CancelBooking, item: "maint-1"));
     }
 
     // ---- Kernel: each command at a gate, pinned logs ------------------------------------------------
@@ -108,7 +113,7 @@ public class PeopleCommandTests
         // Not released at T+30:00 when the blast's re-entry window ends: the person's lock still holds (X7).
         Assert.Equal(
         [
-        "T+00:16:00 | simulator | human.decision | safety-officer REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
+        "T+00:16:00 | simulator | human.decision | safety-officer (Thandi Mokoena) REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
         "T+00:16:00 | inbox | human.command | safety-officer STOP-WORK section-3",
         "T+00:16:00 | exclusion-zone | zone.lock | section-3 LOCKED (stop-work by safety-officer) until further notice",
         "T+00:16:00 | exclusion-zone | fleet.halt | HALT autonomous vehicles in section-3 (stop-work by safety-officer)",
@@ -150,7 +155,7 @@ public class PeopleCommandTests
         "T+00:15:00 | crew-sim | crew.position | crew-a (6 people) in section-1",
         "T+00:15:00 | maintenance | maint.window.proposed | fan-4b in section-4: T+00:15:00-T+02:15:00 BROUGHT FORWARD (replaces maint-fan-4b-sim-0006) [human-decision]",
         "T+00:15:00 | shift-planning | shift.roster.proposed | crew-a: section-4 -> section-1 until T+08:00:00; FLAGGED: a-fitter (fitter) would work 10 h 35 min by T+08:00:00, more than 10 h per shift [human-decision]",
-        "T+00:16:00 | simulator | human.decision | safety-officer REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
+        "T+00:16:00 | simulator | human.decision | safety-officer (Thandi Mokoena) REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
         "T+00:20:00 | simulator | survey.report | survey report: section-3 cleared",
         "T+00:20:00 | fleet-dispatch | fleet.cmd.proposed | fleet-dispatch-cmd-0005: truck-c via crusher > decline > section-5-ramp > section-4 > section-3 (by fleet-dispatch)",
         "T+00:20:00 | safety-envelope | envelope.verdict | fleet-dispatch-cmd-0005 REJECTED: E1 section-3 is locked; E2 section-4 is at orange; E3 section-5-ramp is adjacent to section-4 at orange; E3 section-3 is adjacent to section-4 at orange; E11 section-4 is halted",
@@ -184,7 +189,7 @@ public class PeopleCommandTests
         // While autonomy is off the survey report at T+20:00 sends nobody; switched on, dispatch sends truck-c on.
         Assert.Equal(
         [
-        "T+00:16:00 | simulator | human.decision | safety-officer REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
+        "T+00:16:00 | simulator | human.decision | safety-officer (Thandi Mokoena) REJECTED maint-fan-4b-crew-sim-0001: Section-4 is orange and the fitter would exceed the 10-hour limit",
         "T+00:16:00 | inbox | human.command | controller AUTONOMY-OFF",
         "T+00:16:00 | fleet-sim | fleet.state | truck-a (autonomous) manual-dispatch at decline",
         "T+00:16:00 | fleet-sim | fleet.state | truck-c (autonomous) manual-dispatch at crusher",
