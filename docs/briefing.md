@@ -70,21 +70,3 @@ The same shift is also played without agents, with people reacting on the radio 
 | Fan out of service (minutes) | 120, planned | 240, unplanned |
 
 These are values from a simulated mine and a short run. They illustrate the mechanism; they are not a forecast for your sites. How they are measured: [Success measures](success-measures.md).
-
-## For our meeting
-
-Proposed agenda:
-
-1. Business context and value at stake
-2. Proposed approach and architecture
-3. Live demonstration (about 11 minutes)
-4. Governance, regulation and risk
-5. Next steps: data, a pilot site, a decision timeline
-
-Questions worth thinking about beforehand:
-
-| Role | Question |
-| --- | --- |
-| CEO | Which decisions must always stay with a person at your sites, and which may an agent take within guard rails? |
-| CFO | What do incidents, insurance premiums and unplanned downtime cost today, per site? Which baseline would you hold a pilot against? |
-| CIO | Which fleet, ventilation, seismic and rostering systems would the agents connect to, and how reliable is connectivity underground? |
