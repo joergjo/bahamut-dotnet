@@ -34,7 +34,7 @@ public sealed class SimulationRunner(
     private static readonly TimeSpan Slice = TimeSpan.FromMilliseconds(100);
 
     /// <summary>The note of the last <see cref="SimState.Finished"/> status, when the clock stops after the script.</summary>
-    public const string ClockStopped = "clock stopped";
+    public const string ClockStopped = SimStatus.ClockStopped;
 
     private readonly TaskCompletionSource scriptEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int statusSequence;

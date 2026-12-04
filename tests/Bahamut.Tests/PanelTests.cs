@@ -226,6 +226,60 @@ public class PanelTests
         AssertMatchesTheKernel(first, panelIds: ["presenter-panel-0003", "presenter-panel-0004"]);
         AssertMatchesTheKernel(second, panelIds: ["presenter-panel-0007", "presenter-panel-0008"]);
 
+        // The kernel's replay of each recorded run (increment 30b) finds nothing the live hosts did differently.
+        Assert.Empty((await RunReplay.RunAsync(RunReplay.LatestRun(first), ct)).Differences);
+        Assert.Empty((await RunReplay.RunAsync(RunReplay.LatestRun(second), ct)).Differences);
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
+    }
+
+    [Fact]
+    public async Task A_live_run_where_the_safety_officer_goes_against_the_script_replays_in_the_kernel_without_a_difference()
+    {
+        // Increment 30b: the safety officer rejects the withdrawal the script approves, so the crew stays and no repair comes up;
+        // the presenter skips its gate. The run is not the golden log's, but the kernel, fed the person's decision as recorded,
+        // publishes what the live hosts published.
+        var ct = TestContext.Current.CancellationToken;
+        await using var bus = new InMemoryEventBus();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(90));
+        var hosts = Enumerable.Range(WorldComponents, HostedComponents)
+            .Select(i => new ComponentHost(() => DemoComponents.Create()[i], bus, TextWriter.Null).RunAsync(cts.Token))
+            .ToList();
+        var director = new ScenarioDirector(bus, StageScript(), 600, World, [StepActor.SafetyOfficer, StepActor.Presenter], new PresenterSignal(), new SimPace(), TextWriter.Null);
+        var directing = director.RunAsync(cts.Token);
+        await WaitUntil(() => bus.SubscriberCount == HostedComponents + 1, cts.Token);
+
+        var web = new WebModels(bus);
+        var token = cts.Token;
+        await web.SendAsync(p => p.Command(SimControl.Start), token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().State == SimState.Paused, token);
+        await WaitFor(bus, e => e.Id == "fleet-sim-0005", token);
+        await web.SendAsync(p => p.Command(SimControl.Continue), token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Recommendation }, token);
+        web.CatchUp();
+        var rejection = web.Inbox.Decide(SignedIn.SafetyOfficer, Recommendation, DecisionOutcome.Rejected, "Keep crew-a working for now")!;
+        await bus.PublishAsync(rejection, token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: Repair }, token);
+        await web.SendAsync(p => p.Command(SimControl.Continue), token); // no repair to decide: the presenter skips the gate
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "kill fleet-dispatch" }, token);
+        await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: true), token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>() is { State: SimState.Waiting, WaitingFor: "resume fleet-dispatch" }, token);
+        await web.SendAsync(p => p.KillSwitch("fleet-dispatch", off: false), token);
+        await WaitFor(bus, e => e.Subject == Subjects.SimStatus && e.Read<SimStatus>().Note == SimulationRunner.ClockStopped, token);
+        await Task.Delay(200, token); // let late output (if any) arrive
+        var run = bus.Log;
+
+        // Unlike the script, nobody moved the crew.
+        Assert.Contains(Golden.Value, e => e.Subject == Subjects.CrewPosition && e.Cause is not null);
+        Assert.DoesNotContain(run, e => e.Subject == Subjects.CrewPosition && e.Cause is not null);
+
+        var report = await RunReplay.RunAsync(RunReplay.LatestRun(run), ct);
+        Assert.Empty(report.Differences);
+        Assert.Contains(report.PeoplesSteps, e => e.Id == rejection.Id);
+        Assert.True(report.Finished);
+
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll([directing, .. hosts]));
     }

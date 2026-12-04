@@ -54,6 +54,16 @@ public class BusPermissionTests
     }
 
     [Fact]
+    public void Only_the_web_and_the_kernels_replay_read_the_record_and_the_replay_publishes_nothing()
+    {
+        // Increments 30a and 30b: the incident report and the replay read the streams back; no component does.
+        Assert.Equal([BusPermissions.Web, BusPermissions.Replay], BusPermissions.Live.Where(p => p.ReadsRecord).Select(p => p.User));
+        var replay = BusPermissions.For(BusPermissions.Replay);
+        Assert.Empty(replay.Publish);
+        Assert.Empty(replay.Sources);
+    }
+
+    [Fact]
     public async Task Both_shows_and_the_radio_baseline_stay_within_the_table()
     {
         // The kernel throws on an output outside its process's subjects, so every golden-log run passes through the table; here
@@ -242,6 +252,16 @@ public sealed class NatsPermissionTests : IAsyncLifetime
             Assert.Equal(("section-1", "sim-0002"), (run.Events[2].Read<CrewPosition>().Zone, run.Events[2].Cause));
         }
 
+        // The kernel's replay (increment 30b) reads the same run, and may publish nothing.
+        await using (var replay = await Connect(BusPermissions.Replay))
+        {
+            using var replayTime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            replayTime.CancelAfter(TimeSpan.FromSeconds(5));
+            Assert.Equal(["sim-0001", "sim-0002", "crew-sim-0001"], (await RunRecord.ReadLatestAsync(replay, replayTime.Token)).Events.Select(e => e.Id));
+        }
+
+        Assert.False(await TryPublish(BusPermissions.Replay, Event("sim-0003", Subjects.HumanDecision, ScenarioRun.Source, new HumanDecision("rec-1", DecisionOutcome.Rejected, Inbox.Role))));
+
         await using var agent = await Connect(BusPermissions.Maintenance);
         using var agentTime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         agentTime.CancelAfter(TimeSpan.FromSeconds(5));
@@ -279,7 +299,7 @@ public sealed class NatsPermissionTests : IAsyncLifetime
     [Fact]
     public async Task Every_process_connects_with_its_demo_password_and_publishes_its_own_subjects()
     {
-        foreach (var principal in BusPermissions.Live)
+        foreach (var principal in BusPermissions.Live.Where(p => p.Publish.Count > 0))
         {
             var own = principal.Publish.First(s => !s.Contains('*', StringComparison.Ordinal) && !s.Contains('>', StringComparison.Ordinal));
             Assert.True(await TryPublish(principal.User, Event($"{principal.User}-0001", own, principal.Sources[0], new SimTick())), $"{principal.User} on {own}");

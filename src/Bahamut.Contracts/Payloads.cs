@@ -379,7 +379,14 @@ public sealed record SimStatus(
     string? WaitingForRole = null,
     string? WaitingFor = null,
     DecisionOutcome? ScriptedOutcome = null,
-    string? ScriptedComment = null);
+    string? ScriptedComment = null)
+{
+    /// <summary>
+    /// The note of the last <see cref="SimState.Finished"/> status, when the clock stops after the script (decision 0013): the
+    /// run is over. The <see cref="SimState.Finished"/> status before it only ends the script.
+    /// </summary>
+    public const string ClockStopped = "clock stopped";
+}
 
 /// <summary>A tick of the simulated clock on <c>bahamut.sim.tick</c>; the event's <c>SimTimeMs</c> is the time. Carries nothing else.</summary>
 public sealed record SimTick;
