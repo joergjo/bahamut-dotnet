@@ -1,6 +1,6 @@
 # Safe Autonomy Underground: Agentic Mine Safety and Haulage Orchestration
 
-*Executive overview · as of 3 December 2026*
+*Executive overview*
 
 Autonomous haul trucks pay off only when they work safely alongside people and manned equipment, and today that coordination runs over the radio. Bahamut is a proposed architecture for this: a system of AI agents at each mine, held inside a deterministic safety layer, with people keeping every decision about people. A demonstration on a simulated platinum mine shows the approach at work.
 
