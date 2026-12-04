@@ -66,6 +66,7 @@ To watch the bus without the UI (with the `nats` CLI): `nats sub "bahamut.>"`. A
 
 | Topic | Contents |
 | --- | --- |
+| [Executive briefing](docs/briefing.md) | Pre-read for CEO, CIO and CFO: the problem, value at stake, approach, target architecture, governance, what the demonstration shows |
 | [Guiding principles](docs/principles.md) | The rules the code follows: determinism, the LLM's role, guard rails, audit trail, access, kill switches, fail-safe |
 | [Projects](docs/projects.md) | What each project in `src/` and `tests/` contains |
 | [Development](docs/development.md) | Demo kernel, golden logs, replaying a recorded run, continuous integration |
