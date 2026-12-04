@@ -1,0 +1,151 @@
+@page "/incident"
+@page "/incident/{Id}"
+@attribute [ExcludeFromInteractiveRouting]
+@inject IncidentRecords Records
+
+@* The incident report (increment 30a, MHSA accountability): one person's action as the record in JetStream keeps it, back to
+   what it rests on and forward to what it caused. Static and print-friendly: opened from a person's decision or command in
+   Q&A mode, printed from the browser. Without an id, the run's people's actions to choose from. *@
+
+<PageTitle>Bahamut · Incident report</PageTitle>
+
+<article class="incident">
+    @if (read is null)
+    {
+        <h1>Incident report</h1>
+        <p class="incident-note">The record could not be read: the bus is not reachable. Try again when it is.</p>
+    }
+    else if (Id is null)
+    {
+        <h1>Incident reports</h1>
+        <p class="muted">People's decisions and commands in the latest run, as the record keeps them. Choose one for its report.</p>
+        @if (actions.Count == 0)
+        {
+            <p class="incident-note">The record holds no person's action in this run.</p>
+        }
+        else
+        {
+            <ol class="incident-index">
+                @foreach (var action in actions)
+                {
+                    <li @key="action.Id"><a href="incident/@action.Id"><span class="incident-time">@action.SimTime</span> @action.Person: @action.Plain</a></li>
+                }
+            </ol>
+        }
+    }
+    else if (report is null)
+    {
+        <h1>Incident report</h1>
+        <p class="incident-note">The latest run in the record holds no person's decision or command with the id @Id. <a href="incident">All of this run's</a></p>
+    }
+    else
+    {
+        <header class="incident-head">
+            <h1>Incident report</h1>
+            <button type="button" class="incident-print" onclick="window.print()">Print</button>
+        </header>
+        <dl class="incident-facts">
+            <dt>Action</dt><dd>@report.Action.Plain</dd>
+            <dt>By</dt><dd>@report.Person, @report.Role</dd>
+            <dt>At</dt><dd>@report.Action.SimTime (simulated time of the run)</dd>
+            <dt>Record</dt><dd>@report.Action.Id in @report.Action.Stream · run started @Utc(read.Run.StartedAt) · read @Utc(read.ReadAt)</dd>
+            <dt>Copy for</dt><dd>@(Person is null ? "nobody signed in" : $"{Person.Name}, {Person.RoleText}")</dd>
+        </dl>
+
+        <section>
+            <h2>What was done</h2>
+            <IncidentStepView Step="report.Action" />
+            <p class="incident-meaning">@report.Meaning</p>
+        </section>
+
+        <section>
+            <h2>What it rests on</h2>
+            @if (report.Chain.Count == 0)
+            {
+                <p class="incident-note">It names no evidence: the person's own call, at the time shown.</p>
+            }
+            else
+            {
+                <ol class="incident-steps">
+                    @foreach (var step in report.Chain)
+                    {
+                        <li @key="step.Id"><IncidentStepView Step="step" /></li>
+                    }
+                </ol>
+            }
+        </section>
+
+        <section>
+            <h2>What it caused</h2>
+            @if (report.Effects.Count == 0)
+            {
+                <p class="incident-note">Nothing on the bus followed from it.</p>
+            }
+            else
+            {
+                <ol class="incident-steps">
+                    @foreach (var step in report.Effects)
+                    {
+                        <li @key="step.Id"><IncidentStepView Step="step" /></li>
+                    }
+                </ol>
+            }
+        </section>
+
+        <section class="incident-record">
+            <h2>About this record</h2>
+            <ul>
+                <li>Read from JetStream: the audit trail (@AuditStreams.Operations.Name, kept @Days(AuditStreams.Operations.MaxAge)) and worker data (@AuditStreams.WorkerData.Name, kept @Days(AuditStreams.WorkerData.MaxAge)). Demo values.</li>
+                <li>An effect is what the record says the action caused: every event that names it as its cause. The safety layer's rules and the agents are deterministic; the model only wrote rationale text.</li>
+                @if (!report.HoursShown)
+                {
+                    <li>A worker's hours are shown only to the safety officer; this copy says "over @WorkerData.Limit" instead.</li>
+                }
+                @if (report.NotInRecord.Count > 0)
+                {
+                    <li class="incident-missing">The record no longer holds @(report.NotInRecord.Count == 1 ? "one event" : $"{report.NotInRecord.Count} events") this chain names: @string.Join(", ", report.NotInRecord).</li>
+                }
+                @if (report.WorkerDataAgedOut)
+                {
+                    <li class="incident-missing">This run is older than worker data is kept (@Days(AuditStreams.WorkerData.MaxAge)): crew positions and rosters have aged out of the record.</li>
+                }
+            </ul>
+        </section>
+    }
+</article>
+
+@code {
+    private RecordRead? read;
+    private IReadOnlyList<IncidentAction> actions = [];
+    private IncidentReport? report;
+
+    /// <summary>The person's action to report on; null for the index.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>The signed-in person: only the safety officer reads a worker's hours (increment 31).</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        read = await Records.ReadAsync(CancellationToken.None);
+        if (read is null)
+        {
+            return;
+        }
+
+        if (Id is null)
+        {
+            actions = IncidentReport.Actions(read.Run, Person);
+        }
+        else
+        {
+            report = IncidentReport.Build(read.Run, Id, Person, read.WorkerDataAgedOut);
+        }
+    }
+
+    private static string Utc(DateTimeOffset? at) => at is { } t ? t.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture) : "unknown";
+
+    private static string Days(TimeSpan age) => age.TotalDays >= 365 ? $"{age.TotalDays / 365:0} years" : $"{age.TotalDays:0} days";
+}

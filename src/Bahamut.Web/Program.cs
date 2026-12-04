@@ -36,6 +36,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Func<CancellationToken, Task<IEventBus>>>(
     _ => async ct => await NatsEventBus.ConnectAsync(natsUrl, BusPermissions.Web, ct));
 builder.Services.AddHostedService<FeedListener>();
+builder.Services.AddSingleton<IncidentRecords>(); // the incident report reads the record itself (increment 30a)
 
 var app = builder.Build();
 
