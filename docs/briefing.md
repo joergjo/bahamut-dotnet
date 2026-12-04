@@ -1,8 +1,8 @@
 # Safe Autonomy Underground: Agentic Mine Safety and Haulage Orchestration
 
-*Pre-read for an executive meeting (CEO, CIO, CFO) · as of 3 December 2026*
+*Executive overview · as of 3 December 2026*
 
-Autonomous haul trucks pay off only when they work safely alongside people and manned equipment, and today that coordination runs over the radio. This pre-read sets out the problem, the value at stake and a proposed architecture: Bahamut, a system of AI agents at each mine, held inside a deterministic safety layer, with people keeping every decision about people. In the meeting, a short live demonstration of Bahamut on a simulated platinum mine makes the approach tangible.
+Autonomous haul trucks pay off only when they work safely alongside people and manned equipment, and today that coordination runs over the radio. Bahamut is a proposed architecture for this: a system of AI agents at each mine, held inside a deterministic safety layer, with people keeping every decision about people. A demonstration on a simulated platinum mine shows the approach at work.
 
 ## The problem today
 
@@ -54,7 +54,7 @@ The design keeps accountability with named people and keeps AI out of every safe
 - **Safety-critical logic outside the language model.** Agents decide by rules, so the same situation always gives the same outcome and can be tested before go-live. The model only writes explanations and answers questions from the recorded evidence.
 - **Mine Health and Safety Act accountability.** People sign in by name; every decision and command is recorded with the person, the evidence and the reasoning, in an audit trail that cannot be deleted.
 - **Kill switches at every level:** a single agent, all agents, or autonomy for a whole fleet. If safety inputs go silent, the trucks stop.
-- **POPIA and union consultation.** Worker data such as hours on shift serves the fatigue rules only. Retention, who may see it, and what is monitored are to be agreed with your data protection officer and the unions before any pilot.
+- **POPIA and union consultation.** Worker data such as hours on shift serves the fatigue rules only. Retention, who may see it, and what is monitored are to be agreed with the data protection officer and the unions before any pilot.
 
 ## What the demonstration illustrates
 
@@ -69,4 +69,4 @@ The same shift is also played without agents, with people reacting on the radio 
 | Autonomous trucks at work (share of time) | 72 % | 9 % |
 | Fan out of service (minutes) | 120, planned | 240, unplanned |
 
-These are values from a simulated mine and a short run. They illustrate the mechanism; they are not a forecast for your sites. How they are measured: [Success measures](success-measures.md).
+These are values from a simulated mine and a short run. They illustrate the mechanism; they are not a forecast for a real site. How they are measured: [Success measures](success-measures.md).
