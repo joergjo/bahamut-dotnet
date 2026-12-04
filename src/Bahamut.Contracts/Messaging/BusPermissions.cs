@@ -5,9 +5,10 @@ namespace Bahamut.Contracts.Messaging;
 /// <summary>
 /// One process on the bus (increment 29): its NATS user, the components it hosts (by <see cref="IEventComponent.Name"/>, plus
 /// the event sources it publishes under) and the subjects it may publish. NATS patterns: "*" one token, "&gt;" the rest.
-/// <paramref name="KernelOnly"/>: never on the live bus, so not a NATS user (the radio baseline).
+/// <paramref name="KernelOnly"/>: never on the live bus, so not a NATS user (the radio baseline). <paramref name="ReadsRecord"/>:
+/// may read the streams back (<see cref="BusPermissions.StreamRead"/>, increment 30a).
 /// </summary>
-public sealed record BusPrincipal(string User, string Process, IReadOnlyList<string> Sources, IReadOnlyList<string> Publish, bool KernelOnly = false)
+public sealed record BusPrincipal(string User, string Process, IReadOnlyList<string> Sources, IReadOnlyList<string> Publish, bool KernelOnly = false, bool ReadsRecord = false)
 {
     /// <summary>True if this process may publish on <paramref name="subject"/>.</summary>
     public bool MayPublish(string subject) => SubjectMatcher.MatchesAny(Publish, subject);
@@ -45,6 +46,19 @@ public static class BusPermissions
         .. AuditStreams.All.SelectMany(s => new[] { $"$JS.API.STREAM.INFO.{s.Name}", $"$JS.API.STREAM.CREATE.{s.Name}", $"$JS.API.STREAM.UPDATE.{s.Name}" }),
     ];
 
+    /// <summary>
+    /// The JetStream API calls that read a stream back (increment 30a, the incident report): an ordered consumer, created,
+    /// pulled from and deleted again. Only the web UI makes them; reading never changes the streams.
+    /// </summary>
+    public static IReadOnlyList<string> StreamRead { get; } =
+    [
+        .. AuditStreams.All.SelectMany(s => new[]
+        {
+            $"$JS.API.CONSUMER.CREATE.{s.Name}", $"$JS.API.CONSUMER.CREATE.{s.Name}.>", $"$JS.API.CONSUMER.INFO.{s.Name}.>",
+            $"$JS.API.CONSUMER.MSG.NEXT.{s.Name}.>", $"$JS.API.CONSUMER.DELETE.{s.Name}.>",
+        }),
+    ];
+
     public static IReadOnlyList<BusPrincipal> Principals { get; } =
     [
         new(Safety, "Bahamut.Safety.Host", ["exclusion-zone", "safety-envelope", Heartbeat.SafetyLayer],
@@ -70,7 +84,7 @@ public static class BusPermissions
         [
             Subjects.HumanDecision, Subjects.HumanCommand, Subjects.FleetCommandProposed,
             Subjects.SimControl, Subjects.KillSwitchPrefix + "*",
-        ]),
+        ], ReadsRecord: true),
 
         new(SafetyRisk, "Bahamut.Agents.SafetyRisk", [SafetyRisk],
             [Subjects.RiskZone, Subjects.RiskRecommendation, Subjects.Heartbeat(SafetyRisk)]),
@@ -119,7 +133,7 @@ public static class BusPermissions
         {
             text.Append($"    # {p.Process}\n");
             text.Append($"    {{\n      user: \"{p.User}\"\n      password: \"{DemoPassword(p.User)}\"\n      permissions: {{\n");
-            text.Append($"        publish: {{ allow: [{List([.. p.Publish, .. StreamSetup])}] }}\n");
+            text.Append($"        publish: {{ allow: [{List([.. p.Publish, .. StreamSetup, .. p.ReadsRecord ? StreamRead : []])}] }}\n");
             text.Append($"        subscribe: {{ allow: [{List(Subscribe)}] }}\n");
             text.Append("      }\n    }\n");
         }
