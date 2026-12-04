@@ -14,6 +14,12 @@ public sealed record PersonChip(string PersonId, string Name, string? Hours = nu
 {
     /// <summary>"crew-a's fitter ⚠ 10 h 35 min", or just the name.</summary>
     public string Text => Hours is null ? Name : $"{Name} ⚠ {Hours}";
+
+    /// <summary>The chip as <paramref name="viewer"/> sees it (increment 31): "crew-a's fitter ⚠ over 10 h" for anyone but the safety officer.</summary>
+    public string TextFor(StaffMember? viewer) => Hours is null ? Name : $"{Name} ⚠ {WorkerData.Hours(Hours, viewer)}";
+
+    /// <summary>The tooltip as <paramref name="viewer"/> sees it: the flag in words, without the hours for anyone but the safety officer.</summary>
+    public string TitleFor(StaffMember? viewer) => FlagText is null ? Name : WorkerData.For(FlagText, viewer);
 }
 
 /// <summary>A person drawn as a figure at their crew's badge on the map (increment 22c).</summary>

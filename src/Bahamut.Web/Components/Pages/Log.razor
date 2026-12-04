@@ -60,7 +60,7 @@ else
                         {
                             <span class="toggle">@(open ? "▾" : "▸")</span>
                         }
-                        @entry.Text
+                        @WorkerData.For(entry.Text, Person)
                         @if (entry.NeedsDecision)
                         {
                             <span class="badge decision">needs a person</span>
@@ -89,6 +89,10 @@ else
 }
 
 @code {
+    /// <summary>The signed-in person: only the safety officer sees a worker's hours in a roster's flags (increment 31).</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
+
     /// <summary>An event to show with its evidence chain (links from the inbox), e.g. <c>log?focus=safety-risk-0003</c>.</summary>
     [SupplyParameterFromQuery]
     public string? Focus { get; set; }

@@ -9,13 +9,15 @@ using NATS.Client.JetStream.Models;
 namespace Bahamut.Bus.Nats;
 
 /// <summary>
-/// NATS JetStream bus. Every event is published into the stream <see cref="StreamName"/> (file storage),
-/// which is the audit trail and the source for replays. Live consumers use a plain core subscription,
+/// NATS JetStream bus. Every event is published into one of two streams (file storage, increment 31,
+/// <see cref="AuditStreams"/>): <see cref="StreamName"/>, the audit trail, and <see cref="WorkerDataStreamName"/>, worker data
+/// with a short retention. Together they are the source for replays. Live consumers use a plain core subscription,
 /// which receives the same messages in publish order.
 /// </summary>
 public sealed class NatsEventBus : IEventBus
 {
-    public const string StreamName = "BAHAMUT";
+    public const string StreamName = AuditStreams.OperationsName;
+    public const string WorkerDataStreamName = AuditStreams.WorkerDataName;
 
     private readonly NatsConnection _connection;
     private readonly NatsJSContext _jetStream;
@@ -42,10 +44,24 @@ public sealed class NatsEventBus : IEventBus
         await connection.ConnectAsync();
 
         var bus = new NatsEventBus(connection);
-        await bus._jetStream.CreateOrUpdateStreamAsync(
-            new StreamConfig(StreamName, [Subjects.All]) { Storage = StreamConfigStorage.File },
-            cancellationToken);
+        foreach (var stream in AuditStreams.All)
+        {
+            await bus._jetStream.CreateOrUpdateStreamAsync(Config(stream), cancellationToken);
+        }
+
         return bus;
+    }
+
+    /// <summary>The JetStream configuration of <paramref name="stream"/>: its subjects, file storage and its retention.</summary>
+    public static StreamConfig Config(AuditStream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        return new StreamConfig(stream.Name, [.. stream.Subjects])
+        {
+            Storage = StreamConfigStorage.File,
+            MaxAge = stream.MaxAge,
+            Description = stream.Purpose,
+        };
     }
 
     public async Task PublishAsync(BusEvent evt, CancellationToken cancellationToken = default)

@@ -28,7 +28,7 @@ The weak spot is now the **credibility of the productivity gain**, not how it is
 | Humans control evacuation and stop-work | Yes, as `HumanDecision` and as a person's own command. | 0004, 0008, 0015 |
 | Kill switches at every level | Yes: per agent, autonomy off, all agents off, stop-work per zone, fail-safe on missing heartbeats. | 0005, 0014, 0015 |
 | MHSA accountability | Partly. Bus events with evidence ids in JetStream, Ask's evidence chain. Roles, not named people; no sign-in; the bus is open (P3, items 29 and 30). | 0004, 0008 |
-| POPIA for worker data, union consultation | Not addressed (P3, item 31). | – |
+| POPIA for worker data, union consultation | Yes, as a demo (item 31, 2026-11-25): worker data in its own stream with a short retention, hours only for the safety officer, `docs/governance.md` for purpose, retention and what goes to the unions. | `AuditStreams`, `WorkerData`, 0021 |
 | Outcomes: LTIFR, haulage productivity +12 %, unplanned downtime −25 %, autonomous utilization | Mostly. Main scenario, with agents / radio: exposure 18 / 60 person-min, fan downtime 120 / 240 min, 21.2 / 10.6 t per truck-hour, autonomy 10 % / 10 %. Methane: 52.2 / 39.1 t per truck-hour, autonomy 95 % / 17 %. The productivity comparison rests on a baseline that never re-dispatches (observation 1). | `KpiMeter`, 0016, 0018 |
 
 **Engineering achievements worth keeping:** one decision path for kernel and live; golden logs for two scenarios; 456 tests, including a full live run on the in-memory bus against the golden log and a property test for the geofence over every route; heartbeats and fail-safe; a one-command stage and a browser-driven stage run; 18 decision records; every design fork decided with the user and recorded; every PR merged with CI green.
@@ -99,7 +99,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - Export one incident's chain from JetStream (evidence → score → recommendation → decision → effect, with rationale and prompt version) as a printable page, for MHSA accountability. Ask's evidence chain is a good starting point.
 - `Bahamut.Demo.Kernel --replay <stream>` re-runs a recorded live run and diffs it against the kernel.
 
-**31 · POPIA and union notes.**
+**31 · POPIA and union notes.** Done (2026-11-25, decision 0021). Decided with the user: the number by role (only the safety officer sees the hours; the show is unchanged), two streams (worker data 30 days, the audit trail three years), and the model's text keeps the hours.
 
 - Retention (`MaxAge`) on the stream; fatigue hours shown only to the safety officer role (needs 29), or as a flag without the number on the projector.
 - A short `docs/governance.md`: purpose limitation for worker data, what is monitored and why, how union consultation shapes it. Mostly talk track; the code changes are small.
@@ -108,11 +108,11 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 - "Who may approve?": since item 29 every decision and command names the person signed in, and only the safety officer decides; in production the mine's identity provider signs people in.
 - "Can a process forge an approval?": since item 29 NATS lets only the safety host publish approvals and halts, and a test shows the bus refusing an agent's forged approval; in production with per-process credentials from a secret store.
-- "What about worker data?": crews are pseudonymous; fatigue data serves the fatigue rule only, with retention and role-based visibility in production (item 31).
+- "What about worker data?": since item 31 only the safety officer sees a worker's hours (Switch to the controller to show it), crew positions and rosters have their own stream with a 30-day retention, and `docs/governance.md` says what is monitored, why, and what goes to the unions.
 
 ### Suggested order
 
-36, 37, 38, 34 and 29 are done. Next, 30 or 31 (31 can start now that roles exist).
+36, 37, 38, 34, 29 and 31 are done. Next, 30.
 
 ### Explicitly not planned
 
@@ -134,3 +134,4 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - 2026-11-21: item 37 picked by the user. Decided with the user: switching Fleet Dispatch back on hands back its trucks (one gate), the gate follows section-3 opening (T+30:30), key sentence "Once the danger has passed, the agents bring production back, within the same guard rails.", the end card after act 6 with six lines, and a new envelope rule E11 (no autonomous route into a halted zone), found while building the act.
 - 2026-11-21: item 38 added by the user, after CI caught E11's race on the increment 37 pull request. Open: whether the controller's `zone.lock` stays a second input. Ask the user before starting it.
 - 2026-11-22: item 38 picked by the user. Decided with the user: the controller's `zone.lock` stays a second input, as for E11.
+- 2026-11-25: item 31 picked by the user. Decided with the user: the number by role, two streams, the model's text keeps the hours.

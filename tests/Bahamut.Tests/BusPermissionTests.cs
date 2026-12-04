@@ -216,6 +216,34 @@ public sealed class NatsPermissionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_stream_from_before_increment_31_hands_worker_data_to_its_own_stream()
+    {
+        // Before increment 31 one stream kept all of bahamut.> without an age limit. A host connecting now narrows it and
+        // sets up the worker-data stream next to it (increment 31, decision 0021).
+        var ct = TestContext.Current.CancellationToken;
+        Assert.NotNull(nats);
+        await using var raw = new NATS.Client.Core.NatsConnection(new NATS.Client.Core.NatsOpts
+        {
+            Url = url,
+            AuthOpts = new NATS.Client.Core.NatsAuthOpts { Username = BusPermissions.Simulator, Password = BusPermissions.DemoPassword(BusPermissions.Simulator) },
+        });
+        var js = new NATS.Client.JetStream.NatsJSContext(raw);
+        await js.CreateStreamAsync(new NATS.Client.JetStream.Models.StreamConfig(NatsEventBus.StreamName, [Subjects.All]), ct);
+
+        await using (var bus = await Connect(BusPermissions.Simulator))
+        {
+            await bus.PublishAsync(Event("crew-sim-0001", Subjects.CrewPosition, "crew-sim", new CrewPosition("crew-a", "section-4", 6)), ct);
+            await bus.PublishAsync(Event("sim-0001", Subjects.BlastFired, ScenarioRun.Source, new SimTick()), ct);
+        }
+
+        var operations = (await js.GetStreamAsync(NatsEventBus.StreamName, cancellationToken: ct)).Info;
+        var workers = (await js.GetStreamAsync(NatsEventBus.WorkerDataStreamName, cancellationToken: ct)).Info;
+        Assert.Equal(AuditStreams.Operations.Subjects, operations.Config.Subjects);
+        Assert.Equal((AuditStreams.Operations.MaxAge, 1L), (operations.Config.MaxAge, operations.State.Messages));
+        Assert.Equal((AuditStreams.WorkerData.MaxAge, 1L), (workers.Config.MaxAge, workers.State.Messages));
+    }
+
+    [Fact]
     public async Task Every_process_connects_with_its_demo_password_and_publishes_its_own_subjects()
     {
         foreach (var principal in BusPermissions.Live)

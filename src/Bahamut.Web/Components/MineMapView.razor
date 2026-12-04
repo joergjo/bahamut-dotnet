@@ -121,7 +121,7 @@
             <text class="crew-count" y="5">@crew.Headcount</text>
             <text class="crew-name" x="-18" y="5">@crew.CrewId</text>
             @* People that matter to the story stand next to their crew's name and walk with it (increment 22c); a flag on them
-               is a warning mark with the hours. *@
+               is a warning mark with the hours (only the safety officer sees the number, increment 31). *@
             @foreach (var person in map.People.Where(p => p.CrewId == crewId))
             {
                 var offset = MapLayout.FigureOffsetOf(person.Index);
@@ -137,7 +137,7 @@
                         @* Up and to the left: a second crew's name in the same zone sits above the badge. *@
                         <g class="person-flag">
                             <rect x="-98" y="-38" width="108" height="22" rx="11" />
-                            <text x="-44" y="-22">⚠ @hours</text>
+                            <text x="-44" y="-22">⚠ @WorkerData.Hours(hours, Person)</text>
                         </g>
                     }
                 </g>
@@ -202,10 +202,10 @@
                     }
                     <rect class="callout-box" x="@F(at.X)" y="@F(at.Y)" width="@F(MapLayout.CalloutWidth)" height="@F(height)" rx="6" />
                     <polygon class="callout-icon" points="@Hexagon(at.X + 14, at.Y + 15, 6)" />
-                    <text class="callout-title" x="@F(at.X + 26)" y="@F(at.Y + 20)">@callout.Lines[0]</text>
+                    <text class="callout-title" x="@F(at.X + 26)" y="@F(at.Y + 20)">@WorkerData.For(callout.Lines[0], Person)</text>
                     @for (var i = 1; i < callout.Lines.Count; i++)
                     {
-                        <g class="callout-detail"><text class="callout-line" x="@F(at.X + 12)" y="@F(at.Y + MapLayout.CalloutTitleHeight + 10 + ((i - 1) * MapLayout.CalloutLineHeight))">@callout.Lines[i]</text></g>
+                        <g class="callout-detail"><text class="callout-line" x="@F(at.X + 12)" y="@F(at.Y + MapLayout.CalloutTitleHeight + 10 + ((i - 1) * MapLayout.CalloutLineHeight))">@WorkerData.For(callout.Lines[i], Person)</text></g>
                     }
                 </g>
             }
@@ -271,6 +271,10 @@
 @code {
     [Parameter, EditorRequired]
     public MapSnapshot Map { get; set; } = null!;
+
+    /// <summary>The signed-in person: only the safety officer sees a worker's hours on a figure or a callout (increment 31).</summary>
+    [CascadingParameter]
+    public StaffMember? Person { get; set; }
 
     /// <summary>Extra CSS classes for the SVG, e.g. to make it fill its container.</summary>
     [Parameter]
