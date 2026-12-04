@@ -32,6 +32,9 @@ public static class BusPermissions
     public const string ShiftPlanning = "shift-planning";
     public const string Radio = "radio";
 
+    /// <summary>The kernel's replay of a recorded run (increment 30b): reads the record, publishes nothing.</summary>
+    public const string Replay = "replay";
+
     /// <summary>What every process may do besides its own subjects: read the bus, and create or look up the audit stream.</summary>
     public static IReadOnlyList<string> Subscribe { get; } = [Subjects.All, "_INBOX.>"];
 
@@ -48,7 +51,8 @@ public static class BusPermissions
 
     /// <summary>
     /// The JetStream API calls that read a stream back (increment 30a, the incident report): an ordered consumer, created,
-    /// pulled from and deleted again. Only the web UI makes them; reading never changes the streams.
+    /// pulled from and deleted again. Only the web UI and the kernel's replay (increment 30b) make them; reading never changes the
+    /// streams.
     /// </summary>
     public static IReadOnlyList<string> StreamRead { get; } =
     [
@@ -85,6 +89,9 @@ public static class BusPermissions
             Subjects.HumanDecision, Subjects.HumanCommand, Subjects.FleetCommandProposed,
             Subjects.SimControl, Subjects.KillSwitchPrefix + "*",
         ], ReadsRecord: true),
+
+        // The kernel's replay of the latest run (increment 30b): it reads both streams back and publishes nothing.
+        new(Replay, "Bahamut.Demo.Kernel --replay", [], [], ReadsRecord: true),
 
         new(SafetyRisk, "Bahamut.Agents.SafetyRisk", [SafetyRisk],
             [Subjects.RiskZone, Subjects.RiskRecommendation, Subjects.Heartbeat(SafetyRisk)]),

@@ -17,10 +17,22 @@ using Bahamut.Scenario;
 //        dotnet run --project src/Bahamut.Demo.Kernel -- --nats-config
 //   --nats-config  print the NATS server configuration rendered from the bus permissions (increment 29); the repository
 //                  keeps it in deploy/nats/nats.conf
+//        dotnet run --project src/Bahamut.Demo.Kernel -- --replay [--save=file.jsonl]
+//        dotnet run --project src/Bahamut.Demo.Kernel -- --replay=file.jsonl
+//   --replay       replay the latest recorded run in the kernel and compare (increment 30b): the kernel is fed the simulator's
+//                  events and the people's steps as recorded, and must publish what the live components published (rationale
+//                  text aside). Reads JetStream at NATS_URL (default nats://localhost:4222) as the bus user "replay", or the
+//                  run from a JSON Lines file (--replay=file); --save= keeps the run read from JetStream as such a file.
+//                  Exit code 0 if the kernel reproduces the run, 3 if it does not, 1 if there is nothing to replay.
 if (args.Contains("--nats-config"))
 {
     Console.Write(BusPermissions.NatsConfig());
     return 0;
+}
+
+if (args.Any(a => a == "--replay" || a.StartsWith("--replay=", StringComparison.Ordinal)))
+{
+    return await ReplayCommand.RunAsync(Option("--replay="), Option("--save="), Console.Out, CancellationToken.None);
 }
 
 var name = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? BuiltInScenarios.SeismicAfterBlastName;
