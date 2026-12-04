@@ -1,0 +1,17 @@
+# Stage operation
+
+`scripts/demo.sh` runs the demo on the presenter's Mac with one command (decision 0010; bash, Docker, .NET SDK):
+
+| Command | What it does |
+| --- | --- |
+| `start [--no-build] [--no-llm] [--open] [--scenario=name]` | Starts NATS (Docker) if needed, builds, checks the rationale cache (warns if incomplete), then the safety host, the four agents, the web UI on :5080 and the simulator with `--live-panel --live-inbox`, each after the previous one is listening. About 8 s from cold. |
+| `prerun [--no-build] [--scenario=name]` | Fills the rationale cache with the model (needs Ollama with `gemma4:26b`), then runs the check. |
+| `check [--scenario=name]` | The rationale cache check only. |
+| `status` | Which demo processes run, and whether NATS, the web UI and Ollama answer. |
+| `stop [--nats]` | Stops the processes the script started (agents wait for pending model calls); `--nats` also stops NATS. |
+
+NATS runs from `deploy/nats/nats.conf` (increment 29): one user per process. `start` refuses a NATS without users (one started before increment 29), and since increment 31 a compose NATS that started before `nats.conf` last changed (NATS reads it only at start; increment 31 added the worker-data stream): `scripts/demo.sh stop --nats`, then `start` again, and the streams' data stays. In the control room, sign in as Thandi Mokoena (safety officer) before the show; `stage-run.mjs` does the same.
+
+`--scenario=name` plays `scenarios/<name>.yaml` (default `seismic-after-blast`); for the reserve scenario use `--scenario=methane-section-2` with `start`, and fill its cache once with `prerun --scenario=methane-section-2` (both scenarios share the cache directory). It refuses to start while other `Bahamut.*` processes run or port 5080 is taken (they would share the bus). Logs and process ids are in `.demo/` (not in git). The show runs offline: everything talks to localhost only, and with a complete cache the model is not called.
+
+`node scripts/stage-run.mjs` plays acts 2–6 in headless Chrome in the control room, the way the presenter does (start, Continue once to reveal act 3 and once to go on, approve at the safety officer's gate, wait for the rejection warning on the Fleet Dispatch chip, switch it off at the act 5 gate and back on at the act 6 gate), without leaving the page; afterwards it fails unless every rationale in the log and under "Needs a person" is the model's text. With `--scenario=methane-section-2` it plays the reserve scenario instead (continue at the T+06:00 and T+10:00 pauses, approve at the T+08:00 gate); the demo must have been started with the same `--scenario`, or the script stops right after the start and says so. With `--record=file.mp4` it records the run as the fallback video (1920×1080, about three minutes, no narration); `--shots=dir` saves screenshots of the control room at acts 2, 4, 5, 6 and the end. The run checks show mode during the acts (no Q&A controls) and, after Show summary, that the Q&A controls appear (increment 22a) and that Ask answers "What was decided, and why?" on the rejected repair with model text from the cache, in view without scrolling (increment 27; `--allow-template` accepts the template), and that the approved withdrawal's incident report names the person, Safety Risk's recommendation and the crew move (increment 30a); `--qa-dispatch` then also dispatches truck-a by hand back to the crusher. Rehearsal steps and what to do when something goes wrong: [docs/rehearsal-checklist.md](rehearsal-checklist.md).

@@ -1,5 +1,5 @@
 # Reserve scenario for follow-up questions: methane builds up in section-2 behind a failing fan.
-# All values are fictional demo values (methane TARP: README "Methane scenario").
+# All values are fictional demo values (methane TARP: docs/scenarios.md, "Methane scenario").
 # Times are simulated (T+mm:ss or T+hh:mm:ss).
 scenario: methane-section-2
 seed: 4712
