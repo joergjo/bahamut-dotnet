@@ -85,7 +85,15 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 ## Open increments
 
-No increment is open. Pick the next one from the sources below, with the user.
+### 30a · Incident report (in progress)
+
+Item 30 of `docs/improvement-plan.md`, split with the user (2026-12-04): 30a is the printable incident report, 30b the kernel's `--replay` with a diff (open, after 30a). Decided with the user:
+
+- A control room page (`/incident/{id}`), opened from a person's decision or command in Q&A mode, printable from the browser. It is built from the run's record in JetStream (both streams), not from the screen's memory.
+- The anchor is a person's action (`human.decision`, `human.command`, a dispatch by hand): back to its evidence, score and recommendation, with rationale, model and prompt version, and forward to its effect.
+- The effect is recorded, not inferred: an event caused by a person's action names it (`cause` on the bus event, stamped where the kernel and the live hosts hand an event to a component, and carried down its cascade). The golden logs gain that field.
+- Worker data follows the screen's rule: hours only for the safety officer (`WorkerData`); the report says when worker data has aged out of its 30-day stream.
+
 
 The act 6 deferred on 2026-11-20 is done (increment 37, decision 0019).
 

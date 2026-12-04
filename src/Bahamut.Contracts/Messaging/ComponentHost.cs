@@ -54,8 +54,9 @@ public sealed class ComponentHost
                 continue; // for people only; components never see captions (as in the kernel)
             }
 
-            foreach (var output in await component.HandleAsync(evt, cancellationToken))
+            foreach (var answer in await component.HandleAsync(evt, cancellationToken))
             {
+                var output = Causes.Stamp(component, evt, answer);
                 await bus.PublishAsync(output, cancellationToken);
                 log.WriteLine($"[{component.Name}] {output.SimTime} -> {output.Subject} ({output.Id})");
             }

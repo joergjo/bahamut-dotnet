@@ -270,10 +270,17 @@ public class PanelTests
 
     private static void AssertMatchesTheKernel(IReadOnlyList<BusEvent> run, string[] panelIds)
     {
-        // Every event of the kernel's run, except the three steps people took, is on the bus unchanged.
+        // Every event of the kernel's run, except the three steps people took, is on the bus unchanged; what a person's decision
+        // caused names the inbox's decision instead of the scripted one (increment 30a).
         var live = run.ToDictionary(e => e.Id);
-        foreach (var expected in Golden.Value.Where(e => !PeoplesSteps.Contains(e.Id)))
+        var decisions = new Dictionary<string, string>
         {
+            ["sim-0008"] = $"inbox-{Recommendation}",
+            ["sim-0009"] = $"inbox-{Repair}",
+        };
+        foreach (var scripted in Golden.Value.Where(e => !PeoplesSteps.Contains(e.Id)))
+        {
+            var expected = scripted.Cause is { } cause ? scripted with { Cause = decisions[cause] } : scripted;
             Assert.True(live.TryGetValue(expected.Id, out var actual), $"missing {expected.Id}");
             Assert.Equal(EventLog.ToJsonLines([expected]), EventLog.ToJsonLines([actual]));
         }

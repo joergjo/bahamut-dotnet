@@ -25,8 +25,9 @@ public sealed class LiveWorld(IReadOnlyList<IEventComponent> components, IEventB
             {
                 foreach (var component in components)
                 {
-                    foreach (var output in await component.HandleAsync(next, cancellationToken))
+                    foreach (var answer in await component.HandleAsync(next, cancellationToken))
                     {
+                        var output = Causes.Stamp(component, next, answer);
                         await bus.PublishAsync(output, cancellationToken);
                         log.WriteLine($"  {output.SimTime}  -> {output.Subject,-34} {output.Payload.GetRawText()}");
 

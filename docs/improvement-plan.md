@@ -135,3 +135,4 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - 2026-11-21: item 38 added by the user, after CI caught E11's race on the increment 37 pull request. Open: whether the controller's `zone.lock` stays a second input. Ask the user before starting it.
 - 2026-11-22: item 38 picked by the user. Decided with the user: the controller's `zone.lock` stays a second input, as for E11.
 - 2026-11-25: item 31 picked by the user. Decided with the user: the number by role, two streams, the model's text keeps the hours.
+- 2026-12-04: item 30 picked by the user and split: 30a the incident report (a control room page, anchored on a person's action, built from JetStream, worker hours as on screen), 30b the replay. The record had no link from a person's action to its effect; the user chose to record the cause on the bus event.
