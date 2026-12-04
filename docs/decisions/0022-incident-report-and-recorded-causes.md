@@ -1,6 +1,6 @@
 # 0022 · Incident report and recorded causes
 
-Status: accepted · Date: 2026-12-04 (increment 30a)
+Status: accepted · Date: 2026-12-04 (increment 30a; replay in increment 30b)
 
 ## Context
 
@@ -53,3 +53,16 @@ Decided with the user (2026-12-04):
   - A report reads the whole of both streams; fine for a demo's record, not for years of a mine's.
   - Hours in model text are replaced only where they follow the forms `WorkerData` knows.
   - Only the latest run has reports; an earlier run's events are in the streams, but the page does not choose among runs.
+
+## Implementation notes: replay (increment 30b)
+
+Decided with the user (2026-12-04): the kernel is fed people's steps **as recorded**, not the script, so a difference means the live system went wrong, never that a person chose otherwise; the run comes from JetStream or from a file; the rationales' text and model are not compared; the result stays on the command line (no control room page).
+
+- **What the kernel is fed** (`RunReplay.InputsOf` in `Bahamut.Demo.Kernel`): every event of the run that no kernel component published (by its source): the simulator's scripted events and clock ticks, scripted people's steps, and the control room's decisions, commands, dispatches by hand and kill switches. Left out: the simulator's status, captions, presenter controls (`sim.control`) and heartbeats. Inputs go in recorded order, one at a time, each drained before the next, as in every kernel run.
+- **The run** is the latest one, as the incident report reads it (`RunRecord.Latest`); a file holds JSON Lines in the golden-log format and the replay takes its last run (`RunReplay.LatestRun`). `--save=` writes the run read from JetStream as such a file.
+- **The comparison** is by id, since ids are deterministic per component and NATS gives no order across processes (decision 0002): missing, extra, different (the golden-log line with every `rationale`'s `text` and `model` removed, so prompt hash and version and the `cause` still count) and doubled. A doubled input is fed once and reported once. Order is not compared.
+- **Finished** means the simulator reported its clock stopped (`SimStatus.ClockStopped`, moved to `Contracts` from `SimulationRunner`); a run read earlier is replayed as far as it was recorded, with a note.
+- **Bus user** `replay` (`BusPermissions.Replay`): may read both streams (`StreamRead`) and set them up like every host, publishes nothing. `deploy/nats/nats.conf` changed: restart NATS (`scripts/demo.sh stop --nats`; `demo.sh` refuses the older container).
+- **Package:** `Bahamut.Demo.Kernel` now references `Bahamut.Bus.Nats` (NATS.Net) for reading; the kernel itself still never touches the bus.
+- **Tests:** `ReplayTests` (recorded kernel runs of both scenarios replay without a difference; a rejection against the script is replayed as recorded, and the same run with an approval reports the missing crew move; lost, doubled, changed, foreign outputs and doubled inputs; model text is no difference; the command with a file). `PanelTests` replays both live runs on the in-memory bus with hosts, and a live run where the safety officer rejects the withdrawal and the presenter skips the repair gate. `NatsPermissionTests`: the replay user reads the latest run and cannot publish. A mutation (inbox decisions not fed) fails the two deviation tests.
+- **Live check (2026-12-04):** `demo.sh start --no-llm`, `stage-run.mjs --allow-template`, then `--replay`: the kernel reproduced the stage run.

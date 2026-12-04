@@ -11,7 +11,7 @@ Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–
 - **The LLM explains, it never decides:** it writes rationale text (cached, with a template fallback) and read-only answers in Q&A.
 - **The safety layer has the last word:** agents propose; the exclusion zone controller and the safety envelope, neither of them an agent, can only restrict.
 - **People keep the decisions about people:** withdrawals, evacuation and stop-work are a person's decision, and every action records who took it.
-- **One bus, one audit trail:** everything runs over NATS JetStream and can be read back as an incident report.
+- **One bus, one audit trail:** everything runs over NATS JetStream and can be read back as an incident report, or replayed in the kernel to show the live run did what the rules say.
 
 The full list is in [Guiding principles](docs/principles.md).
 
@@ -35,6 +35,7 @@ dotnet run --project src/Bahamut.Demo.Kernel -- methane-section-2   # the reserv
 dotnet run --project src/Bahamut.Demo.Kernel -- --baseline    # the radio baseline: no agents, people on the radio
 dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache # is every rationale cached for the show?
 dotnet run --project src/Bahamut.Demo.Kernel -- --nats-config > deploy/nats/nats.conf  # after a change to BusPermissions
+dotnet run --project src/Bahamut.Demo.Kernel -- --replay      # after a live run: does the kernel reproduce it? (docs/development.md)
 
 docker compose up -d          # NATS with JetStream on :4222, monitoring on :8222, one user per process (deploy/nats/nats.conf)
 ollama pull gemma4:26b        # optional; without a model: --no-llm
@@ -67,7 +68,7 @@ To watch the bus without the UI (with the `nats` CLI): `nats sub "bahamut.>"`. A
 | --- | --- |
 | [Guiding principles](docs/principles.md) | The rules the code follows: determinism, the LLM's role, guard rails, audit trail, access, kill switches, fail-safe |
 | [Projects](docs/projects.md) | What each project in `src/` and `tests/` contains |
-| [Development](docs/development.md) | Demo kernel, golden logs, continuous integration |
+| [Development](docs/development.md) | Demo kernel, golden logs, replaying a recorded run, continuous integration |
 | [Rationales and the model](docs/rationales.md) | Pre-generating the rationale cache, LLM settings, versioned prompts, rubric, Ask's grounding check |
 | [Stage operation](docs/stage-operation.md) | `scripts/demo.sh`, NATS users, `scripts/stage-run.mjs` and the fallback video |
 | [Control room](docs/control-room.md) | The web UI: sign-in, show and Q&A mode, log, mine map, captions, inbox, presenter controls |

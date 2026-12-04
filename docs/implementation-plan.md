@@ -54,7 +54,7 @@ The plan splits the demo into small increments. Each increment builds, has its o
 | 0019 | Back to production (act 6): Safety Risk lets evidence age out, E11 (no autonomous route into a halted zone), switching Fleet Dispatch back on hands back its trucks, the end card after act 6 | 37 |
 | 0020 | Accountability and access: named people, one role each, demo sign-in, one permission table for NATS and the kernel | 29 |
 | 0021 | Worker data: two streams with their retention, only the safety officer sees a worker's hours | 31 |
-| 0022 | Incident report: the record names what a person's action caused, reading the latest run back from JetStream, the printable report | 30a |
+| 0022 | Incident report: the record names what a person's action caused, reading the latest run back from JetStream, the printable report; the kernel's replay of a recorded run | 30a, 30b |
 
 Refer to future decision records by topic, not by number; the number is taken when the record is written.
 
@@ -82,15 +82,15 @@ Retrospectives: `docs/retros/` (latest: `increments-10a-13.md`).
 
 | No. | Increment | Result | Depends on | Act |
 | --- | --- | --- | --- | --- |
-| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37, 38, 34, 29, 31, 30a | Finished | See "Finished increments" | – | – |
+| 0–27a, 23, 24, 32, 33, 25, 26a, 26b, 36, 37, 38, 34, 29, 31, 30a, 30b | Finished | See "Finished increments" | – | – |
 
 ## Open increments
 
-No increment is open. Next, with the user: 30b, the replay of a recorded run against the kernel (item 30 of `docs/improvement-plan.md`, split on 2026-12-04; 30a, the incident report, is done, decision 0022).
+No increment is open, and the improvement plan has no open item left (30b, the replay, was its last; decision 0022). Pick the next one with the user.
 
 The act 6 deferred on 2026-11-20 is done (increment 37, decision 0019).
 
-Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). Item 30 of the improvement plan is the backlog; move one here when it is picked, with the user.
+Sources for the next ones: `docs/storyboard.md` (storyline review, 2026-11-19; the reference for every change to the main scenario's flow), `docs/ux-plan.md` (usability review, 2026-11-19; all done) and `docs/improvement-plan.md` (review against `docs/capstone.md`, updated 2026-11-21 after increment 26b). New items come from a review with the user; move one here when it is picked.
 
 Notes that hold for the next increments:
 
@@ -108,6 +108,7 @@ Notes that hold for the next increments:
 - Bookings (34, decision 0017): the envelope keeps the bookings it approved (`EnvelopeState.Bookings`) until their window starts and withdraws one on `maint.window.withdrawn`; a new way to close a zone to work belongs in its lock check, a new way a booking ends (like cancel or an approved repair) must drop it there, or the envelope withdraws a booking that no longer stands.
 - Bus permissions and people (29, decision 0020): a new subject needs its publisher in `BusPermissions` (the kernel stops a run otherwise), then `dotnet run --project src/Bahamut.Demo.Kernel -- --nats-config > deploy/nats/nats.conf`; a new component needs its process there too. A new control that changes the mine takes the signed-in person (`[CascadingParameter] StaffMember? Person`), is disabled outside its role and records the person on its event.
 - Worker data (31, decision 0021): a new subject's first token must go into one of `AuditStreams`' two streams (`WorkerDataTests` fails otherwise); data about workers goes to `BAHAMUT_PEOPLE`. New text on screen that shows a worker's hours goes through `WorkerData` with the signed-in person. A change to `nats.conf` needs the NATS container restarted (`demo.sh` refuses an older one).
+- Replay (30b, decision 0022): `RunReplay` feeds the kernel every recorded event no kernel component published, minus `sim.status`, `sim.caption`, `sim.control` and heartbeats. A new live-only subject (one the kernel never sees) belongs in its `LiveOnly` set; a new component in `DemoComponents` is recognised by its name. A new field in a rationale that the model writes (not the prompt) belongs in `RunReplay.Comparable`'s exceptions. A new reader of the streams is a `ReadsRecord` principal; regenerate `nats.conf`.
 - Causes (30a, decision 0022): a new kind of person's action belongs in `Causes.IsPersonsAction`; a new place that hands a component's outputs on must stamp them (`Causes.Stamp`). A component that catches up on time with whatever event arrives must say which outputs follow only from time (`IEventComponent.Follows`, as `FleetSimulator`), or a person's action in the same minute is named as their cause; `CauseTests` pins what each action causes. A test that compares a live run with a person's decision against the kernel maps the decision's id in the causes too (`InboxTests`, `PanelTests`). A new reader of the streams needs `BusPermissions.StreamRead` (only the web has it).
 - Agents acting on their own (decision 0017): a new autonomous action goes through the envelope as a proposal with `DecisionType.Autonomous`, gets a sibling verdict and a plain line merged with it in the activity column (`ActivityStream` matches proposal and verdict by `Feed.CommandOf`), and a person's way to take it back as a Q&A control. Two more envelope events renumber every later `safety-envelope-` id: shift the ids in the tests that pin them.
 
@@ -170,6 +171,7 @@ Notes that hold for the next increments:
 | 34 | Bookings stay within the envelope | 0017 (implementation notes), README (projects, success measures and the radio baseline, control room, human decisions, safety envelope, maintenance, methane scenario, known limitations, next steps), `docs/rehearsal-checklist.md` (cache counts, methane follow-up) |
 | 29 | Accountability and access (named people, sign-in, bus permissions) | 0020 (new), README (guiding principles, projects, getting started, stage operation, control room, human decisions, known limitations, next steps), `docs/rehearsal-checklist.md`, `docs/improvement-plan.md` (talk track) |
 | 30a | Incident report (recorded causes, the report read from JetStream) | 0022 (new), README (guiding principles, projects, stage operation, control room, known limitations, next steps), `docs/storyboard.md` (Q&A), `docs/rehearsal-checklist.md` (Q&A), `docs/improvement-plan.md` |
+| 30b | Replay of a recorded run against the kernel | 0022 (implementation notes), README (in short, getting started, topics), `docs/development.md` (replaying a recorded run), `docs/projects.md`, `docs/principles.md`, `docs/known-limitations.md`, `docs/roadmap.md`, `docs/rehearsal-checklist.md` (Q&A), `docs/improvement-plan.md` |
 | 31 | POPIA and union notes (worker data's stream and retention, hours only for the safety officer) | 0021 (new), `docs/governance.md` (new), README (guiding principles, projects, stage operation, control room, known limitations, next steps), `docs/rehearsal-checklist.md` (Q&A), `docs/improvement-plan.md` |
 
 ## Status
@@ -230,3 +232,4 @@ Notes that hold for the next increments:
 - [x] 29 Accountability and access
 - [x] 31 POPIA and union notes
 - [x] 30a Incident report
+- [x] 30b Replay of a recorded run
