@@ -44,15 +44,15 @@ else if (Line is not null && Ask.IsBooking(Line) && Withdrawn)
 {
     <p class="booking-cancelled muted">Booking withdrawn by the safety layer</p>
 }
-@* The incident report (increment 30a): a Q&A control on a person's action; it opens in a tab of its own, read from the record. *@
-@if (Controls?.Ask == true && Entry.Category == FeedCategory.Decision && Entry.Provenance == Provenance.Person)
-{
-    <p class="incident-link" @onclick:stopPropagation="true"><a href="incident/@Entry.Id" target="_blank" rel="noopener">Incident report</a></p>
-}
 @* Ask with the model (increment 27): a Q&A control, after Show summary. *@
 @if (Line is not null && Controls?.Ask == true)
 {
     <AskPanel Line="Line" Entries="Entries" />
+}
+@* The incident report (increment 30a): a Q&A control on a person's action, after Ask so it never pushes an answer out of view; it opens in a tab of its own, read from the record. *@
+@if (Controls?.Ask == true && Entry.Category == FeedCategory.Decision && Entry.Provenance == Provenance.Person)
+{
+    <p class="incident-link" @onclick:stopPropagation="true"><a href="incident/@Entry.Id" target="_blank" rel="noopener">Incident report</a></p>
 }
 
 @code {

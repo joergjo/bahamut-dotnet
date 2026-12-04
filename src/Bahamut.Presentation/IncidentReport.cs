@@ -88,7 +88,7 @@ public sealed record IncidentReport(
         var entries = EntriesOf(run);
         return
         [
-            .. run.Events.Where(Causes.IsPersonsAction)
+            .. run.Events.Where(e => Causes.IsPersonsAction(e) && entries.ContainsKey(e.Id))
                 .Select(e => new IncidentAction(e.Id, e.SimTimeMs, PersonOf(e).Name, WorkerData.For(entries[e.Id].Plain, viewer))),
         ];
     }
@@ -102,16 +102,16 @@ public sealed record IncidentReport(
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(actionId);
-        if (run.Events.LastOrDefault(e => e.Id == actionId) is not { } action || !Causes.IsPersonsAction(action))
+        var entries = EntriesOf(run);
+        if (run.Events.LastOrDefault(e => e.Id == actionId) is not { } action || !Causes.IsPersonsAction(action) || !entries.ContainsKey(actionId))
         {
             return null;
         }
 
-        var entries = EntriesOf(run);
         var events = run.Events.GroupBy(e => e.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
         var feed = entries.Values.OrderBy(e => e.Sequence).ToList();
         var named = FeedFocus.ChainOf(feed, actionId);
-        var chain = feed.Where(e => named.Contains(e.Id)).OrderBy(e => e.SimTimeMs).ThenBy(e => e.Sequence)
+        var chain = feed.Where(e => named.Contains(e.Id) && events.ContainsKey(e.Id)).OrderBy(e => e.SimTimeMs).ThenBy(e => e.Sequence)
             .Select(e => Step(e, events[e.Id], viewer));
         var effects = run.Events.Where(e => e.Cause == actionId && entries.ContainsKey(e.Id)).Select(e => Step(entries[e.Id], e, viewer));
         var (person, role) = PersonOf(action);
@@ -147,7 +147,7 @@ public sealed record IncidentReport(
             entry.Id,
             entry.SimTimeMs,
             StageOf(entry, evt),
-            entry.By,
+            entry.Provenance == Provenance.World ? "world" : entry.By, // the simulated mine, not its components' names
             Text(entry.Plain)!,
             Text(entry.Text)!,
             entry.Rule,

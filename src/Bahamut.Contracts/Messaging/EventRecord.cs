@@ -15,9 +15,10 @@ public interface IEventRecord
 }
 
 /// <summary>
-/// The latest scenario run as the record keeps it (increment 30a): from the run's first event (<see cref="ScenarioRun.Starts"/>)
-/// on, both streams merged in the order the server stored them. The streams keep every run there has been, with ids that
-/// repeat from run to run, so a report about this run must not read the ones before it.
+/// The latest scenario run as the record keeps it (increment 30a): both streams merged in the order the server stored them,
+/// from the run's first event (<see cref="ScenarioRun.Starts"/>) on. The streams keep every run there has been, with ids that
+/// repeat from run to run, so a report about this run must not read the ones before it. The first event may be in either
+/// stream: the main scenario starts with a crew's position, which is worker data.
 /// </summary>
 /// <param name="Events">The run's events, oldest first; empty if the record holds no run.</param>
 /// <param name="StartedAt">When the server stored the run's first event; null if the record holds no run.</param>
@@ -30,23 +31,28 @@ public sealed record RunRecord(IReadOnlyList<BusEvent> Events, DateTimeOffset? S
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(workerData);
-        var start = -1;
-        for (var i = operations.Count - 1; i >= 0 && start < 0; i--)
-        {
-            start = ScenarioRun.Starts(operations[i].Event) ? i : -1;
-        }
-
+        List<RecordedEvent> merged =
+        [
+            .. operations.Select((e, i) => (e, Stream: 0, i))
+                .Concat(workerData.Select((e, i) => (e, Stream: 1, i)))
+                .OrderBy(x => x.e.StoredAt).ThenBy(x => x.Stream).ThenBy(x => x.i)
+                .Select(x => x.e),
+        ];
+        var start = merged.FindLastIndex(e => ScenarioRun.Starts(e.Event));
         if (start < 0)
         {
             return Empty;
         }
 
-        var startedAt = operations[start].StoredAt;
-        var run = operations.Skip(start).Select((e, i) => (e, Stream: 0, i))
-            .Concat(workerData.Where(e => e.StoredAt >= startedAt).Select((e, i) => (e, Stream: 1, i)))
-            .OrderBy(x => x.e.StoredAt).ThenBy(x => x.Stream).ThenBy(x => x.i)
-            .Select(x => x.e.Event);
-        return new RunRecord([.. run], startedAt);
+        // Across the two streams the stored time is the only order; what was stored at the same instant as the first event
+        // belongs to the run, whichever stream it is in.
+        var startedAt = merged[start].StoredAt;
+        while (start > 0 && merged[start - 1].StoredAt == startedAt)
+        {
+            start--;
+        }
+
+        return new RunRecord([.. merged.Skip(start).Select(e => e.Event)], startedAt);
     }
 
     /// <summary>

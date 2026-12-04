@@ -46,6 +46,7 @@ public class IncidentReportTests
         Assert.StartsWith("sha256:", recommendation.InputHash, StringComparison.Ordinal);
         Assert.NotNull(recommendation.AgentVersion);
         Assert.Contains("score 0.90", recommendation.Rationale, StringComparison.Ordinal); // the recommendation carries its own level
+        Assert.All(report.Chain.Where(s => s.Stage == IncidentStage.Evidence), s => Assert.Equal("world", s.By));
         Assert.Equal(["sim-0001", "sim-0005", "sim-0006", "sim-0007"], report.Chain.Where(s => s.Stage == IncidentStage.Evidence).Select(s => s.Id));
         Assert.Equal(report.Chain.OrderBy(s => s.SimTimeMs).Select(s => s.Id), report.Chain.Select(s => s.Id));
         Assert.Empty(report.NotInRecord);
@@ -159,6 +160,57 @@ public class IncidentReportTests
         Assert.False(run.WorkerDataAgedOut(Start.AddDays(30)));
         Assert.True(run.WorkerDataAgedOut(Start.AddDays(31)));
         Assert.Equal(RunRecord.Empty, RunRecord.Latest([At(Event("sim-0002", Subjects.SensorSeismic), 0)], []));
+    }
+
+    [Fact]
+    public void A_run_may_start_with_worker_data()
+    {
+        // The main scenario's first event is a crew's position, kept in the worker-data stream; the run before it started in
+        // the audit trail. Found in a live check: reading the start from the audit trail alone took the earlier run.
+        IReadOnlyList<RecordedEvent> operations =
+        [
+            At(Event("sim-0001", Subjects.BlastFired), 0), At(Event("sim-0002", Subjects.HumanDecision), 1),
+            At(Event("sim-0002", Subjects.SensorSeismic), 101),
+        ];
+        IReadOnlyList<RecordedEvent> workerData = [At(Event("sim-0001", Subjects.CrewPosition), 100)];
+
+        var run = RunRecord.Latest(operations, workerData);
+        Assert.Equal([Subjects.CrewPosition, Subjects.SensorSeismic], run.Events.Select(e => e.Subject));
+        Assert.Equal(Start.AddSeconds(100), run.StartedAt);
+
+        // Stored at the same instant as the first event: part of the run, whichever stream sorts first.
+        var same = RunRecord.Latest([.. operations, At(Event("sim-0003", Subjects.FleetState), 100)], workerData);
+        Assert.Contains(same.Events, e => e.Id == "sim-0003");
+    }
+
+    [Fact]
+    public async Task The_main_show_read_back_from_its_record_reports_the_withdrawal()
+    {
+        // The whole main show through the in-memory bus's record, after a methane run: the latest run, both streams.
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new SteppingTime(Start);
+        var bus = new InMemoryEventBus(clock);
+        foreach (var evt in await new DemoKernel(DemoComponents.Create()).RunAsync(ScenarioCompiler.Schedule(BuiltInScenarios.MethaneSection2()), ct))
+        {
+            await bus.PublishAsync(evt, ct);
+        }
+
+        foreach (var evt in MainShow.Value)
+        {
+            await bus.PublishAsync(evt, ct);
+        }
+
+        var run = await RunRecord.ReadLatestAsync(bus, ct);
+        Assert.Equal(MainShow.Value.Select(e => e.Id), run.Events.Select(e => e.Id));
+        Assert.Equal(["sim-0008", "sim-0009"], IncidentReport.Actions(run, SafetyOfficer).Select(a => a.Id));
+        Assert.Equal(3, IncidentReport.Build(run, "sim-0008", SafetyOfficer)!.Effects.Count);
+    }
+
+    private sealed class SteppingTime(DateTimeOffset start) : TimeProvider
+    {
+        private long ticks;
+
+        public override DateTimeOffset GetUtcNow() => start.AddMilliseconds(++ticks);
     }
 
     [Fact]
