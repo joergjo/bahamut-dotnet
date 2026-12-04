@@ -216,6 +216,39 @@ public sealed class NatsPermissionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_web_reads_the_latest_run_back_from_both_streams_and_an_agent_cannot()
+    {
+        // Increment 30a: the incident report reads the run from the record, not from the screen. The streams keep every run,
+        // with ids that repeat, so only the latest run counts, worker data included.
+        var ct = TestContext.Current.CancellationToken;
+        await using (var simulator = await Connect(BusPermissions.Simulator))
+        {
+            await simulator.PublishAsync(Event("sim-0001", Subjects.BlastFired, ScenarioRun.Source, new SimTick()), ct);
+            await simulator.PublishAsync(Event("crew-sim-0001", Subjects.CrewPosition, "crew-sim", new CrewPosition("crew-a", "section-4", 6)), ct);
+            await Task.Delay(20, ct); // a later stored time for the next run
+            await simulator.PublishAsync(Event("sim-0001", Subjects.BlastFired, ScenarioRun.Source, new SimTick()), ct);
+            await simulator.PublishAsync(Event("sim-0002", Subjects.HumanDecision, ScenarioRun.Source, new HumanDecision("rec-1", DecisionOutcome.Approved, Inbox.Role)), ct);
+            await simulator.PublishAsync(Event("crew-sim-0001", Subjects.CrewPosition, "crew-sim", new CrewPosition("crew-a", "section-1", 6)) with { Cause = "sim-0002" }, ct);
+        }
+
+        // The same time for both: the web reads the run well within it. The server drops a request it does not permit, so an
+        // agent's attempt to read never gets an answer and runs out of time.
+        await using var web = await Connect(BusPermissions.Web);
+        using (var webTime = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            webTime.CancelAfter(TimeSpan.FromSeconds(5));
+            var run = await RunRecord.ReadLatestAsync(web, webTime.Token);
+            Assert.Equal(["sim-0001", "sim-0002", "crew-sim-0001"], run.Events.Select(e => e.Id));
+            Assert.Equal(("section-1", "sim-0002"), (run.Events[2].Read<CrewPosition>().Zone, run.Events[2].Cause));
+        }
+
+        await using var agent = await Connect(BusPermissions.Maintenance);
+        using var agentTime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        agentTime.CancelAfter(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await agent.ReadAsync(AuditStreams.Operations, agentTime.Token));
+    }
+
+    [Fact]
     public async Task A_stream_from_before_increment_31_hands_worker_data_to_its_own_stream()
     {
         // Before increment 31 one stream kept all of bahamut.> without an age limit. A host connecting now narrows it and

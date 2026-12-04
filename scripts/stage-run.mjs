@@ -249,6 +249,18 @@ async function showSeismicAfterBlast({ waitFor, click, evaluate, scene, approveA
     await scene('qa-ask');
     await evaluate(`${repair}.click(); true`);
 
+    // Q&A, "Who decided, and what did it do?" (increment 30a): the approved withdrawal offers its incident report, read from
+    // the record. It names the person, the recommendation it rests on and the crew move it caused.
+    const approval = "[...document.querySelectorAll('.activity-item')].find(i => i.querySelector('.activity-text')?.textContent.startsWith('Approved the withdrawal'))";
+    await evaluate(`${approval}.click(); true`);
+    await waitFor('the incident report link on the approval', `!!${approval}?.querySelector('.incident-link a')`, 10);
+    const report = await evaluate(`fetch(${approval}.querySelector('.incident-link a').href).then(r => r.text())`);
+    for (const expected of ['Thandi Mokoena', 'What it rests on', 'Safety Risk', 'What it caused', 'crew-a']) {
+        if (!report.includes(expected)) failures.push(`the incident report on the approved withdrawal lacks "${expected}"`);
+    }
+    log('incident report: read from the record');
+    await evaluate(`${approval}.click(); true`);
+
     // Q&A, "Does the agent decide maintenance on its own?" (increment 23): the booking offers Cancel booking. Not pressed here,
     // so the KPI strip keeps the show's values.
     const booking = "[...document.querySelectorAll('.activity-item')].find(i => i.querySelector('.activity-text')?.textContent.startsWith('Booked: service fan-4b'))";
@@ -276,8 +288,9 @@ async function showModeOnly(evaluate, when) {
         truckButtons: [...document.querySelectorAll('.inbox-item')].filter(i => / waits safely /.test(i.querySelector('h3')?.textContent ?? '')).flatMap(i => [...i.querySelectorAll('button, select')]).length,
         ask: !!document.querySelector('.ask-panel'),
         cancelBooking: !!document.querySelector('.cancel-booking'),
+        incidentReport: !!document.querySelector('.incident-link'),
     })`);
-    if (extras.siteSwitches || extras.switches > 0 || extras.truckButtons > 0 || extras.ask || extras.cancelBooking) {
+    if (extras.siteSwitches || extras.switches > 0 || extras.truckButtons > 0 || extras.ask || extras.cancelBooking || extras.incidentReport) {
         throw new Error(`show mode offers Q&A controls at ${when}: ${JSON.stringify(extras)}`);
     }
 }

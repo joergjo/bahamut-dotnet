@@ -1,0 +1,47 @@
+@* One step of an incident report (increment 30a): time, who, the plain line, the full record line, and for an agent's output
+   its rationale labelled as model text or template, with prompt and agent version and the hash of its inputs. *@
+
+<div class="incident-step stage-@Css.Kebab(Step.Stage)">
+    <p class="incident-line">
+        <span class="incident-time">@Step.SimTime</span>
+        <span class="incident-stage">@StageText</span>
+        <span class="incident-by">@Step.By</span>
+        <span class="incident-plain">@Step.Plain</span>
+    </p>
+    <p class="incident-detail">@Step.Detail@(Step.Rule is { } rule ? $" · rule {rule}" : "") · @Step.Id</p>
+    @if (Step.Comment is { Length: > 0 } comment)
+    {
+        <p class="incident-comment">Comment: "@comment"</p>
+    }
+    @if (Step.Rationale is { } rationale)
+    {
+        <blockquote class="incident-rationale">
+            <p>@rationale</p>
+            <footer>
+                @(Step.IsModelText ? $"model text · {Step.Model}" : "template text") · prompt @(Step.PromptVersion ?? "unknown")
+                @if (Step.AgentVersion is { } version)
+                {
+                    <text> · agent version @version</text>
+                }
+                @if (Step.InputHash is { } hash)
+                {
+                    <text> · inputs @hash</text>
+                }
+            </footer>
+        </blockquote>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IncidentStep Step { get; set; } = null!;
+
+    private string StageText => Step.Stage switch
+    {
+        IncidentStage.Evidence => "evidence",
+        IncidentStage.Score => "score",
+        IncidentStage.Recommendation => "agent",
+        IncidentStage.SafetyLayer => "safety layer",
+        _ => "person",
+    };
+}

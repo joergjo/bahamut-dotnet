@@ -4,13 +4,16 @@ namespace Bahamut.Contracts.Messaging;
 
 /// <summary>
 /// In-process bus for tests and offline runs. Subscriptions are registered immediately when
-/// <see cref="SubscribeAsync"/> is called, so nothing published afterwards is missed.
+/// <see cref="SubscribeAsync"/> is called, so nothing published afterwards is missed. It keeps everything published as its
+/// record (<see cref="IEventRecord"/>), stamped with <paramref name="time"/>'s clock (the system clock by default), and
+/// keeps it forever: the streams' retention does not apply.
 /// </summary>
-public sealed class InMemoryEventBus : IEventBus
+public sealed class InMemoryEventBus(TimeProvider? time = null) : IEventBus, IEventRecord
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly Lock _gate = new();
     private readonly List<Subscription> _subscriptions = [];
-    private readonly List<BusEvent> _log = [];
+    private readonly List<RecordedEvent> _log = [];
 
     /// <summary>Everything ever published, in order (the in-memory audit trail).</summary>
     public IReadOnlyList<BusEvent> Log
@@ -19,8 +22,17 @@ public sealed class InMemoryEventBus : IEventBus
         {
             lock (_gate)
             {
-                return [.. _log];
+                return [.. _log.Select(e => e.Event)];
             }
+        }
+    }
+
+    public Task<IReadOnlyList<RecordedEvent>> ReadAsync(AuditStream stream, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<RecordedEvent>>([.. _log.Where(e => stream.Captures(e.Event.Subject))]);
         }
     }
 
@@ -39,7 +51,7 @@ public sealed class InMemoryEventBus : IEventBus
     {
         lock (_gate)
         {
-            _log.Add(evt);
+            _log.Add(new RecordedEvent(evt, _time.GetUtcNow()));
             foreach (var sub in _subscriptions)
             {
                 if (SubjectMatcher.Matches(sub.Pattern, evt.Subject))

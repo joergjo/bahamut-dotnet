@@ -27,7 +27,7 @@ The weak spot is now the **credibility of the productivity gain**, not how it is
 | Safety-critical logic outside the LLM | **Yes, and strongly.** Rationales, advice texts and Ask answers are text only: stateless, no tools, cached, template fallback, no effect on any decision. | 0001, 0007 |
 | Humans control evacuation and stop-work | Yes, as `HumanDecision` and as a person's own command. | 0004, 0008, 0015 |
 | Kill switches at every level | Yes: per agent, autonomy off, all agents off, stop-work per zone, fail-safe on missing heartbeats. | 0005, 0014, 0015 |
-| MHSA accountability | Partly. Bus events with evidence ids in JetStream, Ask's evidence chain. Roles, not named people; no sign-in; the bus is open (P3, items 29 and 30). | 0004, 0008 |
+| MHSA accountability | Yes, as a demo: named people and bus permissions (item 29), and the record names what a person's action caused, printed as an incident report from JetStream (item 30a). Replay of a recorded run against the kernel is open (30b). | `BusPermissions`, `Causes`, `IncidentReport`, 0020, 0022 |
 | POPIA for worker data, union consultation | Yes, as a demo (item 31, 2026-11-25): worker data in its own stream with a short retention, hours only for the safety officer, `docs/governance.md` for purpose, retention and what goes to the unions. | `AuditStreams`, `WorkerData`, 0021 |
 | Outcomes: LTIFR, haulage productivity +12 %, unplanned downtime −25 %, autonomous utilization | Mostly. Main scenario, with agents / radio: exposure 18 / 60 person-min, fan downtime 120 / 240 min, 21.2 / 10.6 t per truck-hour, autonomy 10 % / 10 %. Methane: 52.2 / 39.1 t per truck-hour, autonomy 95 % / 17 %. The productivity comparison rests on a baseline that never re-dispatches (observation 1). | `KpiMeter`, 0016, 0018 |
 
@@ -94,7 +94,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - NATS accounts or permissions so that only the envelope publishes `fleet.cmd.approved` and only the exclusion zone controller publishes `fleet.halt` (in `compose.yaml`).
 - A test shows that a forged approval is refused by the bus.
 
-**30 · Incident report and replay.**
+**30 · Incident report and replay.** Split with the user (2026-12-04): 30a, the incident report, is done (decision 0022: the record names what a person's action caused, a printable report in Q&A mode read from JetStream, worker hours as on screen). 30b, the replay, is open.
 
 - Export one incident's chain from JetStream (evidence → score → recommendation → decision → effect, with rationale and prompt version) as a printable page, for MHSA accountability. Ask's evidence chain is a good starting point.
 - `Bahamut.Demo.Kernel --replay <stream>` re-runs a recorded live run and diffs it against the kernel.
@@ -112,7 +112,7 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 
 ### Suggested order
 
-36, 37, 38, 34, 29 and 31 are done. Next, 30.
+36, 37, 38, 34, 29, 31 and 30a are done. Next, 30b.
 
 ### Explicitly not planned
 
@@ -135,3 +135,4 @@ From the first review: 19 people geofence · 20 fail-safe on stale or missing sa
 - 2026-11-21: item 38 added by the user, after CI caught E11's race on the increment 37 pull request. Open: whether the controller's `zone.lock` stays a second input. Ask the user before starting it.
 - 2026-11-22: item 38 picked by the user. Decided with the user: the controller's `zone.lock` stays a second input, as for E11.
 - 2026-11-25: item 31 picked by the user. Decided with the user: the number by role, two streams, the model's text keeps the hours.
+- 2026-12-04: item 30 picked by the user and split: 30a the incident report (a control room page, anchored on a person's action, built from JetStream, worker hours as on screen), 30b the replay. The record had no link from a person's action to its effect; the user chose to record the cause on the bus event.

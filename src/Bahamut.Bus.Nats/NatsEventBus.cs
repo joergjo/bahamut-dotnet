@@ -12,9 +12,10 @@ namespace Bahamut.Bus.Nats;
 /// NATS JetStream bus. Every event is published into one of two streams (file storage, increment 31,
 /// <see cref="AuditStreams"/>): <see cref="StreamName"/>, the audit trail, and <see cref="WorkerDataStreamName"/>, worker data
 /// with a short retention. Together they are the source for replays. Live consumers use a plain core subscription,
-/// which receives the same messages in publish order.
+/// which receives the same messages in publish order. The web UI reads the streams back for an incident report (increment
+/// 30a, <see cref="IEventRecord"/>) with an ordered consumer, which only it may create (<see cref="BusPermissions.StreamRead"/>).
 /// </summary>
-public sealed class NatsEventBus : IEventBus
+public sealed class NatsEventBus : IEventBus, IEventRecord
 {
     public const string StreamName = AuditStreams.OperationsName;
     public const string WorkerDataStreamName = AuditStreams.WorkerDataName;
@@ -88,6 +89,35 @@ public sealed class NatsEventBus : IEventBus
                 yield return evt;
             }
         }
+    }
+
+    public async Task<IReadOnlyList<RecordedEvent>> ReadAsync(AuditStream stream, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var info = await _jetStream.GetStreamAsync(stream.Name, cancellationToken: cancellationToken);
+        if (info.Info.State.Messages == 0)
+        {
+            return [];
+        }
+
+        // An ordered consumer reads the whole stream once, in order, with no acks; it stops when it has caught up (messages
+        // published while it reads may or may not be included).
+        var consumer = await _jetStream.CreateOrderedConsumerAsync(stream.Name, cancellationToken: cancellationToken);
+        var events = new List<RecordedEvent>();
+        await foreach (var msg in consumer.ConsumeAsync<byte[]>(cancellationToken: cancellationToken))
+        {
+            if (msg.Data is { Length: > 0 } data && JsonSerializer.Deserialize<BusEvent>(data, BahamutJson.Options) is { } evt)
+            {
+                events.Add(new RecordedEvent(evt, msg.Metadata?.Timestamp ?? DateTimeOffset.MinValue));
+            }
+
+            if (msg.Metadata is not { NumPending: > 0 })
+            {
+                break;
+            }
+        }
+
+        return events;
     }
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();

@@ -199,8 +199,10 @@ public class InboxTests
 
         var live = await new DemoKernel(DemoComponents.Create()).RunAsync(items, ct);
 
-        // Line by line in the golden-log format: only the decision itself differs (id and source).
-        var expected = File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl")).Where(l => l.Length > 0).ToList();
+        // Line by line in the golden-log format: only the decision itself differs (id and source), and with its id the cause its
+        // effects name (increment 30a).
+        var expected = File.ReadAllLines(Path.Combine(TestPaths.RepositoryRoot(), "tests", "golden", "seismic-after-blast.jsonl")).Where(l => l.Length > 0)
+            .Select(l => l.Replace($"\"cause\":\"{ScriptedDecisionId}\"", $"\"cause\":\"inbox-{Recommendation}\"", StringComparison.Ordinal)).ToList();
         var actual = EventLog.ToJsonLines(live).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(expected.Count, actual.Length);
         var decisionLine = expected.FindIndex(l => l.Contains($"\"id\":\"{ScriptedDecisionId}\"", StringComparison.Ordinal));

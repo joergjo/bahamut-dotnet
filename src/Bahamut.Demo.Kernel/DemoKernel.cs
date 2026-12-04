@@ -72,8 +72,9 @@ public sealed class DemoKernel
 
                 foreach (var component in components)
                 {
-                    foreach (var output in await component.HandleAsync(evt, cancellationToken))
+                    foreach (var answer in await component.HandleAsync(evt, cancellationToken))
                     {
+                        var output = Causes.Stamp(component, evt, answer);
                         if (BusPermissions.ForSource(component.Name) is { } process && !process.MayPublish(output.Subject))
                         {
                             throw new InvalidOperationException(

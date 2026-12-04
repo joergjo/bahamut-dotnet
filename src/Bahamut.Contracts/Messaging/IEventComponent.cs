@@ -10,4 +10,12 @@ public interface IEventComponent
     string Name { get; }
 
     Task<IReadOnlyList<BusEvent>> HandleAsync(BusEvent evt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True if <paramref name="output"/>, which the last <see cref="HandleAsync"/> returned for <paramref name="trigger"/>,
+    /// follows from the trigger; false if it only follows from time passing, which the component catches up on with whatever
+    /// event arrives (the fleet simulator's haul cycle). Only an output that follows from its trigger inherits the trigger's
+    /// cause (<see cref="Causes.Stamp"/>, increment 30a).
+    /// </summary>
+    bool Follows(BusEvent trigger, BusEvent output) => true;
 }

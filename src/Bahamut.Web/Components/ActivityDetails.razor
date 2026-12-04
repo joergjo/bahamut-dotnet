@@ -1,5 +1,6 @@
 @* The details of the selected activity line (increments 18c, 18f): the agent's rationale as model text and what the entry
-   builds on; in Q&A mode also Ask (increment 27) and, on an agent's booking, Cancel booking (increment 23). Only the selected line shows them, so every other entry stays one line. *@
+   builds on; in Q&A mode also Ask (increment 27), on an agent's booking Cancel booking (increment 23) and, on a person's
+   decision or command, its incident report (increment 30a). Only the selected line shows them, so every other entry stays one line. *@
 
 @if (Entry.Rationale is { } rationale)
 {
@@ -47,6 +48,11 @@ else if (Line is not null && Ask.IsBooking(Line) && Withdrawn)
 @if (Line is not null && Controls?.Ask == true)
 {
     <AskPanel Line="Line" Entries="Entries" />
+}
+@* The incident report (increment 30a): a Q&A control on a person's action, after Ask so it never pushes an answer out of view; it opens in a tab of its own, read from the record. *@
+@if (Controls?.Ask == true && Entry.Category == FeedCategory.Decision && Entry.Provenance == Provenance.Person)
+{
+    <p class="incident-link" @onclick:stopPropagation="true"><a href="incident/@Entry.Id" target="_blank" rel="noopener">Incident report</a></p>
 }
 
 @code {

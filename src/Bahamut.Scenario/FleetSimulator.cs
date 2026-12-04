@@ -70,6 +70,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
     private static readonly string SafetyHeartbeat = Subjects.Heartbeat(Heartbeat.SafetyLayer);
 
     private long now = long.MinValue;
+    private ImmutableHashSet<string> caughtUp = ImmutableHashSet<string>.Empty;
     private int sequence;
     private int legs;
     private int ticksWithoutHeartbeat;
@@ -82,6 +83,16 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
 
     /// <summary>Current state of every truck, by id.</summary>
     public IReadOnlyDictionary<string, FleetState> Trucks => trucks.ToImmutableSortedDictionary(t => t.Key, t => t.Value.State, StringComparer.Ordinal);
+
+    /// <summary>
+    /// False for the haul cycle's progress the last event only caught up on (trucks arriving, loading, legs proposed):
+    /// it follows from time, so it does not inherit a person's action as its cause (increment 30a).
+    /// </summary>
+    public bool Follows(BusEvent trigger, BusEvent output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return !caughtUp.Contains(output.Id);
+    }
 
     public Task<IReadOnlyList<BusEvent>> HandleAsync(BusEvent evt, CancellationToken cancellationToken)
     {
@@ -100,6 +111,7 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
 
         Advance(changed, proposals);
         FollowAdvice(changed);
+        var timeDriven = changed.Count; // the haul cycle's progress up to now: it follows from time, not from this event
 
         switch (evt.Subject)
         {
@@ -194,6 +206,9 @@ public sealed class FleetSimulator(bool watchSafetyLayer = true, bool judgedLegs
             .. changed.Select(s => BusEvent.Create($"{ComponentName}-{++sequence:D4}", Subjects.FleetState, evt.SimTimeMs, ComponentName, s)),
             .. proposals.Select(c => BusEvent.Create($"{ComponentName}-{++sequence:D4}", Subjects.FleetCommandProposed, evt.SimTimeMs, ComponentName, c)),
         ];
+
+        // Every autonomous leg is proposed by the haul cycle as time passes (Advance), never in answer to the event itself.
+        caughtUp = [.. published.Take(timeDriven).Concat(published.Skip(changed.Count)).Select(e => e.Id)];
         return Task.FromResult(published);
     }
 

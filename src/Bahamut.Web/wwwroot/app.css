@@ -627,3 +627,38 @@ h1:focus { outline: none; }
 .sign-in-person { width: 100%; display: grid; gap: 0.2rem; text-align: left; padding: 0.9rem 1.1rem; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font: inherit; }
 .sign-in-person:hover, .sign-in-person:focus-visible { border-color: var(--person); }
 .sign-in-person strong { font-size: 1.15rem; }
+/* Incident report (increment 30a): one person's action from the record, printable. */
+.incident-link { margin: 0.3rem 0 0; }
+.incident-link a { color: var(--person); }
+.incident { max-width: 60rem; margin: 1.5rem auto; padding: 0 1rem; line-height: 1.45; }
+.incident-head { display: flex; align-items: baseline; gap: 1rem; }
+.incident-print { margin-left: auto; padding: 0.35rem 0.9rem; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; font: inherit; }
+.incident-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0 0 1.5rem; }
+.incident-facts dt { color: var(--muted); }
+.incident-facts dd { margin: 0; }
+.incident section { margin-bottom: 1.5rem; }
+.incident h2 { font-size: 1.15rem; border-bottom: 1px solid var(--line); padding-bottom: 0.25rem; }
+.incident-steps, .incident-index { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+.incident-index a { color: var(--text); }
+.incident-step { border-left: 3px solid var(--world); padding: 0.2rem 0 0.2rem 0.8rem; break-inside: avoid; }
+.incident-step.stage-recommendation, .incident-step.stage-score { border-left-color: var(--agent); }
+.incident-step.stage-safety-layer { border-left-color: var(--safety); }
+.incident-step.stage-person { border-left-color: var(--person); }
+.incident-line { margin: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.incident-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.incident-stage { text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.04em; color: var(--muted); align-self: center; }
+.incident-by { font-weight: 600; }
+.incident-detail, .incident-comment { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.incident-rationale { margin: 0.4rem 0 0; padding: 0.4rem 0.8rem; border-left: 3px solid var(--agent); background: rgba(167, 139, 250, 0.08); }
+.incident-rationale p { margin: 0; }
+.incident-rationale footer { margin-top: 0.3rem; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.incident-meaning { margin: 0.5rem 0 0; }
+.incident-note { color: var(--muted); }
+.incident-missing { color: var(--warning); }
+@media print {
+    :root { --bg: #fff; --panel: #fff; --line: #bbb; --text: #000; --muted: #444; --warning: #8a4b00; color-scheme: light; }
+    body { background: #fff; color: #000; }
+    .app-header, #blazor-error-ui, .incident-print { display: none !important; }
+    .incident { max-width: none; margin: 0; }
+    .incident-rationale { background: none; }
+}

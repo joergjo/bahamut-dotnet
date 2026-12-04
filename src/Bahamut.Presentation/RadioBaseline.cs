@@ -71,7 +71,7 @@ public static class RadioBaseline
 
                     foreach (var output in outputs.Result)
                     {
-                        queue.Enqueue(output);
+                        queue.Enqueue(Causes.Stamp(component, evt, output));
                     }
                 }
             }
