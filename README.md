@@ -3,7 +3,7 @@
 [![CI](https://github.com/joergjo/bahamut-dotnet/actions/workflows/ci.yml/badge.svg)](https://github.com/joergjo/bahamut-dotnet/actions/workflows/ci.yml)
 
 Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–6).
-.NET 10, NATS JetStream as the bus, a local LLM (gemma4:26b via Ollama, or qwen2.5-14b via Foundry Local) used only for rationale text.
+.NET 10, NATS JetStream as the bus, a local LLM (gemma4:26b via Ollama, or gemma-4-e2b-it via Foundry Local) used only for rationale text.
 
 ## In short
 

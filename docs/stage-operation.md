@@ -5,14 +5,14 @@
 | Command | What it does |
 | --- | --- |
 | `start [--no-build] [--no-llm] [--open] [--scenario=name]` | Starts NATS (Docker) if needed, builds, checks the rationale cache (warns if incomplete), then the safety host, the four agents, the web UI on :5080 and the simulator with `--live-panel --live-inbox`, each after the previous one is listening. About 8 s from cold. |
-| `prerun [--no-build] [--scenario=name]` | Fills the rationale cache with the model (needs Ollama with `gemma4:26b`; with `--provider=foundry-local` it first downloads `qwen2.5-14b` if needed), then runs the check. |
+| `prerun [--no-build] [--scenario=name]` | Fills the rationale cache with the model (needs Ollama with `gemma4:26b`; with `--provider=foundry-local` it first downloads `gemma-4-e2b-it` if needed), then runs the check. |
 | `check [--scenario=name]` | The rationale cache check only. |
 | `status` | Which demo processes run, whether NATS and the web UI answer, and whether the model is available. |
 | `stop [--nats]` | Stops the processes the script started (agents wait for pending model calls); `--nats` also stops NATS. |
 
 NATS runs from `deploy/nats/nats.conf` (increment 29): one user per process. `start` refuses a NATS without users (one started before increment 29), and since increment 31 a compose NATS that started before `nats.conf` last changed (NATS reads it only at start; increment 31 added the worker-data stream): `scripts/demo.sh stop --nats`, then `start` again, and the streams' data stays. In the control room, sign in as Thandi Mokoena (safety officer) before the show; `stage-run.mjs` does the same.
 
-Every command takes `--provider=ollama` (default) or `--provider=foundry-local` (decision 0023): the hosts then run `qwen2.5-14b` in-process through Foundry Local, sharing one native host. The cache holds each model's texts separately, so use the same provider for `prerun`, `check` and `start`.
+Every command takes `--provider=ollama` (default) or `--provider=foundry-local` (decision 0023): the hosts then run `gemma-4-e2b-it` in-process through Foundry Local, sharing one native host. The cache holds each model's texts separately, so use the same provider for `prerun`, `check` and `start`.
 
 `--scenario=name` plays `scenarios/<name>.yaml` (default `seismic-after-blast`); for the reserve scenario use `--scenario=methane-section-2` with `start`, and fill its cache once with `prerun --scenario=methane-section-2` (both scenarios share the cache directory). It refuses to start while other `Bahamut.*` processes run or port 5080 is taken (they would share the bus). Logs and process ids are in `.demo/` (not in git). The show runs offline: everything talks to localhost only, and with a complete cache the model is not called.
 

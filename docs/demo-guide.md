@@ -10,7 +10,7 @@ How to set up, run and present the Bahamut demo: the management cut of the main 
 ## 1. What you need
 
 - The presenter's Mac with Docker Desktop (NATS runs from the `nats:2.11` image), the .NET SDK and bash.
-- Ollama with `gemma4:26b`, or Foundry Local with `--provider=foundry-local` on every `scripts/demo.sh` command (`prerun` downloads `qwen2.5-14b`, about 9 GB). You need the model only to fill the rationale cache and to answer typed Q&A questions live. With a complete cache, the show runs offline.
+- Ollama with `gemma4:26b`, or Foundry Local with `--provider=foundry-local` on every `scripts/demo.sh` command (`prerun` downloads `gemma-4-e2b-it`, about 7 GB). You need the model only to fill the rationale cache and to answer typed Q&A questions live. With a complete cache, the show runs offline.
 - Node, for `scripts/stage-run.mjs` (automated rehearsal and fallback video).
 
 ## 2. Starting and stopping

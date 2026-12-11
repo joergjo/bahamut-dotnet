@@ -6,7 +6,7 @@
 #   scripts/demo.sh prerun    fills the rationale cache: one scripted run at normal pace with the model (and the hour after it), the agents
 #                             wait for their model calls, then the preset answers of Ask (Bahamut.Web --fill-answers),
 #                             then the cache check. Needs Ollama with the model; with --provider=foundry-local it first
-#                             downloads the Foundry Local model if needed (Bahamut.Web --prepare-model, about 9 GB).
+#                             downloads the Foundry Local model if needed (Bahamut.Web --prepare-model, about 7 GB).
 #   scripts/demo.sh check     the rationale cache check only, rationales and preset answers (exit code 0: complete,
 #                             2: entries missing)
 #   scripts/demo.sh status    which demo processes run, whether NATS and the web UI answer, and whether the model is there
@@ -15,7 +15,7 @@
 # Options for start: --no-llm (template text and template answers only), --no-build, --open (open the control room in the browser).
 # Options for start, prerun and check: --scenario=<name> plays scenarios/<name>.yaml (default seismic-after-blast;
 # the reserve scenario is methane-section-2). Each scenario needs its own prerun; both share the cache directory.
-# Option for every command: --provider=ollama (default, model gemma4:26b) or --provider=foundry-local (model qwen2.5-14b,
+# Option for every command: --provider=ollama (default, model gemma4:26b) or --provider=foundry-local (model gemma-4-e2b-it,
 # in-process with a shared host, decision 0023). Each model has its own cache entries, so each needs its own prerun.
 # Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Provider, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
 # Logs and process ids go to .demo/ in the repository root. Works with the macOS default bash 3.2.
@@ -81,7 +81,7 @@ web_up() { curl -fsS -m 2 -o /dev/null "$WEB_URL/panel" 2>/dev/null; }
 use_provider() {
     case "$PROVIDER" in
         ollama) MODEL="${Llm__Model:-gemma4:26b}" ;;
-        foundry-local) MODEL="${Llm__Model:-qwen2.5-14b}" ;;
+        foundry-local) MODEL="${Llm__Model:-gemma-4-e2b-it}" ;;
         *) fail "unknown provider '$PROVIDER' (ollama or foundry-local)" ;;
     esac
     export Llm__Provider="$PROVIDER" Llm__Model="$MODEL"

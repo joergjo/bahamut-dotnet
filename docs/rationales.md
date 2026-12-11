@@ -20,7 +20,7 @@ LLM settings live in the `Llm` section of `src/Bahamut.Agents.SafetyRisk/appsett
 | Setting | Environment variable | Default |
 | --- | --- | --- |
 | Provider | `Llm__Provider` | `ollama`; or `foundry-local` (decision 0023) |
-| Model (also the cache's model tag) | `Llm__Model` | `gemma4:26b`; `scripts/demo.sh --provider=foundry-local` uses `qwen2.5-14b` |
+| Model (also the cache's model tag) | `Llm__Model` | `gemma4:26b`; `scripts/demo.sh --provider=foundry-local` uses `gemma-4-e2b-it` |
 | Endpoint (Ollama only) | `Llm__Endpoint` | `http://localhost:11434/` |
 | Model download directory (Foundry Local only) | `Llm__ModelCacheDir` | the SDK default, `~/.bahamut/cache/models` |
 | Seed | `Llm__Seed` | `42` |
@@ -31,7 +31,7 @@ If the model is unreachable, times out, or returns an empty or truncated answer,
 
 ### Foundry Local (decision 0023)
 
-With `Llm__Provider=foundry-local` the hosts run the model in-process through the Foundry Local SDK (`Microsoft.AI.Foundry.Local`), behind an `IChatClient` adapter in `Bahamut.Llm` (the SDK has none of its own). The SDK's shared-host mode lets the four agent hosts and the web UI use one native host (`foundry-local-host`), so the model is loaded once; it exits a few seconds after its last client. The hosts never download: a model that is not downloaded fails the call and the template text shows. `scripts/demo.sh prerun --provider=foundry-local` downloads it first (`Bahamut.Web --prepare-model`: the WebGPU variant on a Mac, about 9 GB for `qwen2.5-14b`, then one test question); `--prepare-model --check-only` only reports whether it is downloaded. Each model has its own cache entries (the model tag is part of the key), so a new model needs its own `prerun`. The live evaluation runs against it with `BAHAMUT_LIVE_LLM=1 Llm__Provider=foundry-local Llm__Model=qwen2.5-14b`.
+With `Llm__Provider=foundry-local` the hosts run the model in-process through the Foundry Local SDK (`Microsoft.AI.Foundry.Local`), behind an `IChatClient` adapter in `Bahamut.Llm` (the SDK has none of its own). The SDK's shared-host mode lets the four agent hosts and the web UI use one native host (`foundry-local-host`), so the model is loaded once; it exits a few seconds after its last client. The hosts never download: a model that is not downloaded fails the call and the template text shows. `scripts/demo.sh prerun --provider=foundry-local` downloads it first (`Bahamut.Web --prepare-model`: the WebGPU variant on a Mac, about 7 GB for `gemma-4-e2b-it`, then one test question); `--prepare-model --check-only` only reports whether it is downloaded. Each model has its own cache entries (the model tag is part of the key), so a new model needs its own `prerun`. The live evaluation runs against it with `BAHAMUT_LIVE_LLM=1 Llm__Provider=foundry-local Llm__Model=qwen2.5-14b`.
 
 ## Rationale prompts and quality
 
