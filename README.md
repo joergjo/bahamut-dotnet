@@ -3,7 +3,7 @@
 [![CI](https://github.com/joergjo/bahamut-dotnet/actions/workflows/ci.yml/badge.svg)](https://github.com/joergjo/bahamut-dotnet/actions/workflows/ci.yml)
 
 Scaffold for the demo "Agentic AI in a platinum mine" (management cut, acts 2–6).
-.NET 10, NATS JetStream as the bus, a local LLM (gemma4:26b via Ollama) used only for rationale text.
+.NET 10, NATS JetStream as the bus, a local LLM (gemma4:26b via Ollama, or qwen2.5-14b via Foundry Local) used only for rationale text.
 
 ## In short
 
@@ -38,7 +38,7 @@ dotnet run --project src/Bahamut.Demo.Kernel -- --nats-config > deploy/nats/nats
 dotnet run --project src/Bahamut.Demo.Kernel -- --replay      # after a live run: does the kernel reproduce it? (docs/development.md)
 
 docker compose up -d          # NATS with JetStream on :4222, monitoring on :8222, one user per process (deploy/nats/nats.conf)
-ollama pull gemma4:26b        # optional; without a model: --no-llm
+ollama pull gemma4:26b        # optional; without a model: --no-llm (Foundry Local instead: docs/rationales.md)
 
 # Terminal 1: deterministic safety layer
 dotnet run --project src/Bahamut.Safety.Host

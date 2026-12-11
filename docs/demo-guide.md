@@ -10,7 +10,7 @@ How to set up, run and present the Bahamut demo: the management cut of the main 
 ## 1. What you need
 
 - The presenter's Mac with Docker Desktop (NATS runs from the `nats:2.11` image), the .NET SDK and bash.
-- Ollama with `gemma4:26b`. You need it only to fill the rationale cache and to answer typed Q&A questions live. With a complete cache, the show runs offline.
+- Ollama with `gemma4:26b`, or Foundry Local with `--provider=foundry-local` on every `scripts/demo.sh` command (`prerun` downloads `qwen2.5-14b`, about 9 GB). You need the model only to fill the rationale cache and to answer typed Q&A questions live. With a complete cache, the show runs offline.
 - Node, for `scripts/stage-run.mjs` (automated rehearsal and fallback video).
 
 ## 2. Starting and stopping
@@ -20,7 +20,7 @@ How to set up, run and present the Bahamut demo: the management cut of the main 
 | `scripts/demo.sh start [--no-build] [--no-llm] [--open] [--scenario=name]` | Starts NATS if needed and builds. Checks the rationale cache, then starts the safety host, the four agents, the web UI on :5080 and the simulator in panel mode. Takes about 8 s from cold. |
 | `scripts/demo.sh prerun [--scenario=name]` | Fills the rationale cache with the model (about three minutes), then checks it. |
 | `scripts/demo.sh check [--scenario=name]` | Checks the cache only. |
-| `scripts/demo.sh status` | Shows which processes run and whether NATS, the web UI and Ollama answer. |
+| `scripts/demo.sh status` | Shows which processes run, whether NATS and the web UI answer, and whether the model is available. |
 | `scripts/demo.sh stop [--nats]` | Stops the demo processes; add `--nats` to stop NATS as well. |
 
 - Default scenario: `seismic-after-blast`. Reserve scenario for questions about gas: `--scenario=methane-section-2`.

@@ -25,6 +25,8 @@ The demo needs LLM-written explanations for agent recommendations. Today `Ollama
 - Since increment 10b the model is called in the background: on a cache miss an agent publishes the template text at once and the model only fills the cache for the next run (decision 0007). A run with an empty cache therefore shows template text; the show plays from the filled cache. The fallback and "never cache a failed, empty or truncated answer" rules are unchanged.
 - Exact package and API names come from the installed .NET and Agent Framework skills at implementation time.
 
+Amended by decision 0023 (Foundry Local): a provider without its own `IChatClient` brings an adapter, whose files next to the factory in `Bahamut.Llm` may use the provider's types too.
+
 ## Implementation notes (increment 0b)
 
 - Packages: `Microsoft.Agents.AI` (`ChatClientAgent` over any `IChatClient`) and `OllamaSharp` (`OllamaApiClient`, used only in `ChatClientFactory`).

@@ -201,19 +201,25 @@ public class LlmRationaleTests
     [Fact]
     public void Factory_rejects_unknown_providers()
     {
+        // Microsoft Foundry (the cloud service) is not a provider yet; Foundry Local is (decision 0023).
         var ex = Assert.Throws<NotSupportedException>(() => ChatClientFactory.Create(new LlmOptions { Provider = "foundry" }));
-        Assert.Contains("foundry", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'foundry'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(ChatClientFactory.Ollama, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(ChatClientFactory.FoundryLocal, ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Only_the_factory_references_provider_specific_types()
     {
-        string[] providerMarkers = ["OllamaSharp", "OllamaApiClient", "Azure.AI.", "Azure.Identity", "Microsoft.Agents.AI.Foundry", "Microsoft.Agents.AI.OpenAI"];
+        string[] providerMarkers = ["OllamaSharp", "OllamaApiClient", "Microsoft.AI.Foundry.Local", "Azure.AI.", "Azure.Identity", "Microsoft.Agents.AI.Foundry", "Microsoft.Agents.AI.OpenAI"];
         var root = TestPaths.RepositoryRoot();
-        var factory = Path.Combine(root, "src", "Bahamut.Llm", "ChatClientFactory.cs");
+        var llm = Path.Combine(root, "src", "Bahamut.Llm");
+        var factory = Path.Combine(llm, "ChatClientFactory.cs");
 
+        // The factory, and the adapter files of a provider without its own IChatClient (Foundry Local, decision 0023).
+        bool IsProviderFile(string f) => f == factory || (Path.GetDirectoryName(f) == llm && Path.GetFileName(f).StartsWith("FoundryLocal", StringComparison.Ordinal));
         var offenders = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !IsBuildOutput(f) && f != factory)
+            .Where(f => !IsBuildOutput(f) && !IsProviderFile(f))
             .Where(f => providerMarkers.Any(File.ReadAllText(f).Contains))
             .Select(f => Path.GetRelativePath(root, f))
             .ToList();

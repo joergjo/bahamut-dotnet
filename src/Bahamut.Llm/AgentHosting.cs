@@ -60,9 +60,12 @@ public sealed class AgentHosting : IDisposable
         return new AgentHosting(
             rationale,
             chatClient,
-            $"{llm.Provider} model {llm.Model} at {llm.Endpoint} (seed {llm.Seed}), cache {cacheDir}; cache misses publish template text and fill the cache in the background",
+            $"{llm.Provider} model {llm.Model} {Where(llm)} (seed {llm.Seed}), cache {cacheDir}; cache misses publish template text and fill the cache in the background",
             llm.ShutdownTimeout);
     }
+
+    private static string Where(LlmOptions llm) =>
+        llm.Provider.Equals(ChatClientFactory.FoundryLocal, StringComparison.OrdinalIgnoreCase) ? "in the shared Foundry Local host" : $"at {llm.Endpoint}";
 
     /// <summary>
     /// Waits up to the configured shutdown timeout (<c>Llm:ShutdownTimeoutSeconds</c>) for model calls

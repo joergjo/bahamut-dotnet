@@ -9,7 +9,7 @@ dotnet run --project src/Bahamut.Simulator -- scenarios/seismic-after-blast.yaml
 dotnet run --project src/Bahamut.Demo.Kernel -- --check-cache   # exit code 0: complete, 2: entries missing
 ```
 
-The check runs the kernel to find every rationale the scenario needs (fifteen for the main scenario: `safety-risk/v2` ×1, `fleet-dispatch/v1` ×10, `fleet-advice/v1` ×1, `maintenance/v4` ×2, `shift-planning/v1` ×1) and lists the missing cache files. It reads `BAHAMUT_RATIONALE_CACHE` and `Llm__Model` (or `--cache=dir`, `--model=tag`; defaults `rationale-cache` and `gemma4:26b`). If entries are missing, let the hosts finish (on Ctrl+C a host waits for pending model calls, up to `Llm__ShutdownTimeoutSeconds`, and logs what it could not write) and play once more. Any change to the scenario or a prompt version invalidates cached texts; the check notices that.
+The check runs the kernel to find every rationale the scenario needs (fifteen for the main scenario: `safety-risk/v2` ×1, `fleet-dispatch/v1` ×10, `fleet-advice/v1` ×1, `maintenance/v4` ×2, `shift-planning/v1` ×1) and lists the missing cache files. It reads `BAHAMUT_RATIONALE_CACHE` and `Llm__Model` (or `--cache=dir`, `--model=tag`; defaults `rationale-cache` and `gemma4:26b`; `scripts/demo.sh check --provider=foundry-local` checks `qwen2.5-14b`). If entries are missing, let the hosts finish (on Ctrl+C a host waits for pending model calls, up to `Llm__ShutdownTimeoutSeconds`, and logs what it could not write) and play once more. Any change to the scenario or a prompt version invalidates cached texts; the check notices that.
 
 The check also lists the **preset answers** of Ask (increment 27, prompt `ask/v1`; 50 for the main scenario, 34 for the methane scenario): every preset question on every line the activity column offers at the end of the run. An answer's key covers the question and the evidence text, including the agents' rationale texts, so the kernel plays with the texts the cache holds and the answers come second: `dotnet run --project src/Bahamut.Web -- --fill-answers [--scenario=name]` writes the missing ones with the model (about 15 s; exit code 2 if an answer failed the grounding check and is not cached). `scripts/demo.sh prerun` does both. Free questions are cached when asked, never required. Ask's timeout is `Ask__TimeoutSeconds` (default 8) in the web host, which reads the same `Llm` settings (`src/Bahamut.Web/appsettings.json`).
 
@@ -19,14 +19,19 @@ LLM settings live in the `Llm` section of `src/Bahamut.Agents.SafetyRisk/appsett
 
 | Setting | Environment variable | Default |
 | --- | --- | --- |
-| Provider | `Llm__Provider` | `ollama` (the only provider so far) |
-| Model (also the cache's model tag) | `Llm__Model` | `gemma4:26b` |
-| Endpoint | `Llm__Endpoint` | `http://localhost:11434/` |
+| Provider | `Llm__Provider` | `ollama`; or `foundry-local` (decision 0023) |
+| Model (also the cache's model tag) | `Llm__Model` | `gemma4:26b`; `scripts/demo.sh --provider=foundry-local` uses `qwen2.5-14b` |
+| Endpoint (Ollama only) | `Llm__Endpoint` | `http://localhost:11434/` |
+| Model download directory (Foundry Local only) | `Llm__ModelCacheDir` | the SDK default, `~/.bahamut/cache/models` |
 | Seed | `Llm__Seed` | `42` |
 | Request timeout | `Llm__TimeoutSeconds` | `120` |
 | Wait for pending model calls on shutdown | `Llm__ShutdownTimeoutSeconds` | `120` |
 
 If the model is unreachable, times out, or returns an empty or truncated answer, nothing is cached and the next run shows the template text again.
+
+### Foundry Local (decision 0023)
+
+With `Llm__Provider=foundry-local` the hosts run the model in-process through the Foundry Local SDK (`Microsoft.AI.Foundry.Local`), behind an `IChatClient` adapter in `Bahamut.Llm` (the SDK has none of its own). The SDK's shared-host mode lets the four agent hosts and the web UI use one native host (`foundry-local-host`), so the model is loaded once; it exits a few seconds after its last client. The hosts never download: a model that is not downloaded fails the call and the template text shows. `scripts/demo.sh prerun --provider=foundry-local` downloads it first (`Bahamut.Web --prepare-model`: the WebGPU variant on a Mac, about 9 GB for `qwen2.5-14b`, then one test question); `--prepare-model --check-only` only reports whether it is downloaded. Each model has its own cache entries (the model tag is part of the key), so a new model needs its own `prerun`. The live evaluation runs against it with `BAHAMUT_LIVE_LLM=1 Llm__Provider=foundry-local Llm__Model=qwen2.5-14b`.
 
 ## Rationale prompts and quality
 

@@ -6,10 +6,16 @@ using Bahamut.Web.Components;
 
 // Bahamut web UI: live agent feed, mine map, safety officer inbox and presenter panel. Configuration: NATS_URL (default nats://localhost:4222).
 // --no-llm: Ask answers with the template only (increment 27). --fill-answers [--scenario=name]: write the preset answers with
-// the model and exit (no web server).
+// the model and exit (no web server). --prepare-model [--check-only]: download and try the Foundry Local model and exit
+// (decision 0023).
 if (args.Contains("--fill-answers"))
 {
     return await FillAnswers.RunAsync(args);
+}
+
+if (args.Contains("--prepare-model"))
+{
+    return await PrepareModel.RunAsync(args);
 }
 
 var noLlm = args.Contains("--no-llm");

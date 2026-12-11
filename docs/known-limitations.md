@@ -20,5 +20,5 @@
 - **Incident report (increment 30a):** only the latest run in the record has reports, and each report reads both streams whole. An agent's kill switch names no person, so it has no report. Hours in model text are replaced only in the forms `WorkerData` knows (decision 0022).
 - **Replay (increment 30b):** only the latest run, read whole from both streams; it shows that the kernel reproduces a run, not why a difference happened. Worker data older than 30 days has left the record, so an older run's crew moves and rosters show as missing (keep a run with `--save=`). Rationale text is not compared.
 - **Decisions before the gate:** an inbox decision made before the simulator reaches the scripted time carries the earlier time, so that run differs from the kernel (and may miss the rationale cache).
-- **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner); the rationale cache makes stage runs identical.
+- **LLM text is not byte-reproducible** across runs (gemma4:26b on Ollama's MLX runner; Foundry Local is not assumed to be either); the rationale cache makes stage runs identical.
 - **First run shows template text:** with an empty cache, every rationale is the template text; the model's text appears from the next run on (decision 0007).

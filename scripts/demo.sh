@@ -5,16 +5,19 @@
 #                             (--live-panel --live-inbox). Checks the rationale cache first and warns if incomplete.
 #   scripts/demo.sh prerun    fills the rationale cache: one scripted run at normal pace with the model (and the hour after it), the agents
 #                             wait for their model calls, then the preset answers of Ask (Bahamut.Web --fill-answers),
-#                             then the cache check. Needs Ollama with the model.
+#                             then the cache check. Needs Ollama with the model; with --provider=foundry-local it first
+#                             downloads the Foundry Local model if needed (Bahamut.Web --prepare-model, about 9 GB).
 #   scripts/demo.sh check     the rationale cache check only, rationales and preset answers (exit code 0: complete,
 #                             2: entries missing)
-#   scripts/demo.sh status    which demo processes run, and whether NATS, the web UI and Ollama answer
+#   scripts/demo.sh status    which demo processes run, whether NATS and the web UI answer, and whether the model is there
 #   scripts/demo.sh stop      stops the processes this script started (NATS keeps running; add --nats to stop it)
 #
 # Options for start: --no-llm (template text and template answers only), --no-build, --open (open the control room in the browser).
 # Options for start, prerun and check: --scenario=<name> plays scenarios/<name>.yaml (default seismic-after-blast;
 # the reserve scenario is methane-section-2). Each scenario needs its own prerun; both share the cache directory.
-# Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
+# Option for every command: --provider=ollama (default, model gemma4:26b) or --provider=foundry-local (model qwen2.5-14b,
+# in-process with a shared host, decision 0023). Each model has its own cache entries, so each needs its own prerun.
+# Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Provider, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
 # Logs and process ids go to .demo/ in the repository root. Works with the macOS default bash 3.2.
 set -euo pipefail
 
@@ -33,7 +36,8 @@ WEB_URL="http://localhost:$WEB_PORT"
 SCENARIO_NAME="seismic-after-blast"
 export BAHAMUT_RATIONALE_CACHE="${BAHAMUT_RATIONALE_CACHE:-$ROOT/rationale-cache}"
 export NATS_URL="${NATS_URL:-nats://localhost:4222}"
-MODEL="${Llm__Model:-gemma4:26b}"
+PROVIDER="${Llm__Provider:-ollama}"
+MODEL=""  # set by use_provider once the options are read
 OLLAMA_URL="http://localhost:11434"
 
 # Start order: safety layer, agents, web UI (before the simulator: the UI has no replay), simulator.
@@ -62,7 +66,9 @@ running_count() {
 foreign_processes() {
     local ours
     ours=" $(our_pids | awk '{print $1}' | tr '\n' ' ') "
-    ps -axo pid=,command= | grep -E "Bahamut\.(Safety\.Host|Agents\.|Simulator|Web)" | grep -v grep | while read -r pid cmd; do
+    # The Foundry Local shared host runs from a host's build output but joins no bus (decision 0023); it exits on its own
+    # a few seconds after its last client.
+    ps -axo pid=,command= | grep -E "Bahamut\.(Safety\.Host|Agents\.|Simulator|Web)" | grep -v grep | grep -v foundry-local-host | while read -r pid cmd; do
         case "$ours" in *" $pid "*) ;; *) echo "$pid $cmd" ;; esac
     done || true
 }
@@ -71,7 +77,31 @@ nats_monitor_up() { curl -fsS -m 2 "http://localhost:8222/healthz" >/dev/null 2>
 
 web_up() { curl -fsS -m 2 -o /dev/null "$WEB_URL/panel" 2>/dev/null; }
 
-ollama_has_model() { curl -fsS -m 2 "$OLLAMA_URL/api/tags" 2>/dev/null | grep -q "\"name\":\"$MODEL\""; }
+# The provider and its default model; the hosts read both from the environment (Llm__Provider, Llm__Model).
+use_provider() {
+    case "$PROVIDER" in
+        ollama) MODEL="${Llm__Model:-gemma4:26b}" ;;
+        foundry-local) MODEL="${Llm__Model:-qwen2.5-14b}" ;;
+        *) fail "unknown provider '$PROVIDER' (ollama or foundry-local)" ;;
+    esac
+    export Llm__Provider="$PROVIDER" Llm__Model="$MODEL"
+}
+
+# True if the model can answer: Ollama serves it, or Foundry Local has it downloaded (no download here).
+model_available() {
+    case "$PROVIDER" in
+        ollama) curl -fsS -m 2 "$OLLAMA_URL/api/tags" 2>/dev/null | grep -q "\"name\":\"$MODEL\"" ;;
+        foundry-local) [ -x "$(binary Bahamut.Web)" ] && (cd "$ROOT" && "$(binary Bahamut.Web)" --prepare-model --check-only >/dev/null 2>&1) ;;
+    esac
+}
+
+# How to make the model available, for warnings.
+model_hint() {
+    case "$PROVIDER" in
+        ollama) echo "Ollama does not answer with $MODEL on $OLLAMA_URL (ollama serve; ollama pull $MODEL)" ;;
+        foundry-local) echo "the Foundry Local model $MODEL is not downloaded (scripts/demo.sh prerun --provider=foundry-local)" ;;
+    esac
+}
 
 # Waits until a log file contains a line (a host prints it once it is subscribed), or the process died.
 wait_for_log() {
@@ -214,10 +244,10 @@ cmd_start() {
         say "checking the rationale cache"
         check_cache || cache_ok=0
         if [ "$cache_ok" -eq 0 ]; then
-            if ollama_has_model; then
+            if model_available; then
                 warn "the rationale cache is incomplete: those rationales show the template text in this run (the model fills the cache in the background). Run scripts/demo.sh prerun before the show."
             else
-                warn "the rationale cache is incomplete and Ollama does not answer with $MODEL: those rationales show the template text. Run scripts/demo.sh prerun before the show."
+                warn "the rationale cache is incomplete and $(model_hint): those rationales show the template text. Run scripts/demo.sh prerun before the show."
             fi
         fi
     fi
@@ -262,9 +292,14 @@ cmd_prerun() {
     scenario="$(scenario_file)"
     refuse_if_running
     prepare
-    ollama_has_model || fail "Ollama does not answer with $MODEL on $OLLAMA_URL (ollama serve; ollama pull $MODEL)"
+    [ "$PROVIDER" = foundry-local ] || model_available || fail "$(model_hint)"
     ensure_nats
     [ -n "$no_build" ] || build
+    if [ "$PROVIDER" = foundry-local ]; then
+        # Downloads the model unless it is cached, loads it and asks it one question (decision 0023).
+        say "preparing the Foundry Local model $MODEL"
+        (cd "$ROOT" && "$(binary Bahamut.Web)" --prepare-model) || fail "the Foundry Local model $MODEL is not ready (above)"
+    fi
 
     start_backend ""
 
@@ -345,11 +380,24 @@ cmd_status() {
     foreign="$(foreign_processes)"
     [ -z "$foreign" ] || { echo "  other Bahamut processes:"; printf '    %s\n' "$foreign"; }
     nats_monitor_up && echo "  NATS     up" || echo "  NATS     down"
+    ! pgrep -f foundry-local-host >/dev/null 2>&1 || echo "  Foundry Local shared host running (exits a few seconds after its last client)"
     web_up && echo "  web UI   $WEB_URL" || echo "  web UI   down"
-    ollama_has_model && echo "  Ollama   $MODEL available" || echo "  Ollama   $MODEL not available (fine for the show when the cache is complete)"
+    model_available && echo "  model    $PROVIDER $MODEL available" || echo "  model    $PROVIDER $MODEL not available (fine for the show when the cache is complete)"
 }
 
 mkdir -p "$LOGS"
+
+# --provider=<name> applies to every command; take it out before the commands read their options.
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        --provider=*) PROVIDER="${arg#--provider=}" ;;
+        *) args+=("$arg") ;;
+    esac
+done
+set -- ${args[@]+"${args[@]}"}
+use_provider
+
 case "${1:-}" in
     start) shift; cmd_start "$@" ;;
     prerun) shift; cmd_prerun "$@" ;;
@@ -368,5 +416,5 @@ case "${1:-}" in
         ;;
     status) cmd_status ;;
     stop) shift; cmd_stop "$@" ;;
-    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+    *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac
