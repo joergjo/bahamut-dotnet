@@ -42,7 +42,7 @@ public static partial class RuleText
 
     private static readonly Dictionary<string, string> Badges = new(StringComparer.Ordinal)
     {
-        [EnvelopeRules.E1] = "✗ through locked zone",
+        [EnvelopeRules.E1] = "✗ into locked zone",
         [EnvelopeRules.E2] = "✗ into orange zone",
         [EnvelopeRules.E3] = "✗ next to orange zone",
         [EnvelopeRules.E4] = "✗ cannot be checked",
