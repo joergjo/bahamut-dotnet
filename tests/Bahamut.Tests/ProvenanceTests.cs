@@ -382,7 +382,8 @@ public class ProvenanceTests
             }
         }
 
-        Assert.Equal(new MapPoint(477.5, 417.5), MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]));
+        // The decline > ramp road bends below section-1: the badge sits on its longer, second piece.
+        Assert.Equal(new MapPoint(515, 500), MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]));
         // Between section-1 and section-2 the badge would cover both boxes: it moves above section-1.
         Assert.Equal(new MapPoint(460, 202), MapLayout.LabelPoint([MineLayout.Decline, "section-1", "section-2"]));
         Assert.Equal(MapLayout.PositionOf("section-1"), MapLayout.LabelPoint(["section-1"]));

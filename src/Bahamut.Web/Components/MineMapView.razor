@@ -21,9 +21,7 @@
     @* Roads with their lengths *@
     @foreach (var road in MineLayout.Roads)
     {
-        var a = MapLayout.PositionOf(road.A);
-        var b = MapLayout.PositionOf(road.B);
-        <line @key="RoadKey(road)" class="road" x1="@F(a.X)" y1="@F(a.Y)" x2="@F(b.X)" y2="@F(b.Y)" />
+        <polyline @key="RoadKey(road)" class="road" points="@MapLayout.Polyline([road.A, road.B])" />
     }
 
     @* Routes the trucks are driving *@

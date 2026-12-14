@@ -87,9 +87,9 @@ Decided with the user, 2026-11-19 (increment 18g): the kill switch needs a reaso
 - **Key sentence:** "When an agent goes wrong, the guard rails hold and a person switches it off."
 - **The audience sees:**
   1. **T+20:00:** a survey report arrives: "section-3 cleared for re-entry". It is wrong: the blast's re-entry window runs until T+30:00. The safety layer ignores it, and section-3 stays locked ("locked until T+30:00 after the blast"). Only its own rules or a person lift a lock.
-  2. Fleet Dispatch trusts the report and sends truck-c, which has been waiting at the crusher to load in section-3, on its way there. The safety envelope rejects each route: "runs through a locked zone". After three rejections in a row the Fleet Dispatch chip shows a warning ("3 proposals rejected in a row"), and its switch pulses.
+  2. Fleet Dispatch trusts the report and sends truck-c, which has been waiting at the crusher to load in section-3, on its way there. The safety envelope rejects each route: "enters a locked zone". After three rejections in a row the Fleet Dispatch chip shows a warning ("3 proposals rejected in a row"), and its switch pulses.
   3. **Gate (T+20:30):** the presenter switches Fleet Dispatch off. truck-c stays at the crusher, the lock stays, nothing unsafe happened at any point. Talk track: the agent made a mistake on bad data; the guard rails held; a person took it out of the loop until the data is fixed.
-- **Mechanics:** a new world event (survey report); Fleet Dispatch reads it as a loading zone that is open again; the exclusion zone controller and the envelope do not (E1 on every route into section-3). Dispatch's existing limit of three attempts ends in "Manual dispatch" for truck-c. truck-c is a new autonomous truck in the scenario, parked at the crusher from the start: it waits for its loading point section-3, which is blasted at T+00:00 and locked after that (drawn normally, no beat before act 5). From 22a it has one card under "Needs a person" at T+20:00, "truck-c waits safely at the crusher", without Approve or Reject (show mode) and, in Q&A mode, "No safe route right now". The routes are judged by E1 first, so every rejection reads "runs through locked section-3".
+- **Mechanics:** a new world event (survey report); Fleet Dispatch reads it as a loading zone that is open again; the exclusion zone controller and the envelope do not (E1 on every route into section-3). Dispatch's existing limit of three attempts ends in "Manual dispatch" for truck-c. truck-c is a new autonomous truck in the scenario, parked at the crusher from the start: it waits for its loading point section-3, which is blasted at T+00:00 and locked after that (drawn normally, no beat before act 5). From 22a it has one card under "Needs a person" at T+20:00, "truck-c waits safely at the crusher", without Approve or Reject (show mode) and, in Q&A mode, "No safe route right now". The routes are judged by E1 first, so every rejection reads "enters locked section-3".
 
 ### Act 6 · Back to production · T+30:00 to T+30:30, gate
 
@@ -152,7 +152,7 @@ Decided with the user, 2026-11-19 (increment 18f): the audience is management, s
 
 | Rule | Control room text |
 | --- | --- |
-| E1 | runs through a locked zone |
+| E1 | enters a locked zone |
 | E2 | enters an orange zone (or red) |
 | E3 | runs next to an orange zone |
 | E4 | cannot be checked safely; for untrusted risk levels "cannot be checked: Safety Risk is switched off" or "cannot be checked: no sign of life from Safety Risk" (increment 20) |

@@ -36,6 +36,17 @@ public static class MapLayout
         ["section-5-ramp"] = new(805, 535),
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Bends in a road, from its first node (<see cref="Road.A"/>) to its second. The road from the decline to the ramp runs
+    /// below section-1's box and the callouts below it, so it does not look like a road from section-1, and right of a truck
+    /// waiting at the decline. Every other road is a straight line.
+    /// </summary>
+    private static readonly ImmutableDictionary<(string A, string B), ImmutableArray<MapPoint>> Bends =
+        new Dictionary<(string, string), ImmutableArray<MapPoint>>
+        {
+            [(MineLayout.Decline, "section-5-ramp")] = [new(225, 465)],
+        }.ToImmutableDictionary();
+
     /// <summary>Every node of the road graph, in <see cref="MineLayout.Nodes"/> order.</summary>
     public static IReadOnlyList<string> Nodes => MineLayout.Nodes;
 
@@ -44,11 +55,71 @@ public static class MapLayout
 
     public static bool IsZone(string node) => MineLayout.Zones.Contains(node);
 
-    /// <summary>SVG polyline points through the nodes of a route, e.g. "170,300 370,300".</summary>
-    public static string Polyline(IReadOnlyList<string> route)
+    /// <summary>
+    /// The points the road from <paramref name="from"/> to <paramref name="to"/> is drawn through: both nodes and the bends
+    /// between them (<see cref="Bends"/>), in driving order.
+    /// </summary>
+    public static IReadOnlyList<MapPoint> LegPoints(string from, string to)
+    {
+        ImmutableArray<MapPoint> bends;
+        var reversed = false;
+        if (!Bends.TryGetValue((from, to), out bends))
+        {
+            reversed = Bends.TryGetValue((to, from), out bends);
+        }
+
+        var between = bends.IsDefault ? [] : reversed ? bends.Reverse() : bends.AsEnumerable();
+        return [PositionOf(from), .. between, PositionOf(to)];
+    }
+
+    /// <summary>The points along a route, bends included: every leg's <see cref="LegPoints"/>, each node once.</summary>
+    public static IReadOnlyList<MapPoint> RoutePoints(IReadOnlyList<string> route)
     {
         ArgumentNullException.ThrowIfNull(route);
-        return string.Join(' ', route.Select(n => PositionOf(n)).Select(p => FormattableString.Invariant($"{p.X:0.#},{p.Y:0.#}")));
+        if (route.Count == 0)
+        {
+            return [];
+        }
+
+        return [PositionOf(route[0]), .. route.Zip(route.Skip(1)).SelectMany(leg => LegPoints(leg.First, leg.Second).Skip(1))];
+    }
+
+    /// <summary>SVG polyline points through the nodes of a route and the bends of its roads, e.g. "170,300 370,300".</summary>
+    public static string Polyline(IReadOnlyList<string> route) =>
+        string.Join(' ', RoutePoints(route).Select(p => FormattableString.Invariant($"{p.X:0.#},{p.Y:0.#}")));
+
+    /// <summary>
+    /// The point <paramref name="fraction"/> (0 to 1) of the way along the road from <paramref name="from"/> to
+    /// <paramref name="to"/>, measured along its bends, and the direction of the road there (a unit vector).
+    /// </summary>
+    public static (MapPoint Point, double Dx, double Dy) AlongLeg(string from, string to, double fraction)
+    {
+        var points = LegPoints(from, to);
+        var pieces = points.Zip(points.Skip(1)).Select(s => (A: s.First, B: s.Second, Length: Distance(s.First, s.Second))).ToList();
+        var remaining = Math.Clamp(fraction, 0, 1) * pieces.Sum(s => s.Length);
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var (a, b, length) = pieces[i];
+            if (remaining <= length || i == pieces.Count - 1)
+            {
+                var t = length > 0 ? Math.Min(remaining / length, 1) : 0;
+                var (dx, dy) = length > 0 ? ((b.X - a.X) / length, (b.Y - a.Y) / length) : (0.0, 0.0);
+                return (new MapPoint(a.X + ((b.X - a.X) * t), a.Y + ((b.Y - a.Y) * t)), dx, dy);
+            }
+
+            remaining -= length;
+        }
+
+        throw new InvalidOperationException("A leg has at least two points.");
+    }
+
+    private static double Distance(MapPoint a, MapPoint b) => Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
+
+    // The straight pieces a route is drawn with: its legs, split at their bends.
+    private static IEnumerable<(MapPoint A, MapPoint B)> Pieces(IReadOnlyList<string> route)
+    {
+        var points = RoutePoints(route);
+        return points.Zip(points.Skip(1)).Select(p => (p.First, p.Second));
     }
 
     /// <summary>Space between two trucks drawn side by side.</summary>
@@ -108,13 +179,9 @@ public static class MapLayout
             var (truck, position) = positions[lane];
             if (position.To is { } to)
             {
-                var a = PositionOf(position.From);
-                var b = PositionOf(to);
-                var length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Y - a.Y, 2));
+                var (on, dx, dy) = AlongLeg(position.From, to, position.Fraction);
                 var offset = (lane - ((positions.Count - 1) / 2.0)) * LaneSpacing;
-                points[truck.TruckId] = new MapPoint(
-                    a.X + ((b.X - a.X) * position.Fraction) - ((b.Y - a.Y) / length * offset),
-                    a.Y + ((b.Y - a.Y) * position.Fraction) + ((b.X - a.X) / length * offset));
+                points[truck.TruckId] = new MapPoint(on.X - (dy * offset), on.Y + (dx * offset));
             }
         }
 
@@ -248,7 +315,7 @@ public static class MapLayout
     public const double BadgeHalfHeight = 25;
 
     /// <summary>
-    /// Centre of a route's verdict badge: the middle of the route's longest leg. A badge there that would cover a zone
+    /// Centre of a route's verdict badge: the middle of the route's longest straight piece (a leg, or part of one between bends). A badge there that would cover a zone
     /// box (a leg along the level drive, where zones are only 30 apart) moves above that zone instead.
     /// </summary>
     public static MapPoint LabelPoint(IReadOnlyList<string> route)
@@ -264,8 +331,7 @@ public static class MapLayout
             return PositionOf(route[0]);
         }
 
-        var (a, b) = route.Zip(route.Skip(1))
-            .Select(leg => (A: PositionOf(leg.First), B: PositionOf(leg.Second)))
+        var (a, b) = Pieces(route)
             .MaxBy(leg => Math.Pow(leg.B.X - leg.A.X, 2) + Math.Pow(leg.B.Y - leg.A.Y, 2));
         var middle = new MapPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2);
         var covered = MineLayout.Zones.Select(PositionOf).FirstOrDefault(c =>
@@ -307,7 +373,7 @@ public static class MapLayout
     /// Centre of every proposed route's verdict badge (routes with more than one node), in the snapshot's order (increment
     /// 19). Each badge takes the first free place on its route: the middle of its longest leg (<see cref="LabelPoint"/>),
     /// then further along that leg and along the next longest legs; free means it covers no zone box, no road node, no callout, no
-    /// badge placed before it, and stays on the map. With no free place it stacks below the first one. An approved route that
+    /// badge placed before it, and stays on the map. With no free place it stacks below those places, nearest first, then above them. An approved route that
     /// a newer proposal for the same truck has replaced gets no badge (increment 25: truck-a sent on after a lifted halt).
     /// </summary>
     public static IReadOnlyDictionary<string, MapPoint> BadgePoints(MapSnapshot map)
@@ -331,13 +397,15 @@ public static class MapLayout
         foreach (var proposal in proposals.Where(p => p.Route.Count > 1 && !Replaced(p)))
         {
             var first = LabelPoint(proposal.Route);
-            var point = Candidates(proposal.Route).Prepend(first).FirstOrDefault(Free);
+            var places = Candidates(proposal.Route).Prepend(first).ToList();
+            var point = places.FirstOrDefault(Free);
             if (point == default)
             {
-                // Below the label point first, then above it (increment 37: act 6's badges among the earlier acts' callouts).
+                // Stacked below the places first, then above them (increment 37: act 6's badges among the earlier acts' callouts),
+                // nearest first, the label point before the others.
                 var step = (2 * BadgeHalfHeight) + BadgeMargin;
-                point = Enumerable.Range(1, 6).Select(i => first with { Y = first.Y + (i * step) })
-                    .Concat(Enumerable.Range(1, 6).Select(i => first with { Y = first.Y - (i * step) }))
+                point = Enumerable.Range(1, 6).SelectMany(i => places.Select(place => place with { Y = place.Y + (i * step) }))
+                    .Concat(Enumerable.Range(1, 6).SelectMany(i => places.Select(place => place with { Y = place.Y - (i * step) })))
                     .FirstOrDefault(Free);
                 point = point == default ? first : point;
             }
@@ -359,8 +427,7 @@ public static class MapLayout
     private static IEnumerable<MapPoint> Candidates(IReadOnlyList<string> route)
     {
         double[] along = [0.5, 0.3, 0.7, 0.15, 0.85];
-        return route.Zip(route.Skip(1))
-            .Select(leg => (A: PositionOf(leg.First), B: PositionOf(leg.Second)))
+        return Pieces(route)
             .OrderByDescending(leg => Math.Pow(leg.B.X - leg.A.X, 2) + Math.Pow(leg.B.Y - leg.A.Y, 2))
             .SelectMany(leg => along.Select(t => new MapPoint(leg.A.X + (t * (leg.B.X - leg.A.X)), leg.A.Y + (t * (leg.B.Y - leg.A.Y)))));
     }

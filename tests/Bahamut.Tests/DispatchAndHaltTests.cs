@@ -190,7 +190,7 @@ public class DispatchAndHaltTests
             "to section-1 via decline > section-1 (1,000 m): enters section-1, where people work",
             "to section-4 via decline > section-5-ramp > section-4 (1,500 m): enters orange section-4",
             "to section-2 via decline > section-5-ramp > section-2 (1,600 m): runs next to orange section-4",
-            "to section-3 via decline > section-5-ramp > section-4 > section-3 (2,400 m): runs through locked section-3",
+            "to section-3 via decline > section-5-ramp > section-4 > section-3 (2,400 m): enters locked section-3",
         ], item.DispatchRoutes.Select(r => r.Allowed ? r.Text : $"{r.Text}: {r.Blocked}"));
         Assert.False(item.NoSafeRoute);
     }
