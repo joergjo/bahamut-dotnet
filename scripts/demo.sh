@@ -11,7 +11,9 @@
 #   scripts/demo.sh status    which demo processes run, and whether NATS, the web UI and Ollama answer
 #   scripts/demo.sh stop      stops the processes this script started (NATS keeps running; add --nats to stop it)
 #
-# Options for start: --no-llm (template text and template answers only), --no-build, --open (open the control room in the browser).
+# Options for start: --no-llm (template text and template answers only), --no-build, --open (open the control room in the browser),
+# --lan (the web UI also answers on this Mac's network addresses, for a second screen or a tablet; anyone on the
+# network can then sign in and decide, so use it only on a network you trust).
 # Options for start, prerun and check: --scenario=<name> plays scenarios/<name>.yaml (default seismic-after-blast;
 # the reserve scenario is methane-section-2). Each scenario needs its own prerun; both share the cache directory.
 # Environment: NATS_URL, BAHAMUT_RATIONALE_CACHE, Llm__Model, BAHAMUT_WEB_PORT (default 5080).
@@ -65,6 +67,17 @@ foreign_processes() {
     ps -axo pid=,command= | grep -E "Bahamut\.(Safety\.Host|Agents\.|Simulator|Web)" | grep -v grep | while read -r pid cmd; do
         case "$ours" in *" $pid "*) ;; *) echo "$pid $cmd" ;; esac
     done || true
+}
+
+# With --lan: the addresses other devices use, and a reminder that the UI has no real login.
+lan_addresses() {
+    local ip found=""
+    for ip in $(ifconfig 2>/dev/null | awk '$1 == "inet" && $2 !~ /^127\./ { print $2 }'); do
+        say "web UI on the network: http://$ip:$WEB_PORT/"
+        found=1
+    done
+    [ -n "$found" ] || warn "--lan: no network address found; the web UI listens on all interfaces"
+    warn "--lan: anyone on this network can open the control room, sign in as a person and decide"
 }
 
 nats_monitor_up() { curl -fsS -m 2 "http://localhost:8222/healthz" >/dev/null 2>&1; }
@@ -191,12 +204,13 @@ start_backend() {
 }
 
 cmd_start() {
-    local no_llm="" no_build="" open_browser=""
+    local no_llm="" no_build="" open_browser="" listen_url="$WEB_URL"
     for arg in "$@"; do
         case "$arg" in
             --no-llm) no_llm="--no-llm" ;;
             --no-build) no_build=1 ;;
             --open) open_browser=1 ;;
+            --lan) listen_url="http://0.0.0.0:$WEB_PORT" ;;
             --scenario=*) SCENARIO_NAME="${arg#--scenario=}" ;;
             *) fail "unknown option for start: $arg" ;;
         esac
@@ -227,7 +241,7 @@ cmd_start() {
     local pid
     # Development: static web assets come from the build output (decision 0006); the content root is the project.
     # --no-llm also makes Ask answer with the template (increment 27).
-    pid="$(launch Bahamut.Web --urls "$WEB_URL" --environment Development --contentRoot "$ROOT/src/Bahamut.Web" $no_llm)"
+    pid="$(launch Bahamut.Web --urls "$listen_url" --environment Development --contentRoot "$ROOT/src/Bahamut.Web" $no_llm)"
     local i=0
     until web_up; do
         alive "$pid" || { tail -n 20 "$LOGS/Bahamut.Web.log" >&2; fail "the web UI exited during start-up (log: $LOGS/Bahamut.Web.log)"; }
@@ -245,6 +259,7 @@ cmd_start() {
     say "demo ready in $((SECONDS - started))s ($SCENARIO_NAME): control room $WEB_URL/, log $WEB_URL/log"
     [ "$cache_ok" -eq 1 ] || warn "reminder: the rationale cache is incomplete (see above)"
     [ -z "$no_llm" ] || warn "--no-llm: every rationale is template text"
+    [ "$listen_url" = "$WEB_URL" ] || lan_addresses
     [ -z "$open_browser" ] || open "$WEB_URL/"
 }
 
