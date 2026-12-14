@@ -249,4 +249,46 @@ public class MineMapTests
             CultureInfo.CurrentCulture = culture;
         }
     }
+
+    [Fact]
+    public void No_road_is_drawn_through_a_zone_box_other_than_its_own_ends()
+    {
+        // The decline > ramp road ran straight across section-1's corner and looked like a road from section-1 to the ramp.
+        foreach (var road in MineLayout.Roads)
+        {
+            var points = MapLayout.LegPoints(road.A, road.B);
+            foreach (var zone in MineLayout.Zones.Where(z => z != road.A && z != road.B))
+            {
+                var c = MapLayout.PositionOf(zone);
+                var box = (X1: c.X - (MapLayout.ZoneWidth / 2), Y1: c.Y - (MapLayout.ZoneHeight / 2), X2: c.X + (MapLayout.ZoneWidth / 2), Y2: c.Y + (MapLayout.ZoneHeight / 2));
+                foreach (var (a, b) in points.Zip(points.Skip(1)))
+                {
+                    // Sampled finely enough for boxes 130 high: a piece that crosses a box has a sample inside it.
+                    Assert.DoesNotContain(
+                        Enumerable.Range(0, 101).Select(i => new MapPoint(a.X + ((b.X - a.X) * i / 100.0), a.Y + ((b.Y - a.Y) * i / 100.0))),
+                        p => p.X >= box.X1 && p.X <= box.X2 && p.Y >= box.Y1 && p.Y <= box.Y2);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void A_bent_road_is_drawn_and_driven_along_its_bend()
+    {
+        var bend = new MapPoint(225, 465);
+        Assert.Equal([MapLayout.PositionOf(MineLayout.Decline), bend, MapLayout.PositionOf("section-5-ramp")], MapLayout.LegPoints(MineLayout.Decline, "section-5-ramp"));
+        Assert.Equal([MapLayout.PositionOf("section-5-ramp"), bend, MapLayout.PositionOf(MineLayout.Decline)], MapLayout.LegPoints("section-5-ramp", MineLayout.Decline));
+        Assert.Equal("110,60 150,300 225,465 805,535 805,300", MapLayout.Polyline([MineLayout.Crusher, MineLayout.Decline, "section-5-ramp", "section-3"]));
+
+        // A truck at the bend's share of the way is at the bend, then runs along the second piece.
+        var first = Math.Sqrt((75 * 75) + (165 * 165));
+        var second = Math.Sqrt((580 * 580) + (70 * 70));
+        var (atBend, _, _) = MapLayout.AlongLeg(MineLayout.Decline, "section-5-ramp", first / (first + second));
+        Assert.Equal(bend.X, atBend.X, 6);
+        Assert.Equal(bend.Y, atBend.Y, 6);
+        var (end, dx, dy) = MapLayout.AlongLeg(MineLayout.Decline, "section-5-ramp", 1);
+        Assert.Equal(MapLayout.PositionOf("section-5-ramp"), end);
+        Assert.Equal(580 / second, dx, 6);
+        Assert.Equal(70 / second, dy, 6);
+    }
 }

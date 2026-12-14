@@ -20,7 +20,7 @@ public static partial class RuleText
 
     private static readonly Dictionary<string, string> Plain = new(StringComparer.Ordinal)
     {
-        [EnvelopeRules.E1] = "runs through a locked zone",
+        [EnvelopeRules.E1] = "enters a locked zone",
         [EnvelopeRules.E2] = "enters an orange zone (or red)",
         [EnvelopeRules.E3] = "runs next to an orange zone",
         [EnvelopeRules.E4] = "cannot be checked safely",
@@ -42,7 +42,7 @@ public static partial class RuleText
 
     private static readonly Dictionary<string, string> Badges = new(StringComparer.Ordinal)
     {
-        [EnvelopeRules.E1] = "✗ through locked zone",
+        [EnvelopeRules.E1] = "✗ into locked zone",
         [EnvelopeRules.E2] = "✗ into orange zone",
         [EnvelopeRules.E3] = "✗ next to orange zone",
         [EnvelopeRules.E4] = "✗ cannot be checked",
@@ -63,7 +63,7 @@ public static partial class RuleText
 
     /// <summary>
     /// What a broken rule means for this route, naming the zone: "runs next to orange section-4" (E3), "enters orange
-    /// section-4" (E2), "runs through locked section-3" (E1), "enters section-1, where people work" (E7); the rule's plain
+    /// section-4" (E2), "enters locked section-3" (E1), "enters section-1, where people work" (E7); the rule's plain
     /// text for any other.
     /// </summary>
     public static string Of(RuleViolation violation)
@@ -84,7 +84,7 @@ public static partial class RuleText
         };
         return (violation.Rule, match.Success) switch
         {
-            (EnvelopeRules.E1, true) => $"runs through locked {match.Groups["zone"].Value}",
+            (EnvelopeRules.E1, true) => $"enters locked {match.Groups["zone"].Value}",
             (EnvelopeRules.E2, true) => $"enters {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E3, true) => $"runs next to {match.Groups["level"].Value} {match.Groups["zone"].Value}",
             (EnvelopeRules.E7, true) => $"enters {match.Groups["zone"].Value}, where people work",

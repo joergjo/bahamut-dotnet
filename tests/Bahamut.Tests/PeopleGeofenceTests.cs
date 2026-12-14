@@ -79,6 +79,32 @@ public class PeopleGeofenceTests
         }
     }
 
+    [Theory]
+    [InlineData(BuiltInScenarios.SeismicAfterBlastName)]
+    [InlineData(BuiltInScenarios.MethaneSection2Name)]
+    public void No_callout_covers_the_road_from_the_decline_to_the_ramp_at_any_moment(string scenario)
+    {
+        // The road bends below section-1 and its callouts (a callout there must not hide where the road starts). Sampled every
+        // few units along each straight piece, widened by half the road's stroke (10). Other roads already cross callouts:
+        // the diagonal ramp roads run under the callouts below section-2 and section-4.
+        var points = MapLayout.LegPoints(MineLayout.Decline, "section-5-ramp");
+        var road = points.Zip(points.Skip(1))
+            .SelectMany(piece => Enumerable.Range(0, 201).Select(i => new MapPoint(
+                piece.First.X + ((piece.Second.X - piece.First.X) * i / 200.0), piece.First.Y + ((piece.Second.Y - piece.First.Y) * i / 200.0))))
+            .ToList();
+        var map = new MineMap();
+        foreach (var evt in Golden(scenario))
+        {
+            map.Add(evt);
+            foreach (var (id, (at, height)) in MapLayout.CalloutBoxes(map.Snapshot))
+            {
+                Assert.False(
+                    road.Any(p => p.X > at.X - 5 && p.X < at.X + MapLayout.CalloutWidth + 5 && p.Y > at.Y - 5 && p.Y < at.Y + height + 5),
+                    $"callout {id} covers a road at {evt.SimTime}");
+            }
+        }
+    }
+
     [Fact]
     public void Badges_of_routes_that_share_their_longest_leg_are_moved_apart()
     {
@@ -96,8 +122,9 @@ public class PeopleGeofenceTests
         Assert.Equal(3, truckC.Select(id => points[id]).Distinct().Count());
         Assert.DoesNotContain(points["fleet-dispatch-0002"], truckC.Select(id => points[id]));
 
-        // A badge moves aside for a callout too: the roster callout below section-1 (T+15:00) takes the ramp route's first place.
-        Assert.NotEqual(MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]), points["fleet-dispatch-0002"]);
+        // The ramp road runs below section-1 and its roster callout (T+15:00), so the first ramp route keeps its first place;
+        // that badges move aside for callouts is checked at every moment above.
+        Assert.Equal(MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]), points["fleet-dispatch-0002"]);
     }
 
     private static (double X1, double Y1, double X2, double Y2) Box(double x, double y, double width, double height) => (x, y, x + width, y + height);

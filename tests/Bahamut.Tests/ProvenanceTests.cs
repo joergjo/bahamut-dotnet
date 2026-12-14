@@ -239,7 +239,7 @@ public class ProvenanceTests
                 "safety-risk-0002 Risk section-4 fresh: Safety Risk · orange / from: seismic M1.8, / fan-4b vibration, / blast section-3, crew-a (6)",
                 "fleet-dispatch-0002 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
                 "fleet-dispatch-0003 Fleet Dispatch decline>section-1>section-2 fresh: ✗ into zone with people",
-                "fleet-dispatch-0004 Fleet Dispatch decline>section-5-ramp>section-4>section-3>section-2 fresh: ✗ through locked zone",
+                "fleet-dispatch-0004 Fleet Dispatch decline>section-5-ramp>section-4>section-3>section-2 fresh: ✗ into locked zone",
                 "fleet-dispatch-0005 Fleet Dispatch decline fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+12:00")));
@@ -252,7 +252,7 @@ public class ProvenanceTests
                 "shift-planning-0001 Roster section-1 fresh: Shift Planning · crew-a / section-4 → section-1 / flag: fitter would work 10 h 35 min",
                 "fleet-dispatch-0002 Fleet Dispatch decline>section-5-ramp>section-2 fresh: ✗ next to orange zone",
                 "fleet-dispatch-0003 Fleet Dispatch decline>section-1>section-2 fresh: ✗ into zone with people",
-                "fleet-dispatch-0004 Fleet Dispatch decline>section-5-ramp>section-4>section-3>section-2 fresh: ✗ through locked zone",
+                "fleet-dispatch-0004 Fleet Dispatch decline>section-5-ramp>section-4>section-3>section-2 fresh: ✗ into locked zone",
                 "fleet-dispatch-0005 Fleet Dispatch decline fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+15:00")));
@@ -266,9 +266,9 @@ public class ProvenanceTests
         // then it stops truck-c at the crusher. Everything from before is old by then.
         Assert.Equal(
             [
-                "fleet-dispatch-0007 Fleet Dispatch crusher>decline>section-5-ramp>section-4>section-3 fresh: ✗ through locked zone",
-                "fleet-dispatch-0008 Fleet Dispatch crusher>decline>section-5-ramp>section-2>section-3 fresh: ✗ through locked zone",
-                "fleet-dispatch-0009 Fleet Dispatch crusher>decline>section-1>section-2>section-3 fresh: ✗ through locked zone",
+                "fleet-dispatch-0007 Fleet Dispatch crusher>decline>section-5-ramp>section-4>section-3 fresh: ✗ into locked zone",
+                "fleet-dispatch-0008 Fleet Dispatch crusher>decline>section-5-ramp>section-2>section-3 fresh: ✗ into locked zone",
+                "fleet-dispatch-0009 Fleet Dispatch crusher>decline>section-1>section-2>section-3 fresh: ✗ into locked zone",
                 "fleet-dispatch-0010 Fleet Dispatch crusher fresh: ✓ approved",
             ],
             Describe(MapAt(Seismic, "T+21:00")).Where(line => !line.Contains(" old: ", StringComparison.Ordinal)));
@@ -382,7 +382,8 @@ public class ProvenanceTests
             }
         }
 
-        Assert.Equal(new MapPoint(477.5, 417.5), MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]));
+        // The decline > ramp road bends below section-1: the badge sits on its longer, second piece.
+        Assert.Equal(new MapPoint(515, 500), MapLayout.LabelPoint([MineLayout.Decline, "section-5-ramp", "section-2"]));
         // Between section-1 and section-2 the badge would cover both boxes: it moves above section-1.
         Assert.Equal(new MapPoint(460, 202), MapLayout.LabelPoint([MineLayout.Decline, "section-1", "section-2"]));
         Assert.Equal(MapLayout.PositionOf("section-1"), MapLayout.LabelPoint(["section-1"]));

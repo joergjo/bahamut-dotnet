@@ -64,7 +64,7 @@ public partial class PlainLanguageTests
     [Theory]
     [InlineData("E3", "section-5-ramp is adjacent to section-4 at orange", "runs next to orange section-4")]
     [InlineData("E2", "section-4 is at red", "enters red section-4")]
-    [InlineData("E1", "section-3 is locked", "runs through locked section-3")]
+    [InlineData("E1", "section-3 is locked", "enters locked section-3")]
     [InlineData("E4", "no risk assessment received yet", "cannot be checked safely")]
     [InlineData("E6", "fleet-dispatch is switched off", "its agent is switched off")]
     [InlineData("E7", "section-1 has people (crew-b)", "enters section-1, where people work")]
@@ -120,7 +120,7 @@ public partial class PlainLanguageTests
                 "Safety Risk: Withdraw everyone from section-4",
                 "Fleet Dispatch: Route via the ramp: rejected, runs next to orange section-4",
                 "Fleet Dispatch: Route via section-1: rejected, enters section-1, where people work",
-                "Fleet Dispatch: Route via the ramp and 2 more: rejected, runs through locked section-3",
+                "Fleet Dispatch: Route via the ramp and 2 more: rejected, enters locked section-3",
                 "Fleet Dispatch: Stop truck-a: approved",
                 "Fleet Dispatch: No safe route for truck-a: a person takes over",
                 "T. Mokoena, safety officer: Approved the withdrawal",
@@ -128,9 +128,9 @@ public partial class PlainLanguageTests
                 "Shift Planning: crew-a to section-1 for the rest of the shift; flags the fitter",
                 "T. Mokoena, safety officer: Rejected the maintenance work",
                 "survey: Survey report: section-3 cleared for re-entry",
-                "Fleet Dispatch: Route via the ramp and section-4: rejected, runs through locked section-3",
-                "Fleet Dispatch: Route via the ramp and section-2: rejected, runs through locked section-3",
-                "Fleet Dispatch: Route via section-1 and section-2: rejected, runs through locked section-3",
+                "Fleet Dispatch: Route via the ramp and section-4: rejected, enters locked section-3",
+                "Fleet Dispatch: Route via the ramp and section-2: rejected, enters locked section-3",
+                "Fleet Dispatch: Route via section-1 and section-2: rejected, enters locked section-3",
                 "Fleet Dispatch: Stop truck-c: approved",
                 "Fleet Dispatch: No safe route for truck-c: a person takes over",
                 "presenter: Fleet Dispatch switched off",
